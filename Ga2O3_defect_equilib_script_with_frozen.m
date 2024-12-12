@@ -76,7 +76,8 @@ conditions.defect_db_pname = [];
 % [conditions.defect_db_fname,conditions.defect_db_pname] = uigetfile('*.mat','Select the defect database file you want to use');
 
 if ~ischar(conditions.defect_db_fname) || isempty(conditions.defect_db_fname)   %if the user doesnt pick one in the UIgetfile, do it manually here
-    conditions.defect_db_fname = 'Ga2O3_Varley_all_defects_new_072924.mat';
+    % conditions.defect_db_fname = 'Ga2O3_Varley_all_defects_new_072924.mat';
+    conditions.defect_db_fname = 'Ga2O3_Varley_all_defects_new_092724.mat';
 end
 
 if ~ischar(conditions.defect_db_pname) || isempty(conditions.defect_db_pname)
@@ -109,26 +110,25 @@ end
 
 
 
-
 %%%%% choose folder and base filename to save calculation run outputs
-[save_fname_root,save_pname] = uiputfile('*.*','Select or type the filename and location for saving results');
+[save_fname_root,conditions.save_pname] = uiputfile('*.*','Select or type the filename and location for saving results');
 save_fname_root_length = size(save_fname_root,2);
 
 if ~ischar(save_fname_root)  %if user exits the UI window with no input
     save_fname_root = strcat(defect_db_name_root,strcat('_',strrep(char(datetime),' ','_')));  % default is to use the defect database name but append date and time to it
-    save_pname = conditions.defect_db_pname;  %default is to use the same directory with the defect database in it
+    conditions.save_pname = conditions.defect_db_pname;  %default is to use the same directory with the defect database in it
 elseif strcmp(save_fname_root(save_fname_root_length-3),'.')
     save_fname_root = save_fname_root(1:(save_fname_root_length-4) );   % this takes the filename and strips the extension.  If you type a name without extension, the uiputfile adds .dat to it
-    save_pname = conditions.defect_db_pname;  %default is to use the same directory with the defect database in it
+    conditions.save_pname = conditions.defect_db_pname;  %default is to use the same directory with the defect database in it
 end
 
-conditions_save_fname = strcat(save_fname_root,'_calculation_conditions');
-equilib_save_fname = strcat(save_fname_root,'_equilib_dark_sol');
-fullquench_save_fname = strcat(save_fname_root,'_fullquench_dark_sol');
-elements_save_fname = strcat(save_fname_root,'_element_totals');
+conditions.conditions_save_fname = strcat(save_fname_root,'_calculation_conditions');
+conditions.equilib_save_fname = strcat(save_fname_root,'_equilib_dark_sol');
+conditions.fullquench_save_fname = strcat(save_fname_root,'_fullquench_dark_sol');
+conditions.elements_save_fname = strcat(save_fname_root,'_element_totals');
+conditions.grouping_save_fname = strcat(save_fname_root,'_grouped_defects');
 clear save_fname_root save_fname_root_length defect_set_flag defect_db_name_root
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
 
 
 
@@ -141,9 +141,20 @@ conditions.plot_log10_max = 19;   %%% set upper bound for plots too.  The real n
 % min cutoff concentration for significant concentrations
 conditions.save_min = 1e14;  % set a minimum threshold for a defect or chargestate to be saved to the reduced output files (real number not log of it)
 
+% conditions.stoich_flag = 'CdTe';
+conditions.stoich_flag = 'Ga2O3';
+
 % save all the defects and chargestates or just the ones
 % conditions.save_files_flag = 'All';
 conditions.save_files_flag = 'Sig_Only';  % save only the ones above the save_min
+
+% conditions.defect_group_flag = 'On';
+conditions.defect_group_flag = 'Off';
+if strcmp(conditions.defect_group_flag,'On')
+    % conditions.defect_grouping_fname = 'CdTe_grouping_defects.mat';
+    conditions.defect_grouping_fname = 'Ga2O3_grouping_defects.mat';
+    conditions.defect_grouping_pname = strcat(pwd,'\');
+end
 
 % turn on Fermi-Dirac stats for bands or use Boltzmann stats
 % conditions.Boltz_or_FD_flag = 'Boltz';
@@ -184,6 +195,13 @@ conditions.T_dep_fixed_defect_flag = 'Off';
 % conditions.interstitial_equilibrate_at_Tquench_flag = 'On';
 % conditions.interstitial_equilibrate_at_Tquench_flag = 'Off';
 
+% user can provide guesses for EF or Ef_mu_vec for each T_equilibrium that override automatic
+% searching for grid searches.  For particleswarm, this guess is just added to the population of particles.  
+% conditions.Ef_mu_guesses_supplied_flag = 'On';
+conditions.Ef_mu_guesses_supplied_flag = 'Off';
+% conditions.Ef_mu_guesses = [];  % this makes the variable but the user needs to put the right values into it at some point below.   
+% conditions.Ef_mu_guesses = ones(11,1)*[1 -2];  % guesses for [Ef mufixed1 mufixed2...] one row per temperature
+
 % adjust how fine the steps are for brute force search over Ef for quenching.  spacing = kBT/this.  kBT/2 is too coarse a lot of the time
 conditions.fullquench_EF_search_step_divisor = 5;
 
@@ -216,10 +234,13 @@ elseif strcmp(conditions.search_method_flag,'particleswarm_pattern') || strcmp(c
     conditions.fixed_elements_swarm1_fine_factor = 3;
     conditions.fixed_elements_swarm1_min_size = 350;
     conditions.fixed_elements_swarm1_max_size = 15000;   %15000 seems to be ok upper limit on a laptop, 20000 is slow
+    conditions.fixed_elements_swarm1_ObjectiveLimit = 1e10;  % quit if the best value is better than this value
+
     conditions.fixed_elements_swarm2_fine_factor = 3;
     conditions.fixed_elements_swarm2_search_band_kB = 2; % we take the solution from the prior temperature and search within a band +/- this*kB for the next one
     conditions.fixed_elements_swarm2_min_size = 300;
     conditions.fixed_elements_swarm2_max_size = 15000;
+    conditions.fixed_elements_swarm2_ObjectiveLimit = 1e8;
 
     if strcmp(conditions.search_method_flag,'particleswarm_pattern_simplex')
         % these ones are for the final fminsearch after particleswarm is done.
@@ -406,8 +427,8 @@ clear N_Ga1 N_Ga2 N_O1 N_O2 N_O3 N_ia N_ib N_ic N_unspecified_i
 conditions.P_tot = 1;   % total pressure in atm
 % conditions.P_tot = 0.025;   % total pressure in atm
 
-conditions.P_units = 'atm';
-conditions.P_standard = 1;
+conditions.P_units = 'atm';  %p_ref set inside each G0 file
+
 
 % conditions.P_tot = 30e-3;
 % conditions.P_units = 'Torr';
@@ -508,7 +529,7 @@ conditions.muT_equilibrium(:,2) = mu_O;
 % conditions.mu_from_2nd_phases_flag(3) = 0
 % mu_Si = -4;
 % conditions.muT_equilibrium(:,3) = mu_Si*ones(conditions.num_T_equilibrium,1);
-% 
+
 % % example for setting H to value set by 2nd phase equilibrium based on mu_O
 % H_mu_num = 4;
 % conditions.mu_from_2nd_phases_flag(H_mu_num) = 1;
@@ -544,7 +565,8 @@ end
 % This is mutually exclusive with setting chem potential for the element
 %
 % element order for ref
-% 1=Ga 2=O 3=Si 4=H 5=Fe 6=Sn 7=Cr 8=Ti 9=Ir 10=Mg 11=Ca 12=Zn 13=Co 14=Zr 15=Hf 16=Ta 17=Ge
+% 1=Ga 2=O 3=Si 4=H 5=Fe 6=Sn 7=Cr 8=Ti 9=Ir 10=Mg 11=Ca 12=Zn 13=Co 14=Zr
+% 15=Hf 16=Ta 17=Ge, 18=Pt 19= Rh
 
 
 % initilaize flag and value pair for elements set by total concentrations -
@@ -814,8 +836,9 @@ end
 conditions.fixed_defects = zeros(defects.num_defects,1);
 conditions.fixed_defects_concentrations = zeros(defects.num_defects,1);
 
-conditions.fixed_defects_concentrations(163:169) = 0;   % VGa-2Sn and -3Sn
-conditions.fixed_defects(163:166)= 1;
+% %% zero out the   % VGa-2Sn and -3Sn
+% conditions.fixed_defects_concentrations(163:169) = 0; 
+% conditions.fixed_defects(163:166)= 1;
 
 
 
@@ -952,7 +975,7 @@ if ~isfield(conditions,'fixed_defects') || sum(isempty(conditions.fixed_defects)
 end
 
 if strcmp(conditions.T_dep_fixed_defect_flag,'Off')
-    conditions.fixed_defects_concentrations = conditions.fixed_defects_concentrations.*conditions.fixed_defects;          % if a defect is not fixed but by accident it has a target conc set, just set its target concentration to zero also, using the fixed defects vector as a mask
+    conditions.fixed_defects_concentrations = conditions.fixed_defects_concentrations.*conditions.fixed_defects;          % just in case a defect is not fixed but by accident it has a target conc set, just set its target concentration to zero also, using the fixed defects vector as a mask
 
     if ~isfield(conditions,'fixed_defects_concentrations') || sum(isempty(conditions.fixed_defects_concentrations))>0
         conditions.fixed_defects_concentrations = zeros(defects.num_defects,1);
@@ -983,13 +1006,10 @@ end
 
 
 
-
-
-
 %% save the problem definition in the conditions variable into a mat file for later inspection
-save(strcat(save_pname,conditions_save_fname,'.mat'),'conditions')
+save(strcat(conditions.save_pname,conditions.conditions_save_fname,'.mat'),'conditions')
 disp('Saved problem specificaiton conditions to .mat file')
-clear conditions_save_fname
+% clear conditions_save_fname
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %% end problem definition and calc details section %%%%%%%%%%%%%%%%%%%%%%%%
@@ -1062,7 +1082,7 @@ toc
 % element_totals_headers = ["T_equilibrium (K)" "Ga (#/cm3)" "O (#/cm3)" "Si (#/cm3)" "H (#/cm3)" "Fe (#/cm3)" "Sn (#/cm3)" "Cr (#/cm3)" "Ti (#/cm3)" "Ir (#/cm3)" "Mg (#/cm3)" "Ca a(#/cm3)" "Zn (#/cm3)" "Co (#/cm3)" "Zr (#/cm3)" "Hf (#/cm3)" "Ta (#/cm3)" "Ge (#/cm3)"];  % when it is all text entered by hand with no variables concatenated, have to use " " not ' '
 element_totals_headers = ['T_equilibrium (K)' defects.elementnames];
 element_totals_cell = [cellstr(element_totals_headers); num2cell([equilib_dark_sol.T_equilibrium equilib_dark_sol.element_totals])];
-writecell(element_totals_cell,strcat(save_pname,equilib_save_fname),'Delimiter','tab','WriteMode','overwrite');
+writecell(element_totals_cell,strcat(conditions.save_pname,conditions.elements_save_fname),'Delimiter','tab','WriteMode','overwrite');
 
 
 
@@ -1088,22 +1108,23 @@ sig_defects_cell = [cellstr(sig_defect_headers); num2cell(sig_defects_out)];
 sig_chargestates_cell = [cellstr(sig_chargestate_headers); num2cell(sig_chargestates_out)];
 
 % write output tables to a tab delim text file
-% writematrix(equilib_dark_sol_out,strcat(save_pname,equilib_save_fname),'Delimiter','tab','WriteMode','overwrite')
+% writematrix(equilib_dark_sol_out,strcat(conditions.save_pname,conditions.equilib_save_fname),'Delimiter','tab','WriteMode','overwrite')
 if strcmp(conditions.save_files_flag,'All')
-    writecell(all_defects_cell,strcat(save_pname,equilib_save_fname,'_all_defects'),'Delimiter','tab','WriteMode','overwrite');  % write results with column headers
-    writecell(all_chargestates_cell,strcat(save_pname,equilib_save_fname,'_all_chargestates'),'Delimiter','tab','WriteMode','overwrite');
+    writecell(all_defects_cell,strcat(conditions.save_pname,conditions.equilib_save_fname,'_all_defects'),'Delimiter','tab','WriteMode','overwrite');  % write results with column headers
+    writecell(all_chargestates_cell,strcat(conditions.save_pname,conditions.equilib_save_fname,'_all_chargestates'),'Delimiter','tab','WriteMode','overwrite');
 elseif strcmp(conditions.save_files_flag,'Sig_Only')
-    writecell(sig_defects_cell,strcat(save_pname,equilib_save_fname,'_sig_defects'),'Delimiter','tab','WriteMode','overwrite');
-    writecell(sig_chargestates_cell,strcat(save_pname,equilib_save_fname,'_sig_chargestates'),'Delimiter','tab','WriteMode','overwrite');
+    writecell(sig_defects_cell,strcat(conditions.save_pname,conditions.equilib_save_fname,'_sig_defects'),'Delimiter','tab','WriteMode','overwrite');
+    writecell(sig_chargestates_cell,strcat(conditions.save_pname,conditions.equilib_save_fname,'_sig_chargestates'),'Delimiter','tab','WriteMode','overwrite');
 end
 disp('Wrote equilibrium dark solution as four text files')
 
 % write the whole solution structure to a mat file
-save(strcat(save_pname,equilib_save_fname))
+save(strcat(conditions.save_pname,conditions.equilib_save_fname))
 disp('Wrote equilibrium dark solution to .mat file')
 
 % clean up memory
-clear equilib_save_fname all_defects_out all_chargestates_out all_defects_headers all_chargestates_headers all_defects_cell all_chargstates_cell sig_defects_index sig_chargestates_index sig_defects_out sig_chargestates_out sig_defects_headers sig_chargestates_headers sig_defects_cell sig_chargestates_cell
+% clear equilib_save_fname
+clear all_defects_out all_chargestates_out all_defects_headers all_chargestates_headers all_defects_cell all_chargstates_cell sig_defects_index sig_chargestates_index sig_defects_out sig_chargestates_out sig_defects_headers sig_chargestates_headers sig_defects_cell sig_chargestates_cell
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%% end full equilibrium calc %%%
 
@@ -1150,27 +1171,54 @@ sig_defects_cell = [cellstr(sig_defect_headers); num2cell(sig_defects_out)];
 sig_chargestates_cell = [cellstr(sig_chargestate_headers); num2cell(sig_chargestates_out)];
 
 % write to a tab delim text file
-% writematrix(equilib_dark_sol_out,strcat(save_pname,equilib_save_fname),'Delimiter','tab','WriteMode','overwrite')
+% writematrix(equilib_dark_sol_out,strcat(conditions.save_pname,conditions.equilib_save_fname),'Delimiter','tab','WriteMode','overwrite')
 if strcmp(conditions.save_files_flag,'All')
-    writecell(all_defects_cell,strcat(save_pname,fullquench_save_fname,'_all_defects'),'Delimiter','tab','WriteMode','overwrite');  % write results with column headers
-    writecell(all_chargestates_cell,strcat(save_pname,fullquench_save_fname,'_all_chargestates'),'Delimiter','tab','WriteMode','overwrite');
+    writecell(all_defects_cell,strcat(conditions.save_pname,conditions.fullquench_save_fname,'_all_defects'),'Delimiter','tab','WriteMode','overwrite');  % write results with column headers
+    writecell(all_chargestates_cell,strcat(conditions.save_pname,conditions.fullquench_save_fname,'_all_chargestates'),'Delimiter','tab','WriteMode','overwrite');
 elseif strcmp(conditions.save_files_flag,'Sig_Only')
-    writecell(sig_defects_cell,strcat(save_pname,fullquench_save_fname,'_sig_defects'),'Delimiter','tab','WriteMode','overwrite');
-    writecell(sig_chargestates_cell,strcat(save_pname,fullquench_save_fname,'_sig_chargestates'),'Delimiter','tab','WriteMode','overwrite');
+    writecell(sig_defects_cell,strcat(conditions.save_pname,conditions.fullquench_save_fname,'_sig_defects'),'Delimiter','tab','WriteMode','overwrite');
+    writecell(sig_chargestates_cell,strcat(conditions.save_pname,conditions.fullquench_save_fname,'_sig_chargestates'),'Delimiter','tab','WriteMode','overwrite');
 end
-disp('Wrote equilibrium dark solution as text files')
+disp('Wrote quenched dark solution as text files')
 
 % write the whole solution structure to a mat file
-save(strcat(save_pname,fullquench_save_fname))
-disp('Wrote equilibrium dark solution to .mat file')
+save(strcat(conditions.save_pname,conditions.fullquench_save_fname))
+disp('Wrote quenched dark solution to .mat file')
 
 % clean up memory
-clear fullquench_save_fname all_defects_out all_chargestates_out all_defects_headers all_chargestates_headers all_defects_cell all_chargstates_cell sig_defects_index sig_chargestates_index sig_defects_out sig_chargestates_out sig_defects_headers sig_chargestates_headers sig_defects_cell sig_chargestates_cell  EvT_fullquench_vec EcT_fullquench_vec
+% clear fullquench_save_fname
+clear  all_defects_out all_chargestates_out all_defects_headers all_chargestates_headers all_defects_cell all_chargstates_cell sig_defects_index sig_chargestates_index sig_defects_out sig_chargestates_out sig_defects_headers sig_chargestates_headers sig_defects_cell sig_chargestates_cell  EvT_fullquench_vec EcT_fullquench_vec
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%%%%%%%%%%%% end quenched calc %%%%%%%%%%%%%%%%%
 
 
 
+
+%% grouping defects into categories.  
+%% in the .mat file, each row is a list of column numbers from the main defect database to sum into a group 
+if strcmp(conditions.defect_group_flag,'On')
+    temp = load(strcat(conditions.defect_grouping_pname,conditions.defect_grouping_fname));  % this loads 3 variables into a structue "temp'
+    conditions.group_together_columns = temp.group_together_columns;
+    conditions.group_names = temp.group_names;
+    conditions.num_groups = temp.num_groups;
+    grouped_defects = zeros(numel(equilib_dark_sol.T_equilibrium), conditions.num_groups);
+
+    for index = 1:conditions.num_groups
+        cols_to_sum = conditions.group_together_columns(index, conditions.group_together_columns(index, :) > 0);
+        grouped_defects(:, index) = sum(equilib_dark_sol.defects(:, cols_to_sum), 2);
+    end
+
+    equilib_grouped_STH = equilib_dark_sol.sth1 + equilib_dark_sol.sth2;
+    quenched_grouped_STH = fullquench_dark_sol.sth1 + fullquench_dark_sol.sth2;
+
+    grouping_headers = ['T_equilibrium (K)' 'n equilib (#/cm3)' 'p equilib (#/cm3)' 'STH equilib (#/cm3)' 'n quench (#/cm3)' 'p quench (#/cm3)' 'STH quench (#/cm3)' conditions.group_names'];
+    grouping_defects_out = cat(2,equilib_dark_sol.T_equilibrium, equilib_dark_sol.n, equilib_dark_sol.p, equilib_grouped_STH, fullquench_dark_sol.n, fullquench_dark_sol.p,  quenched_grouped_STH, grouped_defects);
+    grouping_defects_cell = [cellstr(grouping_headers); num2cell(grouping_defects_out)];
+
+    writecell(grouping_defects_cell,strcat(conditions.save_pname, conditions.grouping_save_fname),'Delimiter','tab','WriteMode','overwrite');  % write results with column headers
+
+    clear temp grouping_save_fname grouping_defects_cell grouping_defects_out grouping_headers grouped_defects index cols_to_sum grouped_STH
+end
 
 
 
