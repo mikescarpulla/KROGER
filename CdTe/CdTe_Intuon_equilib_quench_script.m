@@ -76,7 +76,7 @@ conditions.defect_db_pname = [];
 % [conditions.defect_db_fname,conditions.defect_db_pname] = uigetfile('*.mat','Select the defect database file you want to use');
 
 if ~ischar(conditions.defect_db_fname) || isempty(conditions.defect_db_fname)   %if the user doesnt pick one in the UIgetfile, do it manually here
-    conditions.defect_db_fname = 'Intuon_CdTe_09232024.mat';
+    conditions.defect_db_fname = 'CdTe_defects_Intuon_10062025.mat';
 end
 
 if ~ischar(conditions.defect_db_pname) || isempty(conditions.defect_db_pname)
@@ -176,8 +176,8 @@ conditions.T_dep_bands_flag = 'On';
 % conditions.T_dep_bands_flag = 'Off';
 
 % give the relaxation energy for the STH
-% conditions.sth_flag = 0; % this turns off the STH's
-conditions.sth_flag = 0;  % this turns on the STH's - set as 1 or 0
+conditions.sth_flag = 0; % this turns off the STH's
+% conditions.sth_flag = 1;  % this turns on the STH's
 conditions.E_relax_sth1 = 0.0;  % relaxation energy for STH1's
 conditions.E_relax_sth2 = 0.0;  % relaxation energy for STH2's
 
@@ -194,14 +194,7 @@ conditions.T_dep_fixed_defect_flag = 'Off';
 % paraequilibrium is when we assume that some of the defects like
 % interstitials will equilibrate like electrons in quenching.
 % conditions.paraequilibrium_flag = 'On';
-% conditions.paraequilibrium_flag = 'Off';
-
-% user can provide guesses for EF or Ef_mu_vec for each T_equilibrium that override automatic
-% searching for grid searches.  For particleswarm, this guess is just added to the population of particles.  
-% conditions.Ef_mu_guesses_supplied_flag = 'On';
-conditions.Ef_mu_guesses_supplied_flag = 'Off';
-% conditions.Ef_mu_guesses = [];  % this makes the variable but the user needs to put the right values into it at some point below.   
-% conditions.Ef_mu_guesses = ones(11,1)*[1 -2];  % guesses for [Ef mufixed1 mufixed2...] one row per temperature
+conditions.paraequilibrium_flag = 'Off';
 
 % adjust how fine the steps are for brute force search over Ef for quenching.  spacing = kBT/this.  kBT/2 is too coarse a lot of the time
 conditions.fullquench_EF_search_step_divisor = 5;
@@ -235,13 +228,10 @@ elseif strcmp(conditions.search_method_flag,'particleswarm_pattern') || strcmp(c
     conditions.fixed_elements_swarm1_fine_factor = 3;
     conditions.fixed_elements_swarm1_min_size = 350;
     conditions.fixed_elements_swarm1_max_size = 15000;   %15000 seems to be ok upper limit on a laptop, 20000 is slow
-    conditions.fixed_elements_swarm1_ObjectiveLimit = 1e10;  % quit if the best value is better than this value
-
     conditions.fixed_elements_swarm2_fine_factor = 3;
     conditions.fixed_elements_swarm2_search_band_kB = 2; % we take the solution from the prior temperature and search within a band +/- this*kB for the next one
     conditions.fixed_elements_swarm2_min_size = 300;
     conditions.fixed_elements_swarm2_max_size = 15000;
-    conditions.fixed_elements_swarm2_ObjectiveLimit = 1e8;
 
     if strcmp(conditions.search_method_flag,'particleswarm_pattern_simplex')
         % these ones are for the final fminsearch after particleswarm is done.
@@ -307,7 +297,8 @@ end
 % So it's worth doing a fine T grid for long calcuations so you dont have
 % to ever do it over.
 
-conditions.T_equilibrium = 1500:-100:500;  % row vector of T in K at which to compute the equilirium
+conditions.T_equilibrium = 1500:-20:600;  % row vector of T in K at which to compute the equilirium
+
 conditions.num_T_equilibrium = numel(conditions.T_equilibrium);
 conditions.kBT_equilibrium = conditions.kB * conditions.T_equilibrium;
 
@@ -322,7 +313,6 @@ elseif ~isscalar(conditions.T_fullquench)
     error('quench temperature has to be a scalar')
 end
 %%% end setting temperatures  %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
 
 
 
@@ -433,8 +423,10 @@ end
 % for T-independent mu conditions (set one mu like mu=0 for rich/poor conditions)
 conditions.mu_CdTe = -1.39;        % formation energy of CdTe from Intuon's native defects paper
 
-% conditions.mu_conditions_flag = 'CdTe_touching_Cd(l,s)';
-conditions.mu_conditions_flag = 'CdTe_touching_Te(l,s)';
+% conditions.mu_conditions_flag ='Cd-rich';
+% conditions.mu_conditions_flag = 'Te-rich';
+conditions.mu_conditions_flag = 'CdTe_touching_Cd(l,s)';
+% conditions.mu_conditions_flag = 'CdTe_touching_Te(l,s)';
 
 % if using "pO2-variable", need to also set pO2
 % conditions.pO2 = 1;
@@ -552,13 +544,88 @@ conditions.fixed_elements_mu_ranges = zeros(conditions.num_elements,2);   % crea
 
 
 % Fix As doping 
-conditions.fixed_conc_flag(5) = 1;          % fix As
-conditions.mu_set_flag(5) = 0;              % flip the flag saying As is set by mu
-conditions.fixed_conc_values(5) = 5e16;     % specify the value
-lo_mu_As = -10; % set range to search for the unknown mu
-hi_mu_As = -2;
-conditions.fixed_elements_mu_ranges(5,:) = [lo_mu_As hi_mu_As];
+% % % % % % % conditions.fixed_conc_flag(5) = 1;          % fix As
+% % % % % % % conditions.mu_set_flag(5) = 0;              % flip the flag saying Si is set by mu
+% % % % % % % conditions.fixed_conc_values(5) = 5e16;     % specify the value
+% % % % % % % lo_mu_As = -10; % set range to search for the unknown mu
+% % % % % % % hi_mu_As = -2;
+% % % % % % % conditions.fixed_elements_mu_ranges(5,:) = [lo_mu_As hi_mu_As];
 
+
+%
+% %% loop over si doping -
+%
+% Si_doping = [1e15 1e16 1e17 1e18 1e19];
+% conditions.fixed_conc_flag(3) = 1;          % fix Si concentration
+% conditions.mu_set_flag(3) = 0;              % flip the flag saying Si is set by mu
+%
+%
+% for index = 1:numel(Si_doping)
+%
+%     conditions.save_fname_root = strcat('Si_OMVPE_',num2str(Si_doping(index)));
+%     conditions.conditions_save_fname = strcat(conditions.save_fname_root,'_calculation_conditions');
+%     conditions.equilib_save_fname = strcat(conditions.save_fname_root,'_equilib_dark_sol');
+%     conditions.fullquench_save_fname = strcat(conditions.save_fname_root,'_fullquench_dark_sol');
+%
+%     conditions.fixed_conc_values(3) = Si_doping(index);
+%
+
+% conditions.fixed_conc_flag(3) = 1;    % fix Si
+% conditions.mu_set_flag(3) = 0;
+% conditions.fixed_conc_values(3) = 1e17;
+% lo_mu_Si = -9;
+% hi_mu_Si = -6;
+% conditions.fixed_elements_mu_ranges(3,:) = [lo_mu_Si hi_mu_Si];
+
+
+% conditions.fixed_conc_flag(4) = 1;    % fix H
+% conditions.mu_set_flag(4) = 0;
+% conditions.fixed_conc_values(4) = 1e17;
+% % H is about -2 to -4 eV for 4.5e18 Sn and 1e17 H
+% lo_mu_H = -4;
+% hi_mu_H = -2;
+% conditions.fixed_elements_mu_ranges(4,:) = [lo_mu_H hi_mu_H];
+
+% % conditions.fixed_conc_flag(5) = 1;    % fix Fe
+% % conditions.mu_set_flag(5) = 0;
+% % conditions.fixed_conc_values(5) = 2.8e16;
+% % % % 1e16 to 1e17 Fe is about -6 to -5 eV with 2e18 Sn doping
+% % % lo_mu_Fe = -7;
+% % % hi_mu_Fe = -4;
+% % % conditions.fixed_elements_mu_ranges(5,:) = [lo_mu_Fe hi_mu_Fe];
+%
+% conditions.fixed_conc_flag(6) = 1;    % fix Sn
+% conditions.mu_set_flag(6) = 0;              % flip the flag saying Sn is set by mu
+% conditions.fixed_conc_values(6) = 4.5e18;
+% % % 2e18 Sn is about -5.5 eV at 2100K  to -5 eV at 500 K
+% lo_mu_Sn = -6.5; % set range to search for the unknown mu
+% hi_mu_Sn = -3;
+% conditions.fixed_elements_mu_ranges(6,:) = [lo_mu_Sn hi_mu_Sn];
+%
+% % conditions.fixed_conc_flag(7) = 1;    % fix Cr
+% conditions.mu_set_flag(7) = 0;
+% conditions.fixed_conc_values(7) = 1.9e16;
+% % 1e16 Cr is about -8 to -9 for 500-2100 K
+% lo_mu_Cr = -10;
+% hi_mu_Cr = -4;
+% conditions.fixed_elements_mu_ranges(7,:) = [lo_mu_Cr hi_mu_Cr];
+
+% conditions.fixed_conc_flag(8) = 1;    % fix Ti at 1e16
+% conditions.mu_set_flag(8) = 0;
+% conditions.fixed_conc_values(8) = 1e16;
+% % 1e16 Ti
+% lo_mu_Ti = -10;
+% hi_mu_Ti = -5;
+% conditions.fixed_elements_mu_ranges(8,:) = [lo_mu_Ti hi_mu_Ti];
+
+% conditions.fixed_conc_flag(9) = 1;    % fix Ir at 1.7e17
+% conditions.mu_set_flag(9) = 0;
+% conditions.fixed_conc_values(9) = 1.7e17;
+% lo_mu_Ir = -3;
+% hi_mu_Ir = -1.5;
+% conditions.fixed_elements_mu_ranges(9,:) = [lo_mu_Ir hi_mu_Ir];
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 
 
@@ -843,7 +910,7 @@ clear EF dH_EF0 i datacursormode f1line
 
 %% Task Trange 1: compute defect equilibrium for a vector of T values
 tic
-[equilib_dark_sol] = defect_equilibrium_dark_with_frozen(conditions, defects);
+[equilib_dark_sol] = defect_equilibrium_dark(conditions, defects);
 toc
 
 
@@ -907,11 +974,10 @@ clear all_defects_out all_chargestates_out all_defects_headers all_chargestates_
 %%% add a line here to load a prior solution from a mat file.
 
 
-% % This sets interstitials to zero manually
-% if strcmp(conditions.paraequilibrium_flag,1);    %this is specific for CdTe Intuon's database
-%     equilibrium_dark_sol.defects(:,3:5)=0;
-%     equilibrium_dark_sol.chargestates(:,5:11)=0;
-% end
+if strcmp(conditions.paraequilibrium_flag,1);    %this is specific for CdTe Intuon's database
+    equilibrium_dark_sol.defects(:,3:5)=0;
+    equilibrium_dark_sol.chargestates(:,5:11)=0;
+end
 
 tic
 [fullquench_dark_sol] = defect_fullquench_dark(equilib_dark_sol, conditions, defects);
@@ -1407,7 +1473,7 @@ clear all_chargestate_headers all_chargestates_cell sig_chargestate_headers sig_
 % for i = 1:num_dope
 %     conditions.Nd = 10^log_doping(i);  %vary n-type shallow doping
 % %     conditions.Na = 10^log_doping(i);  %vary p-type shallow doping
-%     [equilib_dark_sol] = defect_equilibrium_dark_with_frozen(conditions, defects);
+%     [equilib_dark_sol] = defect_equilibrium_dark(conditions, defects);
 %     defect_holder(i,:) = equilib_dark_sol.defects;
 % %     chargestate_holder(i,:) = equilib_dark_sol.defects;
 %     equilib_carrier_holder(i,1) = equilib_dark_sol.n;
@@ -1500,7 +1566,7 @@ clear all_chargestate_headers all_chargestates_cell sig_chargestate_headers sig_
 %
 % for i = 1:num_mu_in_mu_vec
 %     conditions.muT_equilibrium(:,conditions.Task5_element_num_to_vary_mu) = mu_vec(i);   % assign the desired value of mu to the right element
-%     [equilib_dark_sol] = defect_equilibrium_dark_with_frozen(conditions, defects);  % run the calc
+%     [equilib_dark_sol] = defect_equilibrium_dark(conditions, defects);  % run the calc
 %     defect_holder(i,:) = equilib_dark_sol.defects;
 % %     chargestate_holder(i,:) = equilib_dark_sol.defects;
 %     equilib_carrier_holder(i,1) = equilib_dark_sol.n;

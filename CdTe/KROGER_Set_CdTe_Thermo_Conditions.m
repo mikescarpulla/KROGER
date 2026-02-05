@@ -7,7 +7,7 @@
 % So it's worth doing a fine T grid for long calcuations so you dont have
 % to ever do it over.
 
-conditions.T_equilibrium = 1500:-20:600;  % row vector of T in K at which to compute the equilirium
+conditions.T_equilibrium = 900:-20:300;  % row vector of T in K at which to compute the equilirium
 
 conditions.num_T_equilibrium = numel(conditions.T_equilibrium);
 conditions.kBT_equilibrium = conditions.kB * conditions.T_equilibrium;
@@ -62,8 +62,13 @@ end
 % for T-independent mu conditions (set one mu like mu=0 for rich/poor conditions)
 conditions.mu_CdTe = -1.39;        % formation energy of CdTe from Intuon
 
+% conditions.mu_conditions_flag ='Cd-rich';
+% conditions.mu_conditions_flag = 'Te-rich';
 conditions.mu_conditions_flag = 'CdTe_touching_Cd(l,s)';
 % conditions.mu_conditions_flag = 'CdTe_touching_Te(l,s)';
+% conditions.mu_conditions_flag = 'Cd:Te_stoich';
+
+% conditions.f_for_stoich = 0.6; % turn this on only while running Cd:Te_stoich scenario. higher f value means higher Te richness
 
 % if using "pO2-variable", need to also set pO2
 % conditions.pO2 = 1;
@@ -120,6 +125,21 @@ conditions.muT_equilibrium(:,2) = mu_Te;
 % Ga can exclude other ranges for some elements, ..)
 % [impurity_mu_boundary_limits] = impurity_mu_limit_imposed_by_pO2(conditions.T_equilibrium, conditions.P_tot, conditions.P_units, mu_Te);  % note this function's output first column is the first impurity element
 
+G0_Cd3As2 = G0_Cd3As2_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);
+% G0_As2Te3 = G0_As2Te3_ls(conditions.num_T_equilibrium, conditions.P_tot, 1, conditions.P_units);
+
+
+As_mu_limit_Cd3As2 = (G0_Cd3As2 - 3*mu_Cd)/2;
+% As_mu_limit_As2Te3 = (G0_As2Te3 - 3*mu_Te)/2;
+
+
+% mu_As_lim = min([As_mu_limit_Cd3As2 As_mu_limit_As2Te3 ],[],2);
+mu_As_lim = min(As_mu_limit_Cd3As2,[],2);
+
+As_mu_num = 5;
+conditions.mu_from_2nd_phases_flag(As_mu_num) = 1;
+conditions.mu_constant_flag(As_mu_num) = 0;
+conditions.muT_equilibrium(:,As_mu_num) = mu_As_lim;
 
 % set either constant mu values, T-dependent mu values, or mu values from equilibrium with 2nd phases.  Flip the flag values from 0/1 for fixed mu and mu from 2nd phases
 
@@ -179,13 +199,13 @@ conditions.fixed_conc_values = zeros(1,conditions.num_elements);  % this will ho
 conditions.fixed_elements_mu_ranges = zeros(conditions.num_elements,2);   % create  matrix of right size for ALL the elements - only will pay attention to those which are fixed
 
 
-% Fix As doping 
-conditions.fixed_conc_flag(5) = 1;          % fix As
-conditions.mu_set_flag(5) = 0;              % flip the flag saying Si is set by mu
-conditions.fixed_conc_values(5) = 5e16;     % specify the value
-lo_mu_As = -10; % set range to search for the unknown mu
-hi_mu_As = -2;
-conditions.fixed_elements_mu_ranges(5,:) = [lo_mu_As hi_mu_As];
+%% Fix As doping 
+% % % % conditions.fixed_conc_flag(5) = 1;          % fix As
+% % % % conditions.mu_set_flag(5) = 0;              % flip the flag saying Si is set by mu
+% conditions.fixed_conc_values(5) = 1e17;     % specify the value
+% lo_mu_As = -10; % set range to search for the unknown mu
+% hi_mu_As = -2;
+% conditions.fixed_elements_mu_ranges(5,:) = [lo_mu_As hi_mu_As];
 
 
 
