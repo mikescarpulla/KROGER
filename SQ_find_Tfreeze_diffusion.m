@@ -8,9 +8,8 @@
 %  Mathematica has the lower limit of integtal as -z while matlab has +z.
 % So mathematica expint(x) = -expint(-x) in matlab.
 
-% this function will be called or one defect at a time so Do and Ea are
-% scalars.     
-
+% this function will be called one defect at a time.  
+% variable types for inputs: 
 % lin/exp = string
 % current_chardist = scalar
 % current_Trates = scalar
@@ -26,8 +25,8 @@ kB_eV = 8.617333262e-5;  % eV/K
 % kB_J = 1.380649e-23; % J/K
 % q = 1.60217663e-19;  % J/eV
 
-Tfreeze_int = (Tmax-Tmin)/100;
-Tfreeze_list = Tmax:-Tfreeze_int:Tmin;   % note the order from high T to low T - 
+Tfreeze_int = (Tmax-Tmin)/100;  % this anticipates Tmax and Tmin might be numbers like 1800 K and 300 K.  So we generate a grid of 100 K increments 
+Tfreeze_list = Tmax:-Tfreeze_int:Tmin;   % coarse list of freezing temperatures across the whole temperature rnage.  essentially guesses on Tfreeze to bracket the actual one.   note the order from high T to low T 
 xdiff_list = DiffLength(Tfreeze_list);  % this has to be a function of only the 
 
 if ~isreal(xdiff_list)
@@ -45,8 +44,8 @@ elseif xdiff_list(end) >= current_chardist   % case where diffusion length is al
     T_freeze = Tmin;
 
 elseif (xdiff_list(1) > current_chardist) && (xdiff_list(end) < current_chardist)  % normal case where Tf falls between Tmax and Tmin.  Note Tfreeze_list is decreasing from 1:end
-    [T_guess] = T_freeze_guess(Tfreeze_list, xdiff_list, current_chardist);
-    [T_freeze,~,exitflag,~] = fzero(@err_func,T_guess);
+    [T_guess] = T_freeze_guess(Tfreeze_list, xdiff_list, current_chardist);   % this line figures out two starting temperatures for fzero to start at.  
+    [T_freeze,~,exitflag,~] = fzero(@err_func,T_guess);  %tis finds the actual Tfreeze
     if exitflag<0
         exitflag
         error('fzero terminated with unusual conditions while trying to find tfreeze-time to debug')
@@ -102,7 +101,6 @@ end
         % Also there are differences in how the two programs define the
         % incomplete Gamma function.  Gamma_Mathematica[0,z] =
         % -Ei_Mathematica(-z) which turns into expint(z) in Matlab. 
-
         % the solution for linear cooling in Mathematica 
       
         % precompute some quantities
