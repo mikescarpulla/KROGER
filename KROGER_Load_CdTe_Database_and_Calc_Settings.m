@@ -22,9 +22,7 @@ conditions.defect_db_pname = [];
 % [conditions.defect_db_fname,conditions.defect_db_pname] = uigetfile('*.mat','Select the defect database file you want to use');
 
 if ~ischar(conditions.defect_db_fname) || isempty(conditions.defect_db_fname)   %if the user doesnt pick one in the UIgetfile, do it manually here
-    % conditions.defect_db_fname = 'CdTe_defects_Intuon_10062025.mat';
-    % conditions.defect_db_fname = 'CdTe_defects_database_with_renames.mat';
-    conditions.defect_db_fname = 'CdTe_defects_database_12192025_renames.mat';
+    conditions.defect_db_fname = 'CdTe_defects_Intuon_10062025.mat';
 end
 
 if ~ischar(conditions.defect_db_pname) || isempty(conditions.defect_db_pname)
@@ -48,9 +46,9 @@ end
 %
 % %%%%%%%%%%%%%%%%%% Manually change dHo for Vga and complexes - numbers based on Varley 031424 database
 % for ii = [38:243 252:559 568:605 632:675]
-%     % defects.cs_dHo(ii) = defects.cs_dHo(ii) + 0.5;
-%     defects.cs_dHo(ii) = defects.cs_dHo(ii) - 0.5;
-%     % defects.cs_dHo(ii) = defects.cs_dHo(ii) - 1;
+%     % defects.cs_Eform(ii) = defects.cs_Eform(ii) + 0.5;
+%     defects.cs_Eform(ii) = defects.cs_Eform(ii) - 0.5;
+%     % defects.cs_Eform(ii) = defects.cs_Eform(ii) - 1;
 % end
 % clear ii
 % %%%%%%%%%%%%%%%%
