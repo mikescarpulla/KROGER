@@ -14,6 +14,6 @@ KROGER_Set_CdTe_Defect_Conditions
 
 %% do the calc, post process the results, save and plot
 KROGER_Validate_and_Save_Conditions_and_Do_Calculations
-KROGER_Save_Full_Equlibrium_Outputs
+KROGER_Save_Full_Equilibrium_Outputs
 KROGER_Save_Full_Quench_Outputs
 KROGER_Plot_Outputs

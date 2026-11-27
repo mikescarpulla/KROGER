@@ -24,7 +24,7 @@ KROGER_Set_CdTe_Defect_Conditions
     [equilib_dark_sol] = defect_equilibrium_dark(conditions, defects);
     % [equilib_dark_sol] = defect_equilibrium_dark_with_frozen(conditions, defects);
 
-    KROGER_Save_Full_Equlibrium_Outputs
+    KROGER_Save_Full_Equilibrium_Outputs
 
     [fullquench_dark_sol] = defect_fullquench_dark(equilib_dark_sol, conditions, defects);
     KROGER_Save_Full_Quench_Outputs
@@ -37,7 +37,7 @@ KROGER_Set_CdTe_Defect_Conditions
 % end
 
 % KROGER_Validate_and_Save_Conditions_and_Do_Calculations
-% KROGER_Save_Full_Equlibrium_Outputs
+% KROGER_Save_Full_Equilibrium_Outputs
 % KROGER_Save_Full_Quench_Outputs
 % KROGER_Plot_Outputs
 

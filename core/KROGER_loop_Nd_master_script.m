@@ -26,6 +26,6 @@ build up the solution variable here, where rows are for the looped variable
 
 end
 
-% KROGER_Save_Full_Equlibrium_Outputs
+% KROGER_Save_Full_Equilibrium_Outputs
 % KROGER_Save_Full_Quench_Outputs
 % KROGER_Plot_Outputs
