@@ -5,7 +5,9 @@
 
 clear
 clc
-[conditions, defects, rxns] = ex_Ga2O3_D3RP_setup();
+addpath(fullfile('..', 'core'))
+addpath(fullfile('..', 'D3RP'))
+[conditions, defects, rxns] = D3RP_Ga2O3_setup();
 model0 = kinetic_network(defects, conditions, 1273.15, rxns);
 T_list = [500 900 1700];
 for k = 1:numel(T_list)
@@ -39,5 +41,5 @@ for k = 1:numel(T_list)
         end
     end
     fprintf('\nT = %d K: re-evaluation %.3f s, fresh build %.3f s (largest difference in field "%s")\n', T, t1, t2, worst_name);
-    ex_check('max relative difference over all numeric fields', worst, 1e-12);
+    report_check('max relative difference over all numeric fields', worst, 1e-12);
 end

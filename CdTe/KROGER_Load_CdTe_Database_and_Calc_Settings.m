@@ -3,11 +3,8 @@ clear all
 clc
 
 
-%% set Physical Constants  %%%%%%%%%
-conditions.q = 1.602176565e-19;
-conditions.h = 6.62606957e-34;
-conditions.kB = 8.6173324e-5;
-conditions.mo = 9.1093837e-31;
+%% physical constants (core/KROGER_physical_constants.m)
+conditions = KROGER_physical_constants();
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 %%  Select the .mat file database of defect properties and load it %%%%%%%%
@@ -90,9 +87,9 @@ conditions.plot_log10_max = 20;   %%% set upper bound for plots too.  The real n
 % min cutoff concentration for significant concentrations
 conditions.save_min = 1e12;  % set a minimum threshold for a defect or chargestate to be saved to the reduced output files (real number not log of it)
 
-conditions.stoich_flag = 'CdTe';
-% conditions.stoich_flag = 'Ga2O3';
-% conditions.stoich_flag = 'GaN';
+% host crystal: elements and their sublattices (for calc_stoich): Cd on site 1, Te on site 2 of num_sites
+conditions.host_element_names = {'Cd', 'Te'};
+conditions.host_element_sites = {1, 2};
 
 % save all the defects and chargestates or just the ones
 % conditions.save_files_flag = 'All';

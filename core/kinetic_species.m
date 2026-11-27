@@ -51,22 +51,7 @@ else
 end
 
 %% vibrational entropy term (same options as KROGER)
-isQ = strcmp(conditions.vib_ent_flag, 'Quantum');
-is3 = strcmp(conditions.vib_ent_flag, '3kB');
-if isQ
-    n_ph = 1/(exp(conditions.vibent_T0/T) - 1);
-    f_vib = (1 + n_ph)*log(1 + n_ph) - n_ph*log(n_ph) + log(2);
-    f_S = 1;                       % fraction of the quantum term (conditions.vibent_f_S, default 1)
-    hasFS = isfield(conditions, 'vibent_f_S');
-    if hasFS
-        f_S = conditions.vibent_f_S;
-    end
-    dGvib_per_atom = f_S*3*kT*f_vib;
-elseif is3
-    dGvib_per_atom = 3*kT;
-else
-    dGvib_per_atom = 0;
-end
+dGvib_per_atom = vibrational_entropy_TdS(kT, T, conditions, 1);   % T*dS_vib per added atom (core/vibrational_entropy_TdS.m)
 
 %% electronic carriers (shared KROGER description: core/carrier_list.m)
 % band carriers and localized (self-trapped) carriers, in the order of

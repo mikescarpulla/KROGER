@@ -11,7 +11,9 @@
 
 clear
 clc
-[conditions, defects] = ex_Ga2O3_KROGER_setup();
+addpath(fullfile('..', 'core'))
+addpath(fullfile('..', 'Ga2O3'))
+[conditions, defects] = KROGER_Ga2O3_default_conditions();
 el = cellstr(defects.element_names);
 iFe = find(strcmp(el, 'Fe'));
 iSn = find(strcmp(el, 'Sn'));
@@ -34,9 +36,9 @@ c1.newton_maxit = 2;
 tic;
 s1 = defect_equilibrium_dark(c1, defects);
 fprintf('(1) Newton limited to 2 iterations: %.2f s, fallbacks per T %s\n', toc, mat2str(s1.newton_fallbacks'));
-ex_check('fallback used at every T (1 = yes)', double(~all(s1.newton_fallbacks)), 0);
-ex_check('|dEF| at T(1) (eV)', abs(s1.EFn(1) - ref.EFn(1)), 1e-9);
-ex_check('|d mu_Sn|, |d mu_Fe| at T(1) (eV)', max(abs(s1.mu(1, [iSn iFe]) - ref.mu(1, [iSn iFe]))), 1e-9);
+report_check('fallback used at every T (1 = yes)', double(~all(s1.newton_fallbacks)), 0);
+report_check('|dEF| at T(1) (eV)', abs(s1.EFn(1) - ref.EFn(1)), 1e-9);
+report_check('|d mu_Sn|, |d mu_Fe| at T(1) (eV)', max(abs(s1.mu(1, [iSn iFe]) - ref.mu(1, [iSn iFe]))), 1e-9);
 
 %% (2a) negative Fe total
 c2 = c1;
@@ -49,7 +51,7 @@ catch err
     detected = true;
     fprintf('\n(2a) [Fe] = -1e15: %s\n', err.message);
 end
-ex_check('negative Fe total detected (1 = no)', double(~detected), 0);
+report_check('negative Fe total detected (1 = no)', double(~detected), 0);
 
 %% (2b) joint infeasibility: [Fe] = 1e16 and [Fe] - 2[Sn] = 2e16 need [Sn] < 0
 c3 = conditions;
@@ -73,11 +75,11 @@ catch err
     detected = true;
     fprintf('\n(2b) [Fe] = 1e16 and [Fe] - 2[Sn] = 2e16: %s\n', err.message);
 end
-ex_check('joint infeasibility detected (1 = no)', double(~detected), 0);
+report_check('joint infeasibility detected (1 = no)', double(~detected), 0);
 
 %% (2c) the same constraints with [Fe] - 2[Sn] = 0 are feasible: [Sn] = 5e15
 c3.fixed_composition_b = 0;
 s3 = defect_equilibrium_dark(c3, defects);
 tot3 = (defects.cs_dm'*s3.cs')';
 fprintf('\n(2c) feasible: [Fe] %.4e, [Sn] %.4e cm^-3 (target 5e15)\n', tot3(1, iFe), tot3(1, iSn));
-ex_check('max rel. error of [Sn] over T', max(abs(tot3(:, iSn)/5e15 - 1)), 1e-8);
+report_check('max rel. error of [Sn] over T', max(abs(tot3(:, iSn)/5e15 - 1)), 1e-8);

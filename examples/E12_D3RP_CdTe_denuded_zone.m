@@ -10,7 +10,10 @@
 
 clear
 clc
-[conditions, defects, rxns, precips] = ex_CdTe_setup(false);
+addpath(fullfile('..', 'core'))
+addpath(fullfile('..', 'CdTe'))
+addpath(fullfile('..', 'D3RP'))
+[conditions, defects, rxns, precips] = CdTe_kinetic_setup(false);
 D3RP_Set_Solver_Defaults
 conditions.thickness_um = 200;
 conditions.mesh_h0_nm = 1;
@@ -56,5 +59,5 @@ for xq = depth_list
 end
 [~, js] = min(abs(d - 0));
 [~, jc] = min(abs(d - 100));
-ex_check('denuded: Te in precipitate at the surface / at the centre', P.precips_units(js)/P.precips_units(jc), 1e-2);
-ex_check('interior keeps precipitates: |ln(N_precips(centre)/1e12)| < ln 10', abs(log(P.precips_number(jc)/1e12)), log(10));
+report_check('denuded: Te in precipitate at the surface / at the centre', P.precips_units(js)/P.precips_units(jc), 1e-2);
+report_check('interior keeps precipitates: |ln(N_precips(centre)/1e12)| < ln 10', abs(log(P.precips_number(jc)/1e12)), log(10));

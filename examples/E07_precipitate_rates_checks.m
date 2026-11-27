@@ -17,7 +17,9 @@
 
 clear
 clc
-[conditions, defects, rxns, precips] = ex_CdTe_setup(false);
+addpath(fullfile('..', 'core'))
+addpath(fullfile('..', 'CdTe'))
+[conditions, defects, rxns, precips] = CdTe_kinetic_setup(false);
 T = 900;
 m = kinetic_network(defects, conditions, T, rxns);
 mu = [-0.9 0] + [0.1 -0.1];
@@ -35,7 +37,7 @@ lnc = log(eq.c);
 ok = (z(1:end-1) > 1e-200) & (z(2:end) > 1e-200);
 unit = ok & precips_cells.face_h(:) == 1;
 fprintf('\n(1) at equilibrium (Te-poor side of the Te solubility, mu = %s)\n', mat2str(mu));
-ex_check('unit-width faces: max |net|/gross', max(abs(ax.J_net(unit))./ax.J_gross(unit)), 1e-12);
+report_check('unit-width faces: max |net|/gross', max(abs(ax.J_net(unit))./ax.J_gross(unit)), 1e-12);
 
 %% (2) conservation at a non-equilibrium point (deterministic perturbation)
 z2 = 1e8*exp(0.3*sin(1.7*(1:precips_cells.nz)'));
@@ -44,8 +46,8 @@ lnc2 = lnc + 0.2*sin(2.3*(1:numel(lnc))');
 [Fc, Fz, Jcc, Jcz, Jzc, Jzz, ~, Gc, Gz] = precips_rates(precips_cells, precips_data, m, lnc2, del2, ddel2, z2, kbb, true);
 units_rate = precips_cells.units'*Fz + sum(Fc(precips_cells.mono).*precips_cells.mono_sgn);
 fprintf('\n(2) conservation away from equilibrium\n');
-ex_check('Te units: |rate of change| / max|units*Fz|', abs(units_rate)/max(abs(Fz.*precips_cells.units)), 1e-12);
-ex_check('charge: |sum q*Fc| / max|Fc|', abs(m.q'*Fc)/max(abs(Fc)), 1e-12);
+report_check('Te units: |rate of change| / max|units*Fz|', abs(units_rate)/max(abs(Fz.*precips_cells.units)), 1e-12);
+report_check('charge: |sum q*Fc| / max|Fc|', abs(m.q'*Fc)/max(abs(Fc)), 1e-12);
 
 %% (3) Jacobian
 rows = [(1:m.Ns)'; m.Ns + find(precips_cells.cell_b(:) - precips_cells.cell_a(:) == 0)];
@@ -76,5 +78,5 @@ for j = [1 2 10 precips_cells.nexp precips_cells.nexp+1 precips_cells.nexp+5 pre
     errz = max(errz, max(abs(num - ana))/max(max(abs(ana)), 1e-300));
 end
 fprintf('\n(3) Jacobian vs finite differences\n');
-ex_check('ln c columns (monomers, holes): max |error|/gross', errc, 1e-5);
-ex_check('z columns', errz, 1e-10);
+report_check('ln c columns (monomers, holes): max |error|/gross', errc, 1e-5);
+report_check('z columns', errz, 1e-10);

@@ -22,8 +22,11 @@
 
 clear
 clc
-ex_paths();
-[conditions, defects, rxns] = ex_Ga2O3_D3RP_setup();
+addpath(fullfile('..', 'core'))
+addpath(fullfile('..', 'D3RP'))
+addpath(fullfile('..', 'Ga2O3'))
+[conditions, defects, rxns] = D3RP_Ga2O3_setup();
+conditions.solver.verbose = 0;
 conditions.thickness_um = 10;
 conditions.mesh_hmax_um = 0.5;
 conditions.t_out = logspace(-9, 7, 33);
@@ -41,7 +44,7 @@ c_mid0 = P0.C(end, :)';
 model = kinetic_network(defects, conditions, T, rxns);
 big = c_mid > 1e8;
 fprintf('\nsteady state: largest change of ln c between t = %.1e and %.1e s\n', sol.t(end-1), sol.t(end));
-ex_check('max |d ln c| at the wafer centre (c > 1e8 cm^-3)', max(abs(log(c_mid(big)./c_mid0(big)))), 1e-3);
+report_check('max |d ln c| at the wafer centre (c > 1e8 cm^-3)', max(abs(log(c_mid(big)./c_mid0(big)))), 1e-3);
 
 %% (a) kinetic_equilibrium with the ambient mu and the local Sn content
 iGa = find(strcmp(defects.element_names, 'Ga'));
@@ -57,17 +60,17 @@ eqk = kinetic_equilibrium(model, conditions, T, mu, iSn, Sn_mid);
 dEF_mid = P.EC(end) - P.EFn(end);
 fprintf('\n(a) kinetic_equilibrium at the centre (Sn = %.4e cm^-3)\n', Sn_mid);
 fprintf('    Ec - EF: D3RP %.6f eV, equilibrium %.6f eV\n', dEF_mid, model.bands.Ec - eqk.EF);
-ex_check('|Ec - EF| difference (eV)', abs(dEF_mid - (model.bands.Ec - eqk.EF)), 1e-4);
+report_check('|Ec - EF| difference (eV)', abs(dEF_mid - (model.bands.Ec - eqk.EF)), 1e-4);
 slowFam = ~cellfun(@isempty, strfind(model.fam_names, 'V_{O'));
 slow = false(model.Ns, 1);
 for f = find(slowFam(:))'
     slow(model.fam_members{f}) = true;
 end
 fastBig = big & ~slow(:);
-ex_check('max |ln(c_D3RP/c_eq)|, families without V_O (c > 1e8)', max(abs(log(c_mid(fastBig)./eqk.c(fastBig)))), 1e-2);
+report_check('max |ln(c_D3RP/c_eq)|, families without V_O (c > 1e8)', max(abs(log(c_mid(fastBig)./eqk.c(fastBig)))), 1e-2);
 
 %% (b) the KROGER engine on the same database and carriers
-S = load(fullfile(ex_paths(), 'D3RP', 'Ga2O3_D3RP_defects_11262026.mat'));
+S = load(fullfile('..', 'D3RP', 'Ga2O3_D3RP_defects_11262026.mat'));
 kdb = S.defects;
 kc = conditions;
 kc.T_equilibrium = T;
@@ -98,16 +101,17 @@ kc.indices_of_fixed_elements = iSn;
 kc.search_method_flag = 'Newton';
 kc.Ef_mu_guesses_supplied_flag = 'Off';
 kc.site_blocking_flag = 'Off';
-kc.stoich_flag = 'Ga2O3';
+kc.host_element_names = {'Ga', 'O'};
+kc.host_element_sites = {[1 2], [3 4 5]};
 eqK = defect_equilibrium_dark(kc, kdb);
 c_mid_cs = c_mid(model.cs_map(1:kdb.num_cs));
 bigK = c_mid_cs > 1e8;
 fprintf('\n(b) KROGER defect_equilibrium_dark (Newton, Sn fixed): %d iterations\n', eqK.newton_iterations);
 fprintf('    Ec - EF: D3RP %.6f eV, KROGER %.6f eV\n', dEF_mid, model.bands.Ec - eqK.EFn);
-ex_check('|Ec - EF| difference D3RP vs KROGER (eV)', abs(dEF_mid - (model.bands.Ec - eqK.EFn)), 1e-4);
+report_check('|Ec - EF| difference D3RP vs KROGER (eV)', abs(dEF_mid - (model.bands.Ec - eqK.EFn)), 1e-4);
 fastK = bigK & ~slow(model.cs_map(1:kdb.num_cs));
-ex_check('max |ln(c_D3RP/c_KROGER)|, families without V_O (c > 1e8)', max(abs(log(c_mid_cs(fastK)./eqK.cs(fastK)'))), 1e-2);
-ex_check('KROGER vs kinetic_equilibrium: max |ln ratio|', max(abs(log(eqk.c(model.cs_map(bigK)) ./ eqK.cs(bigK)'))), 1e-8);
+report_check('max |ln(c_D3RP/c_KROGER)|, families without V_O (c > 1e8)', max(abs(log(c_mid_cs(fastK)./eqK.cs(fastK)'))), 1e-2);
+report_check('KROGER vs kinetic_equilibrium: max |ln ratio|', max(abs(log(eqk.c(model.cs_map(bigK)) ./ eqK.cs(bigK)'))), 1e-8);
 
 %% (c) local equilibrium at the local Ga, O and Sn content
 tot_mid = model.dm'*c_mid;
@@ -120,14 +124,14 @@ kl.indices_of_fixed_elements = [iGa iO iSn];
 eqL = defect_equilibrium_dark(kl, kdb);
 fprintf('\n(c) KROGER with the centre Ga, O, Sn defect totals fixed (%.3e, %.3e, %.3e cm^-3): %d Newton iterations\n', tot_mid(iGa), tot_mid(iO), tot_mid(iSn), eqL.newton_iterations);
 fprintf('    mu_Ga, mu_O: local %.4f, %.4f eV; ambient %.4f, %.4f eV\n', eqL.mu(iGa), eqL.mu(iO), mu_Ga, mu_O);
-ex_check('|Ec - EF| difference D3RP vs local equilibrium (eV)', abs(dEF_mid - (model.bands.Ec - eqL.EFn)), 1e-4);
+report_check('|Ec - EF| difference D3RP vs local equilibrium (eV)', abs(dEF_mid - (model.bands.Ec - eqL.EFn)), 1e-4);
 oiFam = ~cellfun(@isempty, strfind(model.fam_names, 'O_{i}'));
 oi = false(model.Ns, 1);
 for f = find(oiFam(:))'
     oi(model.fam_members{f}) = true;
 end
 notOi = bigK & ~oi(model.cs_map(1:kdb.num_cs));
-ex_check('max |ln(c_D3RP/c_local)|, all but O_i families (c > 1e8)', max(abs(log(c_mid_cs(notOi)./eqL.cs(notOi)'))), 1e-2);
+report_check('max |ln(c_D3RP/c_local)|, all but O_i families (c > 1e8)', max(abs(log(c_mid_cs(notOi)./eqL.cs(notOi)'))), 1e-2);
 isOi = bigK & oi(model.cs_map(1:kdb.num_cs));
 fprintf('    O_i families: D3RP / local equilibrium = %s (ambient equilibrium: %s)\n', mat2str((c_mid_cs(isOi)./eqL.cs(isOi)')', 3), mat2str((c_mid_cs(isOi)./eqK.cs(isOi)')', 4));
 

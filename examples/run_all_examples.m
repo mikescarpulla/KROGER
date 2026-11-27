@@ -1,12 +1,14 @@
 function run_all_examples(which)
-% Runs the examples and prints one summary line per example with its
+% Runs the examples (from the examples folder, which they expect as the
+% current folder) and prints one summary line per example with its
 % PASS/FAIL count.  which = list of numbers (default: all except the long
 % ones, 11 and 12), e.g. run_all_examples(1:12).
 if nargin < 1
     which = 1:10;
 end
-ex_paths();
 here = fileparts(mfilename('fullpath'));
+start_folder = pwd;
+cd(here)
 files = dir(fullfile(here, 'E*.m'));
 names = {files.name};
 summary = {};
@@ -28,6 +30,7 @@ for k = 1:numel(names)
         summary{end+1} = sprintf('%-52s %3d pass %3d fail  %7.1f s', name, npass, nfail, toc(t0));
     end
 end
+cd(start_folder)
 fprintf('\n================ summary\n');
 for k = 1:numel(summary)
     fprintf('%s\n', summary{k});

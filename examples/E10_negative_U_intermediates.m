@@ -14,8 +14,12 @@
 
 clear
 clc
-[conditions, d0, r0] = ex_CdTe_setup(false);
-[~, d1, r1] = ex_CdTe_setup(true);
+addpath(fullfile('..', 'core'))
+addpath(fullfile('..', 'CdTe'))
+[conditions, d0, r0] = CdTe_kinetic_setup(false);
+[~, d1, r1] = CdTe_kinetic_setup(true);
+conditions.kSQ_mu_T = 300;
+conditions.kSQ_mu = [-0.9 0];             % Te-rich ambient [mu_Cd mu_Te] (placeholder)
 fprintf('(1) inserted chargestates (U = -0.3 eV)\n');
 new = setdiff(d1.cs_names, d0.cs_names);
 for k = 1:numel(new)
@@ -23,7 +27,7 @@ for k = 1:numel(new)
     fprintf('    %-16s q = %+d, E_form(EF = 0) = %.3f eV\n', new{k}, d1.cs_q(j), d1.cs_Eform(j));
 end
 fprintf('    reactions: %d without, %d with intermediates\n', r0.num_rxns, r1.num_rxns);
-ex_check('two chargestates inserted (|count - 2|)', abs(numel(new) - 2), 0);
+report_check('two chargestates inserted (|count - 2|)', abs(numel(new) - 2), 0);
 
 fprintf('\n(2) equilibrium, Te-rich ambient\n');
 T_list = [600 900 1173];
@@ -40,7 +44,7 @@ for k = 1:numel(T_list)
         worst = max(worst, abs(C1/C0 - 1));
     end
     fprintf('    T = %4d K: EF %.4f / %.4f eV, largest change of a family total %.1f %%\n', T, e0.EF, e1.EF, 100*worst);
-    ex_check(sprintf('|dEF| at %d K (eV)', T), abs(e1.EF - e0.EF), 2e-3);
+    report_check(sprintf('|dEF| at %d K (eV)', T), abs(e1.EF - e0.EF), 2e-3);
 end
 
 fprintf('\n(3) cooling 1173 -> 673 K in 500 s, Cd-rich\n');
@@ -67,5 +71,5 @@ for ic = 1:2
         fprintf('       %-14s %.3e (quasi-equilibrium %.3e)\n', m.names{j}, s.c(j, end), fq.c(j));
     end
 end
-ex_check('with intermediates: max |c/c_quasi-eq - 1| of V_Te states', dev(2), 1e-3);
+report_check('with intermediates: max |c/c_quasi-eq - 1| of V_Te states', dev(2), 1e-3);
 fprintf('    (without intermediates the largest deviation is %.0f %%)\n', 100*dev(1));

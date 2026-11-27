@@ -1,18 +1,22 @@
-function [conditions, defects, rxns, precips] = ex_CdTe_setup(negU)
-% CdTe problem used by the precipitate and negative-U examples: native
-% defects (CdTe_Intuon_natives.mat), placeholder band and transport
-% parameters, the standard reaction network (rxns_generate), Te-rich
-% ambient (mu_Te = 0, mu_Cd = -0.9 eV: placeholders) and a Te precipitate
-% definition.  negU = true (default) inserts the metastable intermediates
-% of the negative-U centers V_Te and Te_Cd (U = -0.3 eV, placeholder).
+function [conditions, defects, rxns, precips] = CdTe_kinetic_setup(insert_negative_U)
+% CdTe problem for the kinetic codes (kinetic_SQ, D3RP, precipitates):
+% physical constants, the native-defect database CdTe_Intuon_natives.mat,
+% band, carrier and transport parameters (placeholders), the standard
+% reaction network (rxns_generate) and a Te precipitate definition
+% (Te_i attach; the defaults can be changed by the caller).
+% insert_negative_U = true (default) inserts the metastable intermediate
+% chargestates of the negative-U centers V_Te and Te_Cd (U = -0.3 eV,
+% placeholder; defects_db_insert_intermediates).
+% Used by the CdTe kinetic-SQ script, D3RP_CdTe_Te_precipitates_example and
+% the examples; the scenario (ambient, temperatures, geometry) is set by the
+% caller.
 if nargin < 1
-    negU = true;
+    insert_negative_U = true;
 end
-root = ex_paths();
-conditions = struct();
-conditions = ex_constants(conditions);
-defects = defects_db_load(fullfile(root, 'CdTe', 'CdTe_Intuon_natives.mat'));
-if negU
+here = fileparts(mfilename('fullpath'));
+conditions = KROGER_physical_constants();
+defects = defects_db_load(fullfile(here, 'CdTe_Intuon_natives.mat'));
+if insert_negative_U
     defects = defects_db_insert_intermediates(defects, 'all', -0.3);
 end
 conditions.vib_ent_flag = 'Off';
@@ -46,9 +50,7 @@ conditions.carrier_hop_D0 = [NaN NaN];
 conditions.carrier_hop_Em = [NaN NaN];
 conditions.mediated_diffusion_flag = 'Off';
 conditions.kinetic_defect_list = {};
-conditions.T_anneal = 1173;
-conditions.kSQ_mu_T = 300;
-conditions.kSQ_mu = [-0.9 0];
+conditions.T_anneal = 1173;            % reference temperature of the reaction table (callers set their own)
 gen.nu0_attempt = 1e13;
 gen.r_capture_cm = 0.5e-7;
 gen.coulomb_flag = 1;

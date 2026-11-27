@@ -1,6 +1,6 @@
 # KROGER2 examples and checks
 
-Each `E##_*.m` script sets up one problem, runs it and prints `[PASS]`/`[FAIL]` lines with the measured error and its tolerance. Together they test the new solvers and the kinetic models against limits whose answer is known. Run one from the `examples` folder (it adds `core`, `D3RP` and `Ga2O3` to the path), or run them all:
+Each `E##_*.m` script sets up one problem, runs it and prints `[PASS]`/`[FAIL]` lines with the measured error and its tolerance. Together they test the new solvers and the kinetic models against limits whose answer is known. Run one from the `examples` folder (each script adds the folders it needs, e.g. `..\core`, to the path), or run them all:
 
 ```matlab
 run_all_examples        % E01-E10, about 4 min
@@ -9,21 +9,22 @@ run_all_examples(1:12)  % adds the two D3RP runs, about 13 min more
 
 The times below are for Octave 8 on one core; MATLAB is usually 2–5× faster.
 
-The examples use the files of this update. The Ga2O3 examples (E01–E04) need the Gen-2 Varley database `Ga2O3/Ga2O3_Varley_all_defects_new_092724.mat`, which is included here. They also need `core/calc_stoich.m` and `Ga2O3/Ga2O3_stoich.m` from the repository.
+The Ga2O3 examples (E01–E04) use the Gen-2 Varley database `Ga2O3/Ga2O3_Varley_all_defects_new_092724.mat`.
 
-## Setup functions
+## What the examples use
 
-| file | what it returns |
+The examples have no helpers of their own; they use the same functions as the rest of the code:
+
+| file | what it does |
 |---|---|
-| `ex_paths` | adds the folders to the path, returns the repository root |
-| `ex_check` | prints one PASS/FAIL line |
-| `ex_constants` | physical constants (KROGER values) |
-| `ex_Ga2O3_KROGER_setup(T_list)` | KROGER `conditions` and `defects` for β-Ga2O3 (Varley database). pO2 = 1 atm, 2100–500 K, FD carriers with STH, quantum vibrational entropy, impurities at μ = −30 eV |
-| `ex_Ga2O3_D3RP_setup` | the D3RP β-Ga2O3 problem: its databases and the four `Set` scripts |
-| `ex_Ga2O3_kSQ_mu_table` | the ambient μ(T) table for `kinetic_SQ` in Ga2O3 (Sn conserved) |
-| `ex_CdTe_setup(negU)` | CdTe native defects, reaction network, Te-rich ambient and a Te precipitate definition. `negU = true` inserts the negative-U intermediates. The band, transport and ambient values are placeholders |
+| `core/KROGER_physical_constants.m` | the physical constants, set in one place |
+| `core/report_check.m` | prints one PASS/FAIL line of a check |
+| `core/ambient_mu_table.m` | tabulates an ambient chemical-potential function vs T for `kinetic_SQ` |
+| `Ga2O3/KROGER_Ga2O3_default_conditions.m` | a complete, non-interactive KROGER β-Ga2O3 problem: `KROGER_Set_Ga2O3_Material_Conditions`, O2 at 1 atm (`Ga_O_Ga2O3_chem_potentials_from_conditions`), impurities absent, FD carriers with STH |
+| `D3RP/D3RP_Ga2O3_setup.m` | the D3RP β-Ga2O3 problem: databases and the `D3RP_Ga2O3_Set_*` scripts (also used by `D3RP_Ga2O3_Master_Script`) |
+| `CdTe/CdTe_kinetic_setup.m` | the CdTe problem for the kinetic codes: native defects (optionally with the negative-U intermediates), placeholder band and transport parameters, standard reaction network, Te precipitate definition (also used by the CdTe kinetic-SQ script and the D3RP CdTe example) |
 
-μ_Ga and μ_O come from `D3RP_Ga2O3_chem_potentials`. It needs the thermochemistry G functions (G0_O2_gv, G0_Ga2O3_ls, G0_Ga_ls) on the path. They are not distributed with the repository, so the Ga2O3 examples (E01–E06, E11) need them added first.
+The Ga2O3 chemical potentials need the thermochemistry G functions (G0_O2_gv, G0_Ga2O3_ls, G0_Ga_ls) on the path. They are not distributed with the repository, so the Ga2O3 examples (E01–E06, E11) need them added first.
 
 ## The examples
 

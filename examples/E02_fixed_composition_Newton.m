@@ -13,7 +13,9 @@
 
 clear
 clc
-[conditions, defects] = ex_Ga2O3_KROGER_setup();
+addpath(fullfile('..', 'core'))
+addpath(fullfile('..', 'Ga2O3'))
+[conditions, defects] = KROGER_Ga2O3_default_conditions();
 el = cellstr(defects.element_names);
 iGa = find(strcmp(el, 'Ga'));
 iO = find(strcmp(el, 'O'));
@@ -43,9 +45,9 @@ tic;
 s1 = defect_equilibrium_dark(c1, defects);
 tot1 = (defects.cs_dm'*s1.cs')';
 fprintf('\ncase 1 (fixed Sn, Fe): %.2f s, Newton iterations per T %s\n', toc, mat2str(s1.newton_iterations'));
-ex_check('|dEF| at T(1) (eV)', abs(s1.EFn(1) - ref.EFn(1)), 1e-10);
-ex_check('|d mu_Sn|, |d mu_Fe| at T(1) (eV)', max(abs(s1.mu(1, [iSn iFe]) - ref.mu(1, [iSn iFe]))), 1e-10);
-ex_check('max rel. error of the Sn and Fe totals at all T', max(max(abs(tot1(:, [iSn iFe])./tot(1, [iSn iFe]) - 1))), 1e-8);
+report_check('|dEF| at T(1) (eV)', abs(s1.EFn(1) - ref.EFn(1)), 1e-10);
+report_check('|d mu_Sn|, |d mu_Fe| at T(1) (eV)', max(abs(s1.mu(1, [iSn iFe]) - ref.mu(1, [iSn iFe]))), 1e-10);
+report_check('max rel. error of the Sn and Fe totals at all T', max(max(abs(tot1(:, [iSn iFe])./tot(1, [iSn iFe]) - 1))), 1e-8);
 
 %% case 2
 c2 = c1;
@@ -63,8 +65,8 @@ c2.muT_equilibrium(:, [iGa iO]) = ref.mu(:, [iGa iO]) + 0.7*[-1.5 1];
 tic;
 s2 = defect_equilibrium_dark(c2, defects);
 fprintf('\ncase 2 (host composition): %.2f s, Newton iterations per T %s\n', toc, mat2str(s2.newton_iterations'));
-ex_check('max |dEF| over T (eV)', max(abs(s2.EFn - ref.EFn)), 1e-9);
-ex_check('max |d mu_Ga|, |d mu_O| over T (eV)', max(max(abs(s2.mu(:, [iGa iO]) - ref.mu(:, [iGa iO])))), 1e-9);
+report_check('max |dEF| over T (eV)', max(abs(s2.EFn - ref.EFn)), 1e-9);
+report_check('max |d mu_Ga|, |d mu_O| over T (eV)', max(max(abs(s2.mu(:, [iGa iO]) - ref.mu(:, [iGa iO])))), 1e-9);
 
 %% case 3
 c3 = c2;
@@ -84,5 +86,5 @@ c3.muT_equilibrium = c3.muT_equilibrium(1, :);
 c3.fixed_composition_b = delta(1);
 s3 = defect_equilibrium_dark(c3, defects);
 fprintf('\ncase 3 (host + Sn + Fe at %d K): %d Newton iterations\n', c3.T_equilibrium, s3.newton_iterations);
-ex_check('|dEF| (eV)', abs(s3.EFn - ref.EFn(1)), 1e-9);
-ex_check('max |d mu| of Ga, O, Fe, Sn (eV)', max(abs(s3.mu([iGa iO iFe iSn]) - ref.mu(1, [iGa iO iFe iSn]))), 1e-9);
+report_check('|dEF| (eV)', abs(s3.EFn - ref.EFn(1)), 1e-9);
+report_check('max |d mu| of Ga, O, Fe, Sn (eV)', max(abs(s3.mu([iGa iO iFe iSn]) - ref.mu(1, [iGa iO iFe iSn]))), 1e-9);

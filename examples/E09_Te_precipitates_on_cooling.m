@@ -10,7 +10,11 @@
 
 clear
 clc
-[conditions, defects, rxns, precips] = ex_CdTe_setup(false);
+addpath(fullfile('..', 'core'))
+addpath(fullfile('..', 'CdTe'))
+[conditions, defects, rxns, precips] = CdTe_kinetic_setup(false);
+conditions.kSQ_mu_T = 300;
+conditions.kSQ_mu = [-0.9 0];             % Te-rich ambient [mu_Cd mu_Te] (placeholder)
 label = {'L = 2 um, precipitation on', 'L = 2 mm, precipitation on', 'L = 2 mm, precipitation off'};
 L_cm = [2e-4 0.2 0.2];
 with_precips = [true true false];
@@ -46,6 +50,6 @@ for ic = 1:3
     end
 end
 fprintf('\n');
-ex_check('2 um film: Te in precipitates / Te_i quenched in a 2 mm wafer', precips_units_end(1)/Te_i_end(3), 1e-3);
-ex_check('2 mm wafer: Te_i(with precipitate)/Te_i(without) must be < 0.99', Te_i_end(2)/Te_i_end(3), 0.99);
+report_check('2 um film: Te in precipitates / Te_i quenched in a 2 mm wafer', precips_units_end(1)/Te_i_end(3), 1e-3);
+report_check('2 mm wafer: Te_i(with precipitate)/Te_i(without) must be < 0.99', Te_i_end(2)/Te_i_end(3), 0.99);
 

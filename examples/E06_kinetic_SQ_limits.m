@@ -11,8 +11,11 @@
 
 clear
 clc
-[conditions, defects, rxns] = ex_Ga2O3_D3RP_setup();
-conditions = ex_Ga2O3_kSQ_mu_table(conditions, defects, 1);
+addpath(fullfile('..', 'core'))
+addpath(fullfile('..', 'D3RP'))
+[conditions, defects, rxns] = D3RP_Ga2O3_setup();
+conditions.kSQ_mu_T = linspace(400, 1300, 46)';
+conditions.kSQ_mu = ambient_mu_table(conditions.kSQ_mu_T, 1, conditions, defects);   % O2 at 1 atm, Sn conserved
 
 %% (A)
 rA = rxns;
@@ -29,9 +32,9 @@ fprintf('(A) no sinks, carrier reactions only: %.1f s, %d steps, %d rejected\n',
 m = kinetic_network(defects, cA, 700, rA);
 fq = kinetic_fullquench(m, cA, 700, s.Cfam(:, 1));
 big = fq.c > 1e5;
-ex_check('family totals conserved: max rel. change', max(max(abs(s.Cfam(:, end) - s.Cfam(:, 1))./max(s.Cfam(:, 1), 1))), 1e-10);
-ex_check('end state vs full quench at 700 K: max rel. diff (c > 1e5)', max(abs(s.c(big, end) - fq.c(big))./fq.c(big)), 1e-4);
-ex_check('|EF - EF(full quench)| (eV)', abs(s.EF(end) - fq.EF), 1e-5);
+report_check('family totals conserved: max rel. change', max(max(abs(s.Cfam(:, end) - s.Cfam(:, 1))./max(s.Cfam(:, 1), 1))), 1e-10);
+report_check('end state vs full quench at 700 K: max rel. diff (c > 1e5)', max(abs(s.c(big, end) - fq.c(big))./fq.c(big)), 1e-4);
+report_check('|EF - EF(full quench)| (eV)', abs(s.EF(end) - fq.EF), 1e-5);
 
 %% (B)
 cB = conditions;
@@ -43,7 +46,7 @@ tic;
 s = kinetic_SQ(cB, defects, rxns, []);
 fprintf('\n(B) L = 10 nm: %.1f s, %d steps, %d rejected\n', toc, s.nsteps, s.nrejected);
 m = kinetic_network(defects, cB, 1000, rxns);
-ex_check('|EF - EF(equilibrium)| at 1000 K (eV)', abs(s.EF(end) - s.EF_equilibrium(end)), 1e-3);
+report_check('|EF - EF(equilibrium)| at 1000 K (eV)', abs(s.EF(end) - s.EF_equilibrium(end)), 1e-3);
 big = s.c_equilibrium(:, end) > 1e8;
 d = abs(log(s.c(:, end)./s.c_equilibrium(:, end)));
 d(~big) = 0;
@@ -62,4 +65,4 @@ for f = 1:numel(m.fam_names)
     mem = m.fam_members{f};
     mobile(mem) = any(m.D(mem) > 0);
 end
-ex_check('mobile species: max |ln(c/c_eq)| (c_eq > 1e8)', max(d(mobile)), 0.05);
+report_check('mobile species: max |ln(c/c_eq)| (c_eq > 1e8)', max(d(mobile)), 0.05);

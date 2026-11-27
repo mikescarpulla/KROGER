@@ -31,12 +31,6 @@
 
 function [equilib_dark_sol] = defect_equilibrium_dark(dummy_conditions, dummy_defects)
 
-% fraction of the quantum vibrational entropy (conditions.vibent_f_S): 0 = none,
-% 1 = the full 'Quantum' formula (default when the field is absent)
-vibent_f_S = 1;
-if isfield(dummy_conditions, 'vibent_f_S')
-    vibent_f_S = dummy_conditions.vibent_f_S;
-end
 
 
 %%%%%%% build up holder variables for outputs %%%%%%%%%%
@@ -668,16 +662,8 @@ equilib_dark_sol.newton_fallbacks = newton_fallbacks_out;     % 1 where the comp
         % according to whether or not any defects are fixed.  The main
         % calc loop takes care of supplying a full EF_mu_vec to send in.
 
-        % figure out what to do about -TdS_vib term
-        if strcmp(Tloop_conditions.vib_ent_flag,'3kB')
-            dG_vib_ent = 3 * Tloop_conditions.kBT_equilibrium * sum(dummy_defects.cs_dm,2);  % this is TdS.  A vacacny has sum(cs_dm)=-1, and interstitial has +1.  dSvib = 3*kB*sum(cs_dm)*f(T) where f(T) is the classical or quantum function (positive numbers).  dG=dH-TdS = dH - 3kBT*f(T)*sum(dm).
-        elseif strcmp(Tloop_conditions.vib_ent_flag,'Quantum')
-            dG_vib_ent = vibent_f_S * 3 * Tloop_conditions.kBT_equilibrium * dSvib_quantum_per_mode(Tloop_conditions.T_equilibrium, Tloop_conditions.vibent_T0) * sum(dummy_defects.cs_dm,2);
-        elseif strcmp(Tloop_conditions.vib_ent_flag,'Off')
-            dG_vib_ent = 0;
-        else
-            error('Vibrational entropy flag must be 3kB, Quantum, or Off')
-        end
+        % -TdS_vib term (core/vibrational_entropy_TdS.m)
+        dG_vib_ent = vibrational_entropy_TdS(Tloop_conditions.kBT_equilibrium, Tloop_conditions.T_equilibrium, Tloop_conditions, sum(dummy_defects.cs_dm,2));
 
         % compute total and relative formation energies (total has chemical
         %                                     
@@ -1041,14 +1027,8 @@ equilib_dark_sol.newton_fallbacks = newton_fallbacks_out;     % 1 where the comp
 
 
     function dG_vib = Vib_Ent_Term()
-        % -T*dS_vib of every chargestate (same options as Chargestate_Concentrations)
-        if strcmp(Tloop_conditions.vib_ent_flag,'3kB')
-            dG_vib = 3 * Tloop_conditions.kBT_equilibrium * sum(dummy_defects.cs_dm,2);
-        elseif strcmp(Tloop_conditions.vib_ent_flag,'Quantum')
-            dG_vib = vibent_f_S * 3 * Tloop_conditions.kBT_equilibrium * dSvib_quantum_per_mode(Tloop_conditions.T_equilibrium, Tloop_conditions.vibent_T0) * sum(dummy_defects.cs_dm,2);
-        else
-            dG_vib = 0;
-        end
+        % T*dS_vib of every chargestate (core/vibrational_entropy_TdS.m)
+        dG_vib = vibrational_entropy_TdS(Tloop_conditions.kBT_equilibrium, Tloop_conditions.T_equilibrium, Tloop_conditions, sum(dummy_defects.cs_dm,2));
     end
 
 
@@ -1194,17 +1174,6 @@ equilib_dark_sol.newton_fallbacks = newton_fallbacks_out;     % 1 where the comp
             g(1+k_c) = Tp - Tn;
             H(1+k_c,:) = dTp - dTn;
         end
-    end
-
-
-
-    function [dSvib_Q_per_mode_norm] = dSvib_quantum_per_mode(T, T0)
-        % T0/T is x = hbar*omega0/kBT.  So compute the T0 for the mean mode
-        % from the Debeye temperature.
-        % make sure to use T and not kBT!! 
-        n_ph = 1/(exp(T0/T)-1);
-        dSvib_Q_per_mode_norm = (1+n_ph)*log(1+n_ph) - n_ph*log(n_ph) +log(2); 
-        % dSvib_Q_per_mode_norm = T0/(2*TempK)*coth(T0/(2*TempK)) + log(csch(T0/(2*TempK)));
     end
 
 
