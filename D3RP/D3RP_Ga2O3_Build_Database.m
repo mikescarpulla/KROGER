@@ -1,4 +1,4 @@
-%% D3RP_Build_Ga2O3_Database.m
+%% D3RP_Ga2O3_Build_Database.m
 % Builds the defect database used by the D3RP (drift-diffusion-reaction)
 % simulation from a KROGER defect database, and saves it in KROGER format
 % (a .mat file holding the struct 'defects', newer KROGER field names plus
@@ -13,7 +13,7 @@
 %   defect_relax_parent   (this defect is a relaxed configuration of a parent)
 % Reaction properties (SRH cross sections, relaxation barriers, capture
 % radii) are not stored here: they are in the rxns database built by
-% D3RP_Build_Ga2O3_Reactions.m.
+% D3RP_Ga2O3_Build_Reactions.m.
 %
 % Formation energies follow the KROGER convention
 %   dG = cs_Eform + q*EF - dm*mu - dG_vib(T)

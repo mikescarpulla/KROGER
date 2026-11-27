@@ -6,7 +6,7 @@ function D3RP_plot_results(D3RP_sol, defects, conditions, varargin)
 %         (initial profiles dashed)
 %  fig 3: all electronic carriers (band and self-trapped) vs depth at selected times
 %  fig 4: depth-integrated family totals and surface growth vs time
-%  fig 5: local element chemical potentials mu_O(x), mu_Ga(x) at selected times
+%  fig 5: local chemical potential of each element with native defects at selected times
 % Optional name/value: 'times' (s) to plot, 'min_conc' (cm^-3) threshold
 % for showing a family, 'depth_scale' ('log' or 'linear').
 opts.times = [];
@@ -128,36 +128,34 @@ end
 set(gca, 'XScale', 'log')
 xlabel('Time (s)')
 ylabel('Surface advance (nm)')
-title('Growth of new Ga_2O_3 from out-diffused Ga (Ga conservation)')
+title('Surface advance from out-diffused atoms of the growth element')
 legend('Location', 'best')
 grid on
 
 %% 5 local element chemical potentials
 figure(5)
 clf
-subplot(2, 1, 1)
-hold on
-for k = 1:numel(pick)
-    P = D3RP_sol.prof(pick(k));
-    plot(local_depth(P.depth_um, isLog), P.mu_O, 'Color', cols(k, :), 'DisplayName', sprintf('t = %.3g s', t(pick(k))));
+P1 = D3RP_sol.prof(pick(1));
+els = find(any(isfinite(P1.mu), 1));
+nels = numel(els);
+for m = 1:nels
+    iel = els(m);
+    el = defects.element_names{iel};
+    subplot(nels, 1, m)
+    hold on
+    for k = 1:numel(pick)
+        P = D3RP_sol.prof(pick(k));
+        plot(local_depth(P.depth_um, isLog), P.mu(:, iel), 'Color', cols(k, :), 'DisplayName', sprintf('t = %.3g s', t(pick(k))));
+    end
+    hold off
+    local_xaxis(isLog)
+    ylabel(sprintf('\\mu_{%s} (eV)', el))
+    title(sprintf('Local %s chemical potential (from its native defects)', el))
+    if m == 1
+        legend('Location', 'best')
+    end
+    grid on
 end
-hold off
-local_xaxis(isLog)
-ylabel('\mu_O (eV)')
-title('Local O chemical potential (from V_O / O_i populations)')
-legend('Location', 'best')
-grid on
-subplot(2, 1, 2)
-hold on
-for k = 1:numel(pick)
-    P = D3RP_sol.prof(pick(k));
-    plot(local_depth(P.depth_um, isLog), P.mu_Ga, 'Color', cols(k, :));
-end
-hold off
-local_xaxis(isLog)
-ylabel('\mu_{Ga} (eV)')
-title('Local Ga chemical potential (from V_{Ga} / Ga_i populations)')
-grid on
 end
 
 

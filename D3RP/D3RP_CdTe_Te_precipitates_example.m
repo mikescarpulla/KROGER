@@ -65,24 +65,19 @@ conditions.kinetic_defect_list = {};
 
 %% anneal, initial state and surfaces
 conditions.T_anneal = 900;
-conditions.init_mode = 'fullquench';      % equilibrium at T_init with init_mu, totals frozen
+conditions.init_mode = 'fullquench';      % equilibrium at T_init with ambient_init, totals frozen
 conditions.T_init = 1173;
-conditions.init_mu = [-0.9 0];            % Te-rich: mu_Te = 0, mu_Cd = mu_CdTe (placeholder)
-conditions.mu_surface_extra = [-0.9 0];   % surfaces in equilibrium with the Te-rich ambient
+% Te-rich ambient with fixed chemical potentials [mu_Cd mu_Te]: mu_Te = 0,
+% mu_Cd = mu_CdTe (placeholder), during growth and at both faces
+conditions.ambient_mu_function = 'D3RP_constant_ambient_mu';
+conditions.ambient_init = [-0.9 0];
+conditions.ambient_left = [-0.9 0];
+conditions.ambient_right = [-0.9 0];
 conditions.fixed_element_names = {};
 conditions.fixed_element_concs = [];
-% Ga2O3 thermochemistry fields read by the surface routine (unused for CdTe)
-conditions.T_dep_matrix_mu_flag = 'Off';
-conditions.P_units = 'atm';
-conditions.P_tot = 1;
-conditions.mu_O_fixed = 0;
-conditions.mu_Ga2O3 = -10;
-conditions.pO2_left = 1;
-conditions.pO2_right = 1;
-conditions.pO2_init = 1;
 
-%% geometry, surfaces, solver (Ga2O3 defaults, then CdTe changes)
-D3RP_Set_Ga2O3_Geometry_BC_Solver
+%% geometry, surfaces and solver
+D3RP_Set_Solver_Defaults
 conditions.thickness_um = 200;
 conditions.mesh_h0_nm = 1;
 conditions.mesh_ratio = 1.15;
@@ -91,6 +86,8 @@ conditions.symmetry_flag = 'On';
 conditions.EFs_ref = 'bulk';
 conditions.EFs_left_eV = 0;
 conditions.EFs_right_eV = 0;
+conditions.surface_exchange_flag = 'Dirichlet';
+conditions.surface_velocity_cm_s = 1;
 conditions.surface_growth_flag = 'Off';
 conditions.t_out = logspace(-6, 3, 19);
 

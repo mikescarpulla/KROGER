@@ -1,7 +1,7 @@
 function rl = rxns_generate(defects, conditions, gen)
 % Generates the standard D3RP reaction network for every defect in
 % the database, as a reaction list (rxns_new format).  The list
-% is written to the rxns database by D3RP_Build_Ga2O3_Reactions.m,
+% is written to the rxns database by D3RP_Ga2O3_Build_Reactions.m,
 % where it can be curated before it is used by the simulation.
 %
 % Reactions generated (mass action; kb by detailed balance unless noted),

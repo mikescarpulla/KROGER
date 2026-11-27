@@ -47,7 +47,7 @@ ex_check('max |d ln c| at the wafer centre (c > 1e8 cm^-3)', max(abs(log(c_mid(b
 iGa = find(strcmp(defects.element_names, 'Ga'));
 iO = find(strcmp(defects.element_names, 'O'));
 iSn = find(strcmp(defects.element_names, 'Sn'));
-[mu_Ga, mu_O] = D3RP_chem_potentials(T, conditions.pO2_left, conditions);
+[mu_Ga, mu_O] = D3RP_Ga2O3_chem_potentials(T, conditions.ambient_left, conditions);
 mu = -Inf(1, defects.num_elements);
 mu(iGa) = mu_Ga;
 mu(iO) = mu_O;

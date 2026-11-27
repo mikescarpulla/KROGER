@@ -1,6 +1,6 @@
 function [conditions, defects] = ex_Ga2O3_KROGER_setup(T_list)
 % KROGER equilibrium problem for beta-Ga2O3 with the Varley database:
-% mu_Ga and mu_O at pO2 = 1 atm (D3RP_chem_potentials: the
+% mu_Ga and mu_O at pO2 = 1 atm (D3RP_Ga2O3_chem_potentials: the
 % thermochemistry G functions if they are on the path, else built-in fits),
 % impurities at mu = -30 eV (absent unless fixed), Fermi-Dirac carriers
 % with STH, quantum vibrational entropy.
@@ -30,7 +30,7 @@ conditions.muT_equilibrium = -30*ones(conditions.num_T_equilibrium, defects.num_
 iGa = find(strcmp(cellstr(defects.element_names), 'Ga'));
 iO = find(strcmp(cellstr(defects.element_names), 'O'));
 for k = 1:conditions.num_T_equilibrium
-    [conditions.muT_equilibrium(k, iGa), conditions.muT_equilibrium(k, iO)] = D3RP_chem_potentials(T_list(k), 1, conditions);
+    [conditions.muT_equilibrium(k, iGa), conditions.muT_equilibrium(k, iO)] = D3RP_Ga2O3_chem_potentials(T_list(k), 1, conditions);
 end
 conditions.Nd = 0;
 conditions.Na = 0;

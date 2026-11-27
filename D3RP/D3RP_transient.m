@@ -6,25 +6,31 @@ function sol = D3RP_transient(model, conditions, defects, mesh, bcL, bcR, Y0)
 %  - local error control on ln(c) (weighted by c/(c+atol)) and psi/kBT using
 %    the predictor-corrector difference
 %  - output stored exactly at conditions.t_out
-%  - Ga conservation / surface growth: the net Ga flux into each surface
-%    (from the discrete balance at the surface node) is accumulated; that Ga
-%    forms new Ga2O3 with O from the ambient, so the surface advances by
-%    dN_Ga/n_Ga.  With conditions.surface_growth_flag = 'On' new surface nodes
-%    (Sn-free, in equilibrium with the ambient) are added to the mesh as the
-%    surface advances, or surface nodes removed if it recedes (their Sn and
-%    other non-exchanging species are kept in the crystal).
+%  - surface growth: for the element conditions.growth_element (e.g. Ga in
+%    Ga2O3), the net flux into each surface (from the discrete balance at the
+%    surface node) is accumulated; those atoms form new crystal with the
+%    other elements from the ambient, so the surface advances by dN/n, with
+%    n = sum(conditions.num_sites(conditions.growth_element_sites)) the
+%    density of that element in the host.  With conditions.surface_growth_flag
+%    = 'On' new surface nodes (in equilibrium with the ambient, without the
+%    species that cannot exchange) are added to the mesh as the surface
+%    advances, or surface nodes removed if it recedes (their non-exchanging
+%    species, e.g. dopants, are kept in the crystal).  Without growth_element
+%    the bookkeeping is empty and the surfaces do not move.
 sv = conditions.solver;
 Ns = model.Ns;
 nv = Ns + 1;
 floating = ~mesh.symmetric;
 hasRight = ~mesh.symmetric;
-iGa = find(strcmp(defects.element_names, 'Ga'));
-dmGa = model.dm(:, iGa);
-if isempty(iGa)
-    dmGa = zeros(Ns, 1);       % no Ga in the material: the Ga bookkeeping is empty
+dmG = zeros(Ns, 1);
+nG = 1;
+hasGrowthEl = isfield(conditions, 'growth_element') && ~isempty(conditions.growth_element);
+if hasGrowthEl
+    iGr = find(strcmp(defects.element_names, conditions.growth_element));
+    dmG = model.dm(:, iGr);
+    nG = sum(conditions.num_sites(conditions.growth_element_sites));
 end
-nGa = conditions.num_sites(1) + conditions.num_sites(2);
-growOn = strcmp(conditions.surface_growth_flag, 'On');
+growOn = strcmp(conditions.surface_growth_flag, 'On') && hasGrowthEl;
 h_ins = conditions.mesh_h0_nm*1e-7;
 
 % convert ln(c) to the shifted-log variables w = ln(c + c0)
@@ -47,17 +53,17 @@ tout_all = [0 t_out];
 iout = 1;
 
 [th_hist, yh_hist, ch_hist, Dh_hist] = local_reset_history(0, y, model, conditions, mesh, bcL, bcR);
-GaDef0 = local_ga_deficit(y, model, mesh, dmGa, c0);
-GaRes_L = 0;
-GaRes_R = 0;
-GaRes_hist = [0; 0];
-GaIns = 0;
-neffL = nGa + dmGa'*(bcL.c.*(bcL.type == 1));
-neffR = nGa + dmGa'*(bcR.c.*(bcR.type == 1));
+GDef0 = local_growth_deficit(y, model, mesh, dmG, c0);
+GRes_L = 0;
+GRes_R = 0;
+GRes_hist = [0; 0];
+GIns = 0;
+neffL = nG + dmG'*(bcL.c.*(bcL.type == 1));
+neffR = nG + dmG'*(bcR.c.*(bcR.type == 1));
 dd_out = zeros(2, nout + 1);
-GaRes_out = zeros(2, nout + 1);
-GaDef_out = zeros(1, nout + 1);
-GaDef_out(1) = GaDef0;
+GRes_out = zeros(2, nout + 1);
+GDef_out = zeros(1, nout + 1);
+GDef_out(1) = GDef0;
 nIns = [0 0];
 nRem = [0 0];
 
@@ -304,12 +310,12 @@ while t < t_end*(1 - 1e-12)
     end
     isDbgC = isfield(sv, 'debug_conservation') && sv.debug_conservation;
     if isDbgC
-        iSn = find(strcmp(defects.element_names, 'Sn'));
-        SnNow = sum((model.dm(:, iSn)'*auxa.c).*mesh.V);
+        iFx = find(strcmp(defects.element_names, conditions.fixed_element_names{1}));
+        FxNow = sum((model.dm(:, iFx)'*auxa.c).*mesh.V);
         if nsteps == 1
-            SnRef = SnNow;
+            FxRef = FxNow;
         end
-        relSn = SnNow/SnRef - 1;
+        relFx = FxNow/FxRef - 1;
         [Fc, ~] = D3RP_assemble(y, model, conditions, mesh, bcL, bcR, ts, false);
         tsU = ts;
         tsU.noscale = true;
@@ -317,10 +323,10 @@ while t < t_end*(1 - 1e-12)
         Fu = reshape(Fu(1:nv*J), nv, J);
         Fu = Fu(2:end, :);
         Fu(:, 1) = Fu(:, 1).*(bcL.type ~= 1);
-        snErr = model.dm(:, iSn).*Fu*dt/a0;
-        [~, ksn] = max(abs(snErr(:)));
-        [isn, jsn] = ind2sub(size(snErr), ksn);
-        fprintf('      Sn mass error this step %10.3e cm-2 (largest: %s@%d %10.3e, c=%.3e)\n', sum(snErr(:)), model.names{isn}, jsn, snErr(ksn), auxa.c(isn, jsn));
+        fxErr = model.dm(:, iFx).*Fu*dt/a0;
+        [~, kfx] = max(abs(fxErr(:)));
+        [ifx, jfx] = ind2sub(size(fxErr), kfx);
+        fprintf('      fixed-element mass error this step %10.3e cm-2 (largest: %s@%d %10.3e, c=%.3e)\n', sum(fxErr(:)), model.names{ifx}, jfx, fxErr(kfx), auxa.c(ifx, jfx));
         [fmx, kf] = max(abs(Fc));
         ksp = mod(kf - 1, nv);
         knd = floor((kf - 1)/nv) + 1;
@@ -328,10 +334,10 @@ while t < t_end*(1 - 1e-12)
         if ksp > 0
             nmF = model.names{ksp};
         end
-        fprintf('  step %4d t=%9.3e dt=%9.3e it=%d p=%d dSn/Sn=%10.3e  max|F|=%9.2e (%s@%d, w-wmin=%.2e)\n', nsteps, t, dt, it, p, relSn, fmx, nmF, knd, y(kf) - wmin);
+        fprintf('  step %4d t=%9.3e dt=%9.3e it=%d p=%d dN/N(fixed)=%10.3e  max|F|=%9.2e (%s@%d, w-wmin=%.2e)\n', nsteps, t, dt, it, p, relFx, fmx, nmF, knd, y(kf) - wmin);
     end
 
-    % exact conservation of elements that cannot leave the wafer (e.g. Sn):
+    % exact conservation of elements that cannot leave the wafer (e.g. dopants):
     % with very large time steps the roundoff of fast reaction terms
     % (~eps*rate*dt) can accumulate; restore the conserved total by a uniform
     % rescaling of the species that contain the element (relative changes are
@@ -354,30 +360,31 @@ while t < t_end*(1 - 1e-12)
         end
     end
 
-    % Ga delivered to the surfaces (atoms/cm2), integrated with the same BDF
-    % formula as the species equations so that Ga is conserved exactly
-    Gout = [-dmGa'*auxa.Fin_L; 0];
+    % growth-element atoms delivered to the surfaces (atoms/cm2), integrated
+    % with the same BDF formula as the species equations so that they are
+    % conserved exactly
+    Gout = [-dmG'*auxa.Fin_L; 0];
     if hasRight
-        Gout(2) = -dmGa'*auxa.Fin_R;
+        Gout(2) = -dmG'*auxa.Fin_R;
     end
     if useBDF2
-        GaNew = (dt*Gout - a1*GaRes_hist(:, end) - a2*GaRes_hist(:, end-1))/a0;
+        GNew = (dt*Gout - a1*GRes_hist(:, end) - a2*GRes_hist(:, end-1))/a0;
     else
-        GaNew = GaRes_hist(:, end) + dt*Gout;
+        GNew = GRes_hist(:, end) + dt*Gout;
     end
-    GaRes_hist = [GaRes_hist GaNew];
-    nGh = size(GaRes_hist, 2);
+    GRes_hist = [GRes_hist GNew];
+    nGh = size(GRes_hist, 2);
     if nGh > 3
-        GaRes_hist = GaRes_hist(:, end-2:end);
+        GRes_hist = GRes_hist(:, end-2:end);
     end
-    GaRes_L = GaNew(1);
-    GaRes_R = GaNew(2);
+    GRes_L = GNew(1);
+    GRes_R = GNew(2);
 
     % surface growth / recession by mesh-node insertion or removal
     meshChanged = false;
-    GaDefBefore = local_ga_deficit(y, model, mesh, dmGa, c0);
+    GDefBefore = local_growth_deficit(y, model, mesh, dmG, c0);
     if growOn
-        sL = -GaRes_L/neffL;
+        sL = -GRes_L/neffL;
         needIns = sL < mesh.x(1) - 0.5*h_ins;
         needRem = sL > mesh.x(1) + 0.5*(mesh.x(2) - mesh.x(1));
         if needIns
@@ -390,7 +397,7 @@ while t < t_end*(1 - 1e-12)
             meshChanged = true;
         end
         if hasRight
-            sR = mesh.L0 + GaRes_R/neffR;
+            sR = mesh.L0 + GRes_R/neffR;
             needIns = sR > mesh.x(end) + 0.5*h_ins;
             needRem = sR < mesh.x(end) - 0.5*(mesh.x(end) - mesh.x(end-1));
             if needIns
@@ -406,8 +413,8 @@ while t < t_end*(1 - 1e-12)
     end
     if meshChanged
         [th_hist, yh_hist, ch_hist, Dh_hist] = local_reset_history(t, y, model, conditions, mesh, bcL, bcR);
-        GaRes_hist = GaRes_hist(:, end);
-        GaIns = GaIns + local_ga_deficit(y, model, mesh, dmGa, c0) - GaDefBefore;
+        GRes_hist = GRes_hist(:, end);
+        GIns = GIns + local_growth_deficit(y, model, mesh, dmG, c0) - GDefBefore;
     end
 
     atOut = abs(t - nextOut) <= 1e-12*max(nextOut, 1e-30);
@@ -415,11 +422,11 @@ while t < t_end*(1 - 1e-12)
         iout = iout + 1;
         Yc{iout} = y;
         Xc{iout} = mesh.x;
-        dd_out(:, iout) = [GaRes_L/neffL; GaRes_R/neffR];
-        GaRes_out(:, iout) = [GaRes_L; GaRes_R];
-        GaDef_out(iout) = local_ga_deficit(y, model, mesh, dmGa, c0) - GaIns;
+        dd_out(:, iout) = [GRes_L/neffL; GRes_R/neffR];
+        GRes_out(:, iout) = [GRes_L; GRes_R];
+        GDef_out(iout) = local_growth_deficit(y, model, mesh, dmG, c0) - GIns;
         if sv.verbose
-            fprintf('t = %10.4e s  step %5d  dt = %9.3e s  Newton %2d  rej %d  fail %d  growth %7.3f nm  %6.1f s\n', t, nsteps, dt, it, nrej, nfail, 1e7*GaRes_L/neffL, toc(tic0));
+            fprintf('t = %10.4e s  step %5d  dt = %9.3e s  Newton %2d  rej %d  fail %d  growth %7.3f nm  %6.1f s\n', t, nsteps, dt, it, nrej, nfail, 1e7*GRes_L/neffL, toc(tic0));
         end
     end
 
@@ -446,8 +453,8 @@ sol.Yc = Yc;
 sol.Xc = Xc;
 sol.mesh_final = mesh;
 sol.surface_growth_cm = dd_out;
-sol.Ga_to_surface_cm2 = GaRes_out;
-sol.Ga_deficit_cm2 = GaDef_out;
+sol.G_to_surface_cm2 = GRes_out;
+sol.G_deficit_cm2 = GDef_out;
 sol.nodes_inserted = nIns;
 sol.nodes_removed = nRem;
 sol.nsteps = nsteps;
@@ -494,12 +501,13 @@ Dh = aux.D1;
 end
 
 
-function GaDef = local_ga_deficit(y, model, mesh, dmGa, c0)
-% Ga content of the crystal relative to perfect Ga2O3 (cm^-2): sum V*dm_Ga*c
+function GDef = local_growth_deficit(y, model, mesh, dmG, c0)
+% growth-element content of the crystal relative to the perfect host
+% (cm^-2): sum V*dm*c
 nv = model.Ns + 1;
 Y = reshape(y(1:nv*mesh.J), nv, mesh.J);
 c = max(exp(Y(2:end, :)) - c0, 0);
-GaDef = sum((dmGa'*c).*mesh.V);
+GDef = sum((dmG'*c).*mesh.V);
 end
 
 
@@ -515,8 +523,8 @@ end
 
 
 function [mesh, y] = local_insert(mesh, y, model, bc, side, h_ins, floating, c0)
-% add a new surface node of freshly grown, Sn-free Ga2O3 in equilibrium with
-% the ambient (Dirichlet species at their surface values, others ~0)
+% add a new surface node of freshly grown crystal in equilibrium with the
+% ambient (Dirichlet species at their surface values, others ~0)
 nv = model.Ns + 1;
 J = mesh.J;
 Y = reshape(y(1:nv*J), nv, J);
@@ -547,7 +555,7 @@ end
 
 function [mesh, y] = local_remove(mesh, y, model, bc, side, floating, c0)
 % the surface receded past the first node: drop it, keep the content of
-% species that cannot leave (e.g. Sn) in the new surface node
+% species that cannot leave (e.g. dopants) in the new surface node
 nv = model.Ns + 1;
 J = mesh.J;
 Y = reshape(y(1:nv*J), nv, J);

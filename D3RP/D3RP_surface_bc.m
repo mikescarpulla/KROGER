@@ -1,8 +1,14 @@
 function bc = D3RP_surface_bc(model, conditions, defects, side, E_ref)
 % Boundary values at one surface ('left' = front, x = 0; 'right' = back, x = L).
-% The surface is held at the anneal temperature, an O2 partial pressure
-% (setting mu_O, and mu_Ga through the Ga2O3 formation reaction), and a
-% pinned surface Fermi level.
+% The surface is held at the anneal temperature, in equilibrium with the
+% ambient at that face, and at a pinned surface Fermi level.  The element
+% chemical potentials of the ambient come from the function named in
+% conditions.ambient_mu_function, called as
+%   mu = f(T_anneal, ambient, conditions, defects)
+% with ambient = conditions.ambient_left or ambient_right (e.g. pO2 for
+% D3RP_Ga2O3_ambient_mu, or the mu vector itself for D3RP_constant_ambient_mu);
+% mu is 1 x num_elements, NaN for elements the ambient does not set.
+% conditions.mu_surface_extra (optional, NaN = keep) overrides entries.
 %   bc.type(i): 0 = no flux, 1 = Dirichlet (surface equilibrium), 2 = Robin
 %   bc.c(i)   : surface-equilibrium concentration (cm^-3)
 %   bc.v(i)   : surface exchange velocity (cm/s) for Robin species
@@ -11,23 +17,20 @@ function bc = D3RP_surface_bc(model, conditions, defects, side, E_ref)
 % (the initial bulk Fermi level), so psi = 0 in the initial bulk.
 % A species exchanges with the ambient only if it is mobile and every
 % element it contains (nonzero dm) has a finite chemical potential at this
-% surface; Sn-containing species therefore have no-flux conditions.
+% surface; species of elements the ambient does not set (e.g. dopants)
+% therefore have no-flux conditions.
 kT = conditions.kB*conditions.T_anneal;
 b = model.bands;
 isLeft = strcmp(side, 'left');
 if isLeft
-    pO2 = conditions.pO2_left;
+    ambient = conditions.ambient_left;
     EFs_val = conditions.EFs_left_eV;
 else
-    pO2 = conditions.pO2_right;
+    ambient = conditions.ambient_right;
     EFs_val = conditions.EFs_right_eV;
 end
-[mu_Ga, mu_O] = D3RP_chem_potentials(conditions.T_anneal, pO2, conditions);
-mu = NaN(1, defects.num_elements);
-iGa = find(strcmp(defects.element_names, 'Ga'));
-iO = find(strcmp(defects.element_names, 'O'));
-mu(iGa) = mu_Ga;
-mu(iO) = mu_O;
+mu = feval(conditions.ambient_mu_function, conditions.T_anneal, ambient, conditions, defects);
+mu = reshape(mu, 1, defects.num_elements);
 hasExtraMu = isfield(conditions, 'mu_surface_extra');
 if hasExtraMu
     extra = conditions.mu_surface_extra;

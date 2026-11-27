@@ -1,4 +1,4 @@
-%% D3RP_Set_Ga2O3_Material_Conditions.m
+%% D3RP_Ga2O3_Set_Material_Conditions.m
 % Band structure, statistics, dielectric, transport and lattice-site
 % parameters for beta-Ga2O3.  Band and site values are those of
 % KROGER_Set_Ga2O3_Material_Conditions.m so the energy scale matches the

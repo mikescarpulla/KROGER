@@ -23,7 +23,7 @@ The examples use the files of this update. The Ga2O3 examples (E01–E04) need t
 | `ex_Ga2O3_kSQ_mu_table` | the ambient μ(T) table for `kinetic_SQ` in Ga2O3 (Sn conserved) |
 | `ex_CdTe_setup(negU)` | CdTe native defects, reaction network, Te-rich ambient and a Te precipitate definition. `negU = true` inserts the negative-U intermediates. The band, transport and ambient values are placeholders |
 
-μ_Ga and μ_O come from `D3RP_chem_potentials`. It needs the thermochemistry G functions (G0_O2_gv, G0_Ga2O3_ls, G0_Ga_ls) on the path. They are not distributed with the repository, so the Ga2O3 examples (E01–E06, E11) need them added first.
+μ_Ga and μ_O come from `D3RP_Ga2O3_chem_potentials`. It needs the thermochemistry G functions (G0_O2_gv, G0_Ga2O3_ls, G0_Ga_ls) on the path. They are not distributed with the repository, so the Ga2O3 examples (E01–E06, E11) need them added first.
 
 ## The examples
 

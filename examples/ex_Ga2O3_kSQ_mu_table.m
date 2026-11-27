@@ -8,7 +8,7 @@ iGa = find(strcmp(defects.element_names, 'Ga'));
 iO = find(strcmp(defects.element_names, 'O'));
 iSn = find(strcmp(defects.element_names, 'Sn'));
 for k = 1:numel(Tg)
-    [M(k, iGa), M(k, iO)] = D3RP_chem_potentials(Tg(k), pO2, conditions);
+    [M(k, iGa), M(k, iO)] = D3RP_Ga2O3_chem_potentials(Tg(k), pO2, conditions);
 end
 M(:, iSn) = NaN;
 conditions.kSQ_mu_T = Tg;

@@ -1,4 +1,4 @@
-function [mu_Ga, mu_O, info] = D3RP_chem_potentials(T, pO2, conditions)
+function [mu_Ga, mu_O, info] = D3RP_Ga2O3_chem_potentials(T, pO2, conditions)
 % Ga and O chemical potentials (eV/atom) at a surface held at temperature T
 % and oxygen partial pressure pO2 (in conditions.P_units), with the Ga2O3
 % formation reaction  2 Ga + 3/2 O2 = Ga2O3  setting mu_Ga:
@@ -31,7 +31,7 @@ if useTdep
         mu_Ga(capped) = G_Ga(capped);
         mu_O(capped) = (G_Ga2O3(capped) - 2*mu_Ga(capped))/3;
         info.Ga_rich_capped = capped;
-        warning('D3RP_chem_potentials: pO2 below the Ga2O3/Ga coexistence value - mu_Ga capped at G_Ga_ls')
+        warning('D3RP_Ga2O3_chem_potentials: pO2 below the Ga2O3/Ga coexistence value - mu_Ga capped at G_Ga_ls')
     end
     info.G_O2 = G_O2;
     info.G_Ga2O3 = G_Ga2O3;
@@ -61,5 +61,5 @@ for k = 1:numel(names)
         return
     end
 end
-error('D3RP_chem_potentials: %s is not on the MATLAB path. Add the KROGER G thermochemistry functions, or set conditions.T_dep_matrix_mu_flag = ''Off'' and give mu_O_fixed and mu_Ga2O3', names{1})
+error('D3RP_Ga2O3_chem_potentials: %s is not on the MATLAB path. Add the KROGER G thermochemistry functions, or set conditions.T_dep_matrix_mu_flag = ''Off'' and give mu_O_fixed and mu_Ga2O3', names{1})
 end

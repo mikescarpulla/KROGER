@@ -34,18 +34,19 @@ conditions.mo = 9.1093837e-31;
 conditions.eps0 = 8.8541878128e-14;    % F/cm
 
 %% defect and reaction databases
-% defects: KROGER format, built by D3RP_Build_Ga2O3_Database.m
+% defects: KROGER format, built by D3RP_Ga2O3_Build_Database.m
 % rxns:    master list of the reaction network, built (and curated) with
-%          D3RP_Build_Ga2O3_Reactions.m
+%          D3RP_Ga2O3_Build_Reactions.m
 conditions.defect_db_fname = 'Ga2O3_D3RP_defects_11262026.mat';
 conditions.rxns_db_fname = 'Ga2O3_D3RP_rxns_11262026.mat';
 defects = defects_db_load(conditions.defect_db_fname);
 
 %% conditions
-D3RP_Set_Ga2O3_Material_Conditions
-D3RP_Set_Ga2O3_Thermo_Conditions
-D3RP_Set_Ga2O3_Kinetic_Conditions
-D3RP_Set_Ga2O3_Geometry_BC_Solver
+D3RP_Ga2O3_Set_Material_Conditions
+D3RP_Ga2O3_Set_Thermo_Conditions
+D3RP_Ga2O3_Set_Kinetic_Conditions
+D3RP_Ga2O3_Set_Geometry_BC
+D3RP_Set_Solver_Defaults
 
 %% reaction database (needs the carrier list in conditions)
 rxns = rxns_load(conditions.rxns_db_fname, defects, conditions);
@@ -54,7 +55,7 @@ rxns = rxns_load(conditions.rxns_db_fname, defects, conditions);
 D3RP_sol = D3RP_run_anneal(conditions, defects, rxns);
 
 %% save and plot
-save_fname = sprintf('D3RP_Ga2O3_T%dK_pO2_%g_t%gs.mat', round(conditions.T_anneal), conditions.pO2_left, conditions.t_out(end));
+save_fname = sprintf('D3RP_Ga2O3_T%dK_pO2_%g_t%gs.mat', round(conditions.T_anneal), conditions.ambient_left, conditions.t_out(end));
 save(save_fname, 'D3RP_sol', 'conditions', 'defects', 'rxns', '-v7');
 fprintf('Saved results to %s\n', save_fname);
 D3RP_plot_results(D3RP_sol, defects, conditions);

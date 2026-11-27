@@ -1,13 +1,13 @@
-# D3RP — Defect Drift Diffusion Reaction Poisson in 1D (β-Ga₂O₃, KROGER2 framework)
+# D3RP — Defect Drift Diffusion Reaction Poisson in 1D (KROGER2 framework)
 
-This folder adds a 1D, isothermal, time-dependent simulator to KROGER2. It tracks point defects (every charge state), electrons, holes and self-trapped holes (STH) across a wafer during an anneal. It reads the KROGER defect database `.mat` format (struct `defects`) and uses the same conventions: formation energies `cs_Eform + q·EF − dm·μ − ΔG_vib`, the 0 K-VBM energy scale, T-dependent bands, and thermochemical μ from KROGER's G functions. The reaction network is read from a reaction database (struct `rxns`), the format started in the development version of KROGER (`SQ_rxns_development`). Poisson's equation is solved fully coupled with every continuity equation.
+This folder adds a 1D, isothermal, time-dependent simulator to KROGER2, for any material in the KROGER database format; β-Ga₂O₃ and CdTe are worked examples. It tracks point defects (every charge state), electrons, holes and self-trapped holes (STH) across a wafer during an anneal. It reads the KROGER defect database `.mat` format (struct `defects`) and uses the same conventions: formation energies `cs_Eform + q·EF − dm·μ − ΔG_vib`, the 0 K-VBM energy scale, T-dependent bands, and thermochemical μ from KROGER's G functions. The reaction network is read from a reaction database (struct `rxns`), the format started in the development version of KROGER (`SQ_rxns_development`). Poisson's equation is solved fully coupled with every continuity equation.
 
 ## Quick start
 
 1. Put this folder on the MATLAB path (it lives inside the KROGER repository).
-2. (Optional) rebuild the defect database: `D3RP_Build_Ga2O3_Database.m` reads `..\Ga2O3\Ga2O3_Varley_all_defects_new_092724.mat` and writes `Ga2O3_D3RP_defects_11262026.mat`.
-3. (Optional) rebuild or curate the reaction database: `D3RP_Build_Ga2O3_Reactions.m` generates the standard network, lets you edit it (USER EDITS section), and writes `Ga2O3_rxns_11262026.mat`.
-4. Edit the four `D3RP_Set_Ga2O3_*` scripts, then run `D3RP_Ga2O3_Master_Script.m`.
+2. (Optional) rebuild the defect database: `D3RP_Ga2O3_Build_Database.m` reads `..\Ga2O3\Ga2O3_Varley_all_defects_new_092724.mat` and writes `Ga2O3_D3RP_defects_11262026.mat`.
+3. (Optional) rebuild or curate the reaction database: `D3RP_Ga2O3_Build_Reactions.m` generates the standard network, lets you edit it (USER EDITS section), and writes `Ga2O3_rxns_11262026.mat`.
+4. Edit the `D3RP_Ga2O3_Set_*` scripts, then run `D3RP_Ga2O3_Master_Script.m`.
 5. Results are saved to `D3RP_Ga2O3_T..._pO2_..._t...s.mat`. The file holds `D3RP_sol` (results), `conditions`, `defects` and `rxns` as separate variables. Plot with `D3RP_plot_results(D3RP_sol, defects, conditions)`.
 
 Pre-built copies of both databases are included.
@@ -37,20 +37,38 @@ Consequences:
 
 | File | Purpose |
 |---|---|
-| `D3RP_Ga2O3_Master_Script.m` | top-level script: constants → databases → conditions → run → save/plot |
-| `D3RP_Set_Ga2O3_Material_Conditions.m` | bands (Varshni, Ec/Ev partition), Nc/Nv, statistics flag, ε, masses, mobilities, site densities, STH sites and E_relax |
-| `D3RP_Set_Ga2O3_Thermo_Conditions.m` | T_anneal, pO₂ at each face, μ from thermochemistry, initial state, fixed Sn |
-| `D3RP_Set_Ga2O3_Kinetic_Conditions.m` | defects to simulate, mediated-diffusion switch |
-| `D3RP_Ga2O3_QFL_Master_Script.m`, `D3RP_Set_Ga2O3_QFL_Conditions.m`, `D3RP_qfl_steady_state.m` | quasi-Fermi-level engine: steady-state defect chargestates and self-trapped carriers for given EF_n, EF_p (see below) |
+**File names.** `D3RP_<name>` files are the general program, used for any material. `D3RP_<material>_<name>` files are one material's case: its scenario scripts, database builders and ambient (thermochemistry) functions. A new material needs its own `D3RP_<material>_*` files only.
+
+General program:
+
+| file | role |
+|---|---|
+| `D3RP_run_anneal.m` | runs one anneal: model, initial state, mesh, surfaces, time integration, postprocessing |
+| `D3RP_Set_Solver_Defaults.m` | default time-integration and Newton controls |
+| `D3RP_constant_ambient_mu.m` | ambient with fixed element chemical potentials (the ambient value is the μ vector) |
 | `D3RP_initial_bulk.m` | 0D bulk state at any T: equilibrium, full quench or user totals (used by the anneal and by the QFL engine) |
-| `D3RP_Set_Ga2O3_Geometry_BC_Solver.m` | thickness, mesh, symmetry, surface E_F, surface exchange, surface growth, output times, solver controls |
-| `D3RP_Build_Ga2O3_Database.m` | builds the defect database (KROGER format plus diffusion fields) |
-| `D3RP_Build_Ga2O3_Reactions.m` | builds and curates the reaction database |
-| `D3RP_chem_potentials.m` | μ_O, μ_Ga from G_O2, G_Ga2O3, G_Ga (Ga2O3 thermochemistry) |
 | `D3RP_surface_bc.m`, `D3RP_mesh.m`, `D3RP_initial_profile.m` | boundary values, mesh, t = 0 state with band bending |
 | `D3RP_assemble.m` | residual and analytic Jacobian of the coupled system |
-| `D3RP_transient.m` | BDF2/BDF1 time stepping, chord-Newton, error control, Ga bookkeeping, moving surface |
+| `D3RP_transient.m` | BDF2/BDF1 time stepping, chord-Newton, error control, growth-element bookkeeping, moving surface |
 | `D3RP_postprocess.m`, `D3RP_plot_results.m` | band diagrams, quasi-Fermi levels, family totals, local μ, conservation checks |
+| `D3RP_qfl_steady_state.m` | quasi-Fermi-level engine: steady-state defect chargestates and self-trapped carriers for given EF_n, EF_p (see below) |
+
+β-Ga₂O₃ case:
+
+| file | role |
+|---|---|
+| `D3RP_Ga2O3_Master_Script.m` | top-level script: constants → databases → conditions → run → save/plot |
+| `D3RP_Ga2O3_Set_Material_Conditions.m` | bands (Varshni, Ec/Ev partition), Nc/Nv, statistics flag, ε, masses, mobilities, site densities, STH sites and E_relax |
+| `D3RP_Ga2O3_Set_Thermo_Conditions.m` | T_anneal, ambient (pO₂) at each face and its μ function, initial state, fixed Sn |
+| `D3RP_Ga2O3_Set_Kinetic_Conditions.m` | defects to simulate, mediated-diffusion switch |
+| `D3RP_Ga2O3_QFL_Master_Script.m`, `D3RP_Ga2O3_Set_QFL_Conditions.m` | quasi-Fermi-level scenario |
+| `D3RP_Ga2O3_Set_Geometry_BC.m` | thickness, mesh, symmetry, surface E_F, surface exchange, surface growth (Ga), output times |
+| `D3RP_Ga2O3_Build_Database.m` | builds the defect database (KROGER format plus diffusion fields) |
+| `D3RP_Ga2O3_Build_Reactions.m` | builds and curates the reaction database |
+| `D3RP_Ga2O3_chem_potentials.m` | μ_O, μ_Ga from G_O2, G_Ga2O3, G_Ga (Ga2O3 thermochemistry) |
+| `D3RP_Ga2O3_ambient_mu.m` | the ambient function for an O₂ ambient over Ga₂O₃ (pO₂ → μ vector) |
+
+CdTe case: `D3RP_CdTe_Te_precipitates_example.m` (Te precipitates; placeholder parameters).
 | KROGER `core`: `carrier_list.m`, `carrier_concentrations.m`, `carrier_degeneracy.m`, `carrier_lnr_from_eta.m`, `carrier_legacy_totals.m`, `n_Fermi_Dirac.m`, `eta_Fermi_Dirac.m` | shared carrier statistics and Fermi–Dirac functions (also used by KROGER's equilibrium and full-quench solvers); the master and build scripts add `..\core` to the path |
 | KROGER `core`: `defects_db_load.m`, `defects_db_new/_add_defect/_finalize.m`, `defects_db_insert_intermediates.m` | load and normalize a defect database (every naming generation → current names), build a kinetic database, insert the metastable intermediates of negative-U centers |
 | KROGER `core`: `rxns_new/_add/_finalize/_find/_print/_code/_reserved/_energetics/_load/_generate/_default_sigma.m` | the reaction database (shared with the 0D kinetic SQ) |
@@ -209,22 +227,24 @@ The Einstein relation used for D is the nondegenerate one. For degenerate carrie
 
 ### Surfaces, wafer, initial state
 
-**Surfaces.** Each face is held at T_anneal in O₂ at pO₂:
+**Surfaces.** Each face is held at T_anneal in equilibrium with its ambient. The element chemical potentials come from the function named in `conditions.ambient_mu_function`, called as `mu = f(T, ambient, conditions, defects)` with `ambient = conditions.ambient_left` or `ambient_right`; μ is 1 × num_elements, NaN for elements the ambient does not set. `D3RP_constant_ambient_mu` takes the μ vector itself as the ambient value; `D3RP_Ga2O3_ambient_mu` takes pO₂:
 
 - μ_O = G_O2(T, pO₂)/2 and μ_Ga = (G_Ga2O3 − 3μ_O)/2, capped at G_Ga_ls (Ga-precipitation limit).
 - The surface Fermi level is pinned: `EFs_ref` = 'Ec' (E_c − E_F given), 'Ev', or 'bulk'.
 - Mobile species whose elements all have a finite surface μ are held at surface equilibrium ('Dirichlet') or exchange with velocity v ('Robin').
-- Sn-containing species, STH and immobile species have no-flux conditions, so Sn never leaves.
+- Species of elements the ambient does not set (Sn in Ga₂O₃), STH and immobile species have no-flux conditions, so Sn never leaves.
+- `conditions.mu_surface_extra` (optional; NaN = keep) overrides individual entries.
 - The T-dependent chemical potentials need KROGER's G thermochemistry functions G0_O2_gv / G0_Ga2O3_ls / G0_Ga_ls (or G_*) on the path. They are not distributed with the repository; without them, use `T_dep_matrix_mu_flag = 'Off'` with `mu_O_fixed` and `mu_Ga2O3`.
 
 **Floating wafer, no bias, no current.** The electron electrochemical potential is the same at both faces initially. With identical faces the half wafer is simulated with a mirror plane, and zero total current is exact by symmetry. With different faces, the potential difference V_R between the faces is an extra unknown, fixed by zero total (conduction + ionic + displacement) current. The wafer (semiconductor space charge plus surface-state charge) is neutral by Gauss's law; `Q_total` in the output checks this.
 
-**Ga conservation and surface growth.** Ga that leaves the crystal through a surface (for example by injecting V_Ga) reacts with O₂ to form new Ga₂O₃. The net Ga flux into each surface comes from the discrete balance at the surface node and is integrated with the same BDF formula as the species, so the bookkeeping is exact. The surface advances by ΔN_Ga/n_Ga (n_Ga = 3.82×10²² cm⁻³); for example, 10¹⁸ cm⁻³ V_Ga over 100 µm gives 2.6 nm of new Ga₂O₃. With `surface_growth_flag = 'On'` the mesh grows by fresh surface nodes of size `mesh_h0_nm`. These nodes are Sn-free and in equilibrium with the ambient, so the boundary condition follows the moving surface. A receding surface removes nodes and keeps their Sn. `Ga_balance_error` checks it.
+**Growth element and surface growth.** `conditions.growth_element` names an element whose atoms, on leaving the crystal, form new crystal with the ambient (Ga in Ga₂O₃); `growth_element_sites` lists the sublattices in `num_sites` that hold it, so its density is n = Σ num_sites(growth_element_sites). Without a growth element the surfaces stay fixed. For Ga₂O₃: Ga that leaves the crystal through a surface (for example by injecting V_Ga) reacts with O₂ to form new Ga₂O₃. The net Ga flux into each surface comes from the discrete balance at the surface node and is integrated with the same BDF formula as the species, so the bookkeeping is exact. The surface advances by ΔN_Ga/n_Ga (n_Ga = 3.82×10²² cm⁻³); for example, 10¹⁸ cm⁻³ V_Ga over 100 µm gives 2.6 nm of new Ga₂O₃. With `surface_growth_flag = 'On'` the mesh grows by fresh surface nodes of size `mesh_h0_nm`. These nodes are Sn-free and in equilibrium with the ambient, so the boundary condition follows the moving surface. A receding surface removes nodes and keeps their Sn. `growth_balance_error` checks it.
 
 **Initial state.** `init_mode`:
 
-- 'fullquench': KROGER equilibrium at T_init and pO₂_init (e.g. growth), then family totals frozen and chargestates re-equilibrated at T_anneal.
-- 'equilibrium': full equilibrium at T_anneal and pO₂_init.
+- 'fullquench': KROGER equilibrium at T_init with the ambient `ambient_init` (e.g. growth), then family totals frozen and chargestates re-equilibrated at T_anneal.
+- 'equilibrium': full equilibrium at T_anneal and `ambient_init`.
+- `conditions.init_mu` (1 × num_elements, optional) gives the initial chemical potentials directly instead.
 - 'user': supply profiles.
 
 At t = 0 the chargestates, carriers and STH are put in electronic quasi-equilibrium with the surface band bending (nonlinear Poisson solve).
@@ -289,15 +309,11 @@ Near a surface, monomers escape to the surface, so the precipitates there dissol
 
 The profiles gain the fields `ppt_number`, `ppt_units` and `ppt_mean_radius_nm`. The model is described in `../kinetic_SQ/README_kinetic_SQ.md`. `D3RP_CdTe_Te_precipitates_example.m` runs Te precipitates in CdTe.
 
-**Other materials.** The driver no longer requires Ga and O:
-
-- `conditions.init_mu` (1 × num_elements) gives the chemical potentials of the initial equilibrium directly;
-- `conditions.mu_surface_extra` sets the surface chemical potentials;
-- the Ga growth bookkeeping is empty when the material has no Ga.
+**Other materials.** Give `ambient_mu_function` (e.g. `D3RP_constant_ambient_mu` with the μ vectors as `ambient_left`, `ambient_right`, `ambient_init`), leave out `growth_element` unless the surface grows, and run `D3RP_Set_Solver_Defaults`. `D3RP_CdTe_Te_precipitates_example.m` shows this.
 
 ## Reaction database (`rxns`)
 
-`rxns` is the master list of the network. It is built by `D3RP_Build_Ga2O3_Reactions.m`; the file can also be edited directly (load, change, save). One row per reaction:
+`rxns` is the master list of the network. It is built by `D3RP_Ga2O3_Build_Reactions.m`; the file can also be edited directly (load, change, save). One row per reaction:
 
 | Field | Size | Meaning |
 |---|---|---|
@@ -371,10 +387,10 @@ Per defect:
 
 ## Outputs (`D3RP_sol`)
 
-- `prof(k)`: per output time, with `x_um`, `depth_um`, `C` (J × Ns), `psi`, `EC`, `EV`, `EFn`, `EFp` (first band electron and hole), `EF_carriers` (J × K, every carrier), `Cfam` (defect-family totals), `mu_O` and `mu_Ga`.
+- `prof(k)`: per output time, with `x_um`, `depth_um`, `C` (J × Ns), `psi`, `EC`, `EV`, `EFn`, `EFp` (first band electron and hole), `EF_carriers` (J × K, every carrier), `Cfam` (defect-family totals) and `mu` (J × num_elements local chemical potentials, NaN for elements without native defects).
 - `areal_fam`: depth-integrated totals.
 - Charge: `Q_bulk`, `sigma_L/R`, `Q_total` and `vR`.
-- Conservation: `Sn_total`, `growth_L_nm`, `growth_R_nm`, `Ga_to_surface` and `Ga_balance_error`.
+- Conservation: `element_totals` (num_elements × nt), `growth_L_nm`, `growth_R_nm`, `growth_to_surface` and `growth_balance_error`.
 - Initial state and surfaces: `E_ref`, `c_bulk_init`, `c_bulk_T_init`, `symmetric`, `EFs_left/right` and `mu_surface_left/right`.
 - Solver statistics: `nsteps`, `nrejected`, `nfailed`, `n_positivity_retries`, `n_factorizations`, `nodes_inserted/removed`, `step_stats` and `wall_time`.
 

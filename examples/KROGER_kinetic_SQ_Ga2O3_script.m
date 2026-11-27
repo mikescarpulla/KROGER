@@ -22,9 +22,9 @@ conditions.eps0 = 8.8541878128e-14;
 
 %% databases and material conditions (shared with D3RP)
 defects = defects_db_load(fullfile('..', 'D3RP', 'Ga2O3_D3RP_defects_11262026.mat'));
-D3RP_Set_Ga2O3_Material_Conditions
-D3RP_Set_Ga2O3_Thermo_Conditions
-D3RP_Set_Ga2O3_Kinetic_Conditions
+D3RP_Ga2O3_Set_Material_Conditions
+D3RP_Ga2O3_Set_Thermo_Conditions
+D3RP_Ga2O3_Set_Kinetic_Conditions
 rxns = rxns_load(fullfile('..', 'D3RP', 'Ga2O3_D3RP_rxns_11262026.mat'), defects, conditions);
 
 %% temperature history: piecewise linear (s, K)
@@ -40,7 +40,7 @@ iGa = find(strcmp(defects.element_names, 'Ga'));
 iO = find(strcmp(defects.element_names, 'O'));
 iSn = find(strcmp(defects.element_names, 'Sn'));
 for k = 1:numel(Tg)
-    [M(k, iGa), M(k, iO)] = D3RP_chem_potentials(Tg(k), 1, conditions);
+    [M(k, iGa), M(k, iO)] = D3RP_Ga2O3_chem_potentials(Tg(k), 1, conditions);
 end
 M(:, iSn) = NaN;
 conditions.kSQ_mu = M;

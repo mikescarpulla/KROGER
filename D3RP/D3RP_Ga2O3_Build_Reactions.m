@@ -1,4 +1,4 @@
-%% D3RP_Build_Ga2O3_Reactions.m
+%% D3RP_Ga2O3_Build_Reactions.m
 % Builds the reaction database (struct 'rxns' in a .mat file) used by the
 % D3RP simulation.  rxns is the master list of the reaction network:
 % the simulation uses exactly the open, non-frozen reactions stored in it,
@@ -39,9 +39,9 @@ defects = defects_db_load(defects_fname);
 
 %% conditions (species list: band parameters, STH switch, T_anneal for the
 %% balance check and the printed dG table)
-D3RP_Set_Ga2O3_Material_Conditions
-D3RP_Set_Ga2O3_Thermo_Conditions
-D3RP_Set_Ga2O3_Kinetic_Conditions
+D3RP_Ga2O3_Set_Material_Conditions
+D3RP_Ga2O3_Set_Thermo_Conditions
+D3RP_Ga2O3_Set_Kinetic_Conditions
 
 %% generation parameters (stored in rxns, nowhere else)
 gen.nu0_attempt = 1e13;              % s^-1, V_Ga relaxation and 'Eb_attempt'

@@ -1,9 +1,9 @@
 function D3RP_sol = D3RP_run_anneal(conditions, defects, rxns, ppts)
-% Runs one isothermal anneal of a wafer (Ga2O3 by default):
+% Runs one isothermal anneal of a wafer:
 %   1) builds the model (species + reaction network from rxns) at T_anneal
 %   2) sets the initial bulk state (conditions.init_mode):
-%        'equilibrium' : full equilibrium at T_anneal and pO2_init
-%        'fullquench'  : full equilibrium at T_init and pO2_init (e.g. growth),
+%        'equilibrium' : full equilibrium at T_anneal and ambient_init
+%        'fullquench'  : full equilibrium at T_init and ambient_init (e.g. growth),
 %                        defect family totals frozen, chargestates/carriers
 %                        re-equilibrated at T_anneal (KROGER full quench)
 %        'user'        : family totals from conditions.init_user_C (Ns x J)
@@ -50,7 +50,7 @@ end
 % symmetry of the two faces
 isOn = strcmp(conditions.symmetry_flag, 'On');
 isAuto = strcmp(conditions.symmetry_flag, 'Auto');
-sameFaces = (conditions.pO2_left == conditions.pO2_right) && (conditions.EFs_left_eV == conditions.EFs_right_eV);
+sameFaces = isequal(conditions.ambient_left, conditions.ambient_right) && (conditions.EFs_left_eV == conditions.EFs_right_eV);
 symmetric = isOn || (isAuto && sameFaces);
 mesh = D3RP_mesh(conditions, symmetric);
 fprintf('Mesh: %d nodes, symmetric half-wafer = %d, floating-potential unknown = %d\n', mesh.J, symmetric, ~symmetric);
@@ -90,6 +90,14 @@ D3RP_sol.nodes_removed = sol.nodes_removed;
 D3RP_sol.step_stats = sol.step_stats;
 D3RP_sol.wall_time = sol.wall_time;
 fprintf('Done: %d steps (%d rejected, %d Newton failures), %.1f s\n', sol.nsteps, sol.nrejected, sol.nfailed, sol.wall_time);
-fprintf('Front surface advanced %.3f nm (Ga conservation); Sn conserved to %.2e (relative)\n', D3RP_sol.growth_L_nm(end), abs(D3RP_sol.Sn_total(end)/D3RP_sol.Sn_total(1) - 1));
+hasGrowthEl = isfield(conditions, 'growth_element') && ~isempty(conditions.growth_element);
+if hasGrowthEl
+    fprintf('Front surface advanced %.3f nm (%s conservation)\n', D3RP_sol.growth_L_nm(end), conditions.growth_element);
+end
+for k = 1:numel(conditions.fixed_element_names)
+    kel = find(strcmp(defects.element_names, conditions.fixed_element_names{k}));
+    N_el = D3RP_sol.element_totals(kel, :);
+    fprintf('%s conserved to %.2e (relative)\n', conditions.fixed_element_names{k}, abs(N_el(end)/N_el(1) - 1));
+end
 end
 

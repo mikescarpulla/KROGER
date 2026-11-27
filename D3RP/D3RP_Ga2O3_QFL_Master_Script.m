@@ -26,10 +26,10 @@ conditions.rxns_db_fname = 'Ga2O3_D3RP_rxns_11262026.mat';
 defects = defects_db_load(conditions.defect_db_fname);
 
 %% conditions
-D3RP_Set_Ga2O3_Material_Conditions
-D3RP_Set_Ga2O3_Thermo_Conditions
-D3RP_Set_Ga2O3_Kinetic_Conditions
-D3RP_Set_Ga2O3_QFL_Conditions
+D3RP_Ga2O3_Set_Material_Conditions
+D3RP_Ga2O3_Set_Thermo_Conditions
+D3RP_Ga2O3_Set_Kinetic_Conditions
+D3RP_Ga2O3_Set_QFL_Conditions
 rxns = rxns_load(conditions.rxns_db_fname, defects, conditions);
 
 %% steady state for every pair of quasi-Fermi levels

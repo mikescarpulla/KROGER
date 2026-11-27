@@ -1,7 +1,7 @@
-%% D3RP_Set_Ga2O3_Kinetic_Conditions.m
+%% D3RP_Ga2O3_Set_Kinetic_Conditions.m
 % Run-time options for the kinetics.  The reaction network and all reaction
 % parameters (rate laws, cross sections, capture radii, barriers) are in the
-% rxns database (built by D3RP_Build_Ga2O3_Reactions.m); they are
+% rxns database (built by D3RP_Ga2O3_Build_Reactions.m); they are
 % not repeated here.
 
 % defects to simulate (names in the D3RP database); empty = all of

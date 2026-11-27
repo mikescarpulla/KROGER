@@ -11,31 +11,35 @@ function out = D3RP_postprocess(sol, model, conditions, defects)
 %                     the first band hole in conditions.carrier_names
 %   prof(k).EF_carriers  J x K quasi-Fermi level of every electronic carrier
 %   prof(k).Cfam      J x nfam total concentration of each defect family
-%   prof(k).mu_O, mu_Ga  local element chemical potentials (eV) backed out
-%                     from the O-vacancy/O-interstitial and Ga-vacancy/
-%                     Ga-interstitial populations (concentration-weighted
-%                     averages of mu_el = (eta_i + q_i*EFn)/dm_i)
+%   prof(k).mu        J x num_elements local element chemical potentials (eV)
+%                     backed out from the single-element native defects of
+%                     each element (vacancies, interstitials: concentration-
+%                     weighted averages of mu_el = (eta_i + q_i*EFn)/dm_i);
+%                     NaN for elements without such defects
 % Time series (1 x nt unless noted):
 %   areal_fam (nfam x nt) depth-integrated family totals over the simulated
 %                     domain (cm^-2; the half wafer when symmetric)
 %   Q_bulk, sigma_L, sigma_R, Q_total  space charge, surface charges and
 %                     total charge (C/cm^2; Q_total ~ 0 for a neutral wafer)
-%   Sn_total          Sn atoms in the domain (cm^-2; conserved)
-%   growth_L_nm, growth_R_nm  surface advance from Ga conservation (nm)
-%   Ga_to_surface     Ga atoms delivered to each surface (cm^-2, 2 x nt)
-%   Ga_balance_error  [Ga delivered to surfaces] - [Ga removed from crystal]
-%                     (cm^-2; checks Ga conservation of the discretization)
+%   element_totals    num_elements x nt atoms of each element in the domain
+%                     relative to the perfect host (cm^-2; e.g. a dopant)
+%   growth_L_nm, growth_R_nm  surface advance from the conservation of
+%                     conditions.growth_element (nm; 0 without one)
+%   growth_to_surface atoms of the growth element delivered to each surface
+%                     (cm^-2, 2 x nt)
+%   growth_balance_error  [delivered to surfaces] - [removed from crystal]
+%                     (cm^-2; checks the conservation of the discretization)
 kT = conditions.kB*conditions.T_anneal;
 b = model.bands;
 Ns = model.Ns;
 nv = Ns + 1;
 nt = numel(sol.t);
 nfam = numel(model.fam_names);
-iO = find(strcmp(defects.element_names, 'O'));
-iGa = find(strcmp(defects.element_names, 'Ga'));
-iSn = find(strcmp(defects.element_names, 'Sn'));
-natO = local_native(model, iO);
-natGa = local_native(model, iGa);
+nel = defects.num_elements;
+nat = cell(1, nel);
+for iel = 1:nel
+    nat{iel} = local_native(model, iel);
+end
 epsS = conditions.eps_r*conditions.eps0;
 e = conditions.q;
 c0 = conditions.solver.c_shift;
@@ -49,7 +53,7 @@ out.Q_bulk = zeros(1, nt);
 out.sigma_L = zeros(1, nt);
 out.sigma_R = zeros(1, nt);
 out.Q_total = zeros(1, nt);
-out.Sn_total = zeros(1, nt);
+out.element_totals = zeros(nel, nt);
 out.vR = zeros(1, nt);
 for k = 1:nt
     x = sol.Xc{k};
@@ -86,8 +90,10 @@ for k = 1:nt
     P.EFp = EFp';
     P.EF_carriers = EFcar';
     P.Cfam = Cfam;
-    P.mu_O = local_mu(eta, c, natO, model, iO, EFn)';
-    P.mu_Ga = local_mu(eta, c, natGa, model, iGa, EFn)';
+    P.mu = zeros(J, nel);
+    for iel = 1:nel
+        P.mu(:, iel) = local_mu(eta, c, nat{iel}, model, iel, EFn)';
+    end
     hasPpt = isfield(model, 'ppt_index');
     if hasPpt
         % precipitates of each type: number density, units held, mean radius
@@ -112,18 +118,15 @@ for k = 1:nt
         out.sigma_R(k) = epsS*(psi(J) - psi(J-1))/hh(J-1) - e*V(J)*rho(J);
     end
     out.Q_total(k) = out.Q_bulk(k) + out.sigma_L(k) + out.sigma_R(k);
-    hasSn = ~isempty(iSn);
-    if hasSn
-        out.Sn_total(k) = sum((model.dm(:, iSn)'*c).*V);
-    end
+    out.element_totals(:, k) = (model.dm'*c)*V';
     if hasRight
         out.vR(k) = sol.Yc{k}(end)*kT;
     end
 end
 out.growth_L_nm = 1e7*sol.surface_growth_cm(1, :);
 out.growth_R_nm = 1e7*sol.surface_growth_cm(2, :);
-out.Ga_to_surface = sol.Ga_to_surface_cm2;
-out.Ga_balance_error = sum(sol.Ga_to_surface_cm2, 1) + (sol.Ga_deficit_cm2 - sol.Ga_deficit_cm2(1));
+out.growth_to_surface = sol.G_to_surface_cm2;
+out.growth_balance_error = sum(sol.G_to_surface_cm2, 1) + (sol.G_deficit_cm2 - sol.G_deficit_cm2(1));
 end
 
 

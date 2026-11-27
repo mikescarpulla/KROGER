@@ -1,4 +1,4 @@
-%% D3RP_Set_Ga2O3_QFL_Conditions.m
+%% D3RP_Ga2O3_Set_QFL_Conditions.m
 % Quasi-Fermi-level (steady-state) calculation: band electrons and holes
 % are held at the quasi-Fermi levels EFn and EFp, and the chargestates of
 % all defects and the self-trapped carriers follow from the capture /
@@ -8,8 +8,8 @@
 % temperature of the measurement / operation (K)
 conditions.qfl_T = 300;
 
-% defect totals: 'fullquench' (equilibrium at T_init and pO2_init of the
-% Thermo conditions, frozen), 'equilibrium' (at qfl_T and pO2_init), or
+% defect totals: 'fullquench' (equilibrium at T_init and ambient_init of the
+% Thermo conditions, frozen), 'equilibrium' (at qfl_T and ambient_init), or
 % 'user' (conditions.init_user_cbulk)
 conditions.qfl_totals_mode = 'fullquench';
 
