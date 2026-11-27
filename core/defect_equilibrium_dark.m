@@ -31,6 +31,13 @@
 
 function [equilib_dark_sol] = defect_equilibrium_dark(dummy_conditions, dummy_defects)
 
+% fraction of the quantum vibrational entropy (conditions.vibent_f_S): 0 = none,
+% 1 = the full 'Quantum' formula (default when the field is absent)
+vibent_f_S = 1;
+if isfield(dummy_conditions, 'vibent_f_S')
+    vibent_f_S = dummy_conditions.vibent_f_S;
+end
+
 
 %%%%%%% build up holder variables for outputs %%%%%%%%%%
 N_cs_out = zeros(dummy_conditions.num_T_equilibrium,dummy_defects.num_cs);   % in the final output, each charge state has a column, each row is a different T. Need this different name for the holder matrix because of scope of n_defects in some of the functions
@@ -41,6 +48,9 @@ n_out = zeros(dummy_conditions.num_T_equilibrium,1);   %holder column vector # r
 p_out = zeros(dummy_conditions.num_T_equilibrium,1);
 sth1_out = zeros(dummy_conditions.num_T_equilibrium,1);
 sth2_out = zeros(dummy_conditions.num_T_equilibrium,1);
+carrier_list_dummy = carrier_list(0, 0, 1, 1, dummy_conditions);   % all electronic carriers (core/carrier_list.m): band carriers and self-trapped carriers
+carrier_names_out = carrier_list_dummy.names;
+carrier_conc_out = zeros(dummy_conditions.num_T_equilibrium,numel(carrier_names_out));   % one column per carrier
 EF_out = zeros(dummy_conditions.num_T_equilibrium,1);
 mu_out = zeros(dummy_conditions.num_T_equilibrium,dummy_conditions.num_elements);
 tot_bal_err_out = zeros(dummy_conditions.num_T_equilibrium,1);
@@ -61,6 +71,91 @@ Tloop_conditions = dummy_conditions;
 %%%% frozen, 3=elements frozen, 4 = defects and elments frozen.  The calc
 %%%% type gets written back into the conditions variable
 [Tloop_conditions] = Calc_Method(Tloop_conditions);
+
+%% composition constraints, used when search_method_flag = 'Newton'.
+% Row k of comp_A is a combination of element totals that is held at
+% comp_b_allT(:,k).  Fixed elements (fixed_conc_flag) give rows e_j with
+% targets fixed_conc_values(j).  Host-composition constraints
+% (fixed_composition_flag = 'On') add the rows of fixed_composition_A with
+% targets fixed_composition_b (one row, or one row per T).  These are local
+% working variables built from conditions; conditions itself is unchanged.
+newton_iterations_out = zeros(dummy_conditions.num_T_equilibrium,1);
+comp_A = zeros(0, dummy_defects.num_elements);
+comp_b_allT = zeros(dummy_conditions.num_T_equilibrium, 0);
+comp_m = 0;
+newton_tol = 1e-10;
+newton_maxit = 100;
+newton_max_step = 5;
+if isfield(dummy_conditions,'newton_tol')
+    newton_tol = dummy_conditions.newton_tol;
+end
+if isfield(dummy_conditions,'newton_maxit')
+    newton_maxit = dummy_conditions.newton_maxit;
+end
+if isfield(dummy_conditions,'newton_max_step')
+    newton_max_step = dummy_conditions.newton_max_step;
+end
+% Methods 1 and 2: EF from the charge balance alone.  'bracketed_newton'
+% (default): safeguarded Newton on the log-balance residual inside a bracket
+% that always contains the unique root; 'grid_fzero': the original grid
+% search followed by fzero
+EF_solver = 'bracketed_newton';
+if isfield(dummy_conditions,'EF_solver_flag')
+    EF_solver = dummy_conditions.EF_solver_flag;
+end
+% Methods 3 and 4: Newton on the composition constraints unless another
+% search_method_flag is given (particleswarm_pattern, grid_fminsearch, ...)
+use_newton34 = true;
+if isfield(dummy_conditions,'search_method_flag')
+    use_newton34 = strcmp(dummy_conditions.search_method_flag,'Newton');
+end
+% check before solving that the composition targets can be reached
+feasibility_check = 'On';
+if isfield(dummy_conditions,'composition_feasibility_check_flag')
+    feasibility_check = dummy_conditions.composition_feasibility_check_flag;
+end
+% the convex potential Phi (Newton line search and fallback) exists for
+% dilute (Boltzmann) defect statistics; with site blocking the residual
+% norm is used instead
+use_phi = strcmp(dummy_conditions.site_blocking_flag,'Off');
+newton_fallbacks_out = zeros(dummy_conditions.num_T_equilibrium,1);
+if use_newton34 && (Tloop_conditions.calc_method==3 || Tloop_conditions.calc_method==4)
+    fixed_el = find(dummy_conditions.fixed_conc_flag(:)'==1);
+    for i_el = fixed_el
+        row = zeros(1, dummy_defects.num_elements);
+        row(i_el) = 1;
+        comp_A = [comp_A; row];
+        comp_b_allT = [comp_b_allT, dummy_conditions.fixed_conc_values(i_el)*ones(dummy_conditions.num_T_equilibrium,1)];
+    end
+    if isfield(dummy_conditions,'fixed_composition_flag') && strcmp(dummy_conditions.fixed_composition_flag,'On')
+        A_host = dummy_conditions.fixed_composition_A;
+        b_host = dummy_conditions.fixed_composition_b;
+        if size(A_host,2) ~= dummy_defects.num_elements
+            error('fixed_composition_A must have one column per element')
+        end
+        if size(b_host,1)==1
+            b_host = ones(dummy_conditions.num_T_equilibrium,1)*b_host;
+        end
+        if size(b_host,1) ~= dummy_conditions.num_T_equilibrium || size(b_host,2) ~= size(A_host,1)
+            error('fixed_composition_b must have one column per row of fixed_composition_A and one row (or one row per T)')
+        end
+        if isfield(dummy_conditions,'fixed_composition_host_coeffs')
+            nu_host = dummy_conditions.fixed_composition_host_coeffs(:);
+            if max(abs(A_host*nu_host)) > 1e-12*max(1,max(abs(A_host(:))))*max(abs(nu_host))
+                error('Each row of fixed_composition_A must be orthogonal to fixed_composition_host_coeffs (a composition deviation must not count perfect formula units)')
+            end
+        end
+        comp_A = [comp_A; A_host];
+        comp_b_allT = [comp_b_allT, b_host];
+    end
+    comp_m = size(comp_A,1);
+    if rank(comp_A) < comp_m
+        error('Composition constraints (fixed elements plus fixed_composition_A rows) are linearly dependent')
+    end
+elseif isfield(dummy_conditions,'fixed_composition_flag') && strcmp(dummy_conditions.fixed_composition_flag,'On')
+    error('fixed_composition_flag = On requires search_method_flag = Newton')
+end
+
 
 
 % check if guesses are supplied for Ef_mu_vec or not, then check if they
@@ -104,7 +199,7 @@ for i1 = 1:Tloop_conditions.num_T_equilibrium
     if strcmp(dummy_conditions.T_dep_fixed_defect_flag,'On')
         if size(dummy_conditions.fixed_defects_concentrations,1)==Tloop_conditions.num_T_equilibrium
             Tloop_conditions.fixed_defects_concentrations = dummy_conditions.fixed_defects_concentrations(i1,:);          % take the i1 row of the fixed defects variable from the original conditions file and assign that row in the Tloop_conditions
-            Tloop_conditions.fixed_defects_concentrations = dummy_conditions.fixed_defects_concentrations';  % rotate this to a column vector (doing it in 2 steps to make it obvious we did it)
+            Tloop_conditions.fixed_defects_concentrations = Tloop_conditions.fixed_defects_concentrations';  % rotate this row to a column vector (doing it in 2 steps to make it obvious we did it)
         else
             error('If T_dep_fixed_defect_flag is ON, then conditions.fixed_defect_concentrations has to be a vector with an entry for each T')
         end
@@ -152,26 +247,40 @@ for i1 = 1:Tloop_conditions.num_T_equilibrium
 
         % disp('Calculation Method 1 or 2 running please be patient....')
 
-        if strcmp(Tloop_conditions.Ef_mu_guesses_supplied_flag,'Off')
-            if i1==1
-                % disp('Starting grid search of Ef to get close to first solution')
-                EF_guess = EF_Guess12(Tloop_conditions);   % get a guess for EF close to minimum
-                % disp('Found guess for first T, passing it off to fzero')
-            elseif i1==2
-                EF_guess = EF_from_last_T;
-                % disp('Using solution from prior temperature as guess for solution - make sure to space T values close enough for continuity')
-            elseif i1>=3
-                EF_guess = EF_from_last_T + 0.5*(Tloop_conditions.T_equilibrium - last_T)*(EF_from_last_T - EF_from_2nd_last_T)/(last_T - second_last_T);
-                % disp('Using avg of prior solution and 1st order Taylor expansion as guess...')
+        if strcmp(EF_solver,'grid_fzero')
+            if strcmp(Tloop_conditions.Ef_mu_guesses_supplied_flag,'Off')
+                if i1==1
+                    % disp('Starting grid search of Ef to get close to first solution')
+                    EF_guess = EF_Guess12(Tloop_conditions);   % get a guess for EF close to minimum
+                    % disp('Found guess for first T, passing it off to fzero')
+                elseif i1==2
+                    EF_guess = EF_from_last_T;
+                    % disp('Using solution from prior temperature as guess for solution - make sure to space T values close enough for continuity')
+                elseif i1>=3
+                    EF_guess = EF_from_last_T + 0.5*(Tloop_conditions.T_equilibrium - last_T)*(EF_from_last_T - EF_from_2nd_last_T)/(last_T - second_last_T);
+                    % disp('Using avg of prior solution and 1st order Taylor expansion as guess...')
+                end
+            elseif strcmp(Tloop_conditions.Ef_mu_guesses_supplied_flag,'On')
+                EF_guess = Tloop_conditions.Ef_fixed_mu_guesses(1);
+            else
+                error('problem with Ef_fixed_mu_guesses - it exists but something wrong')
             end
-        elseif strcmp(Tloop_conditions.Ef_mu_guesses_supplied_flag,'On')
-            EF_guess = Tloop_conditions.Ef_mu_guuesses;
+            EF_out(i1) = fzero(@Charge_Balance12,EF_guess);
+        elseif strcmp(EF_solver,'bracketed_newton')
+            % the charge balance is strictly decreasing in EF: its single root is
+            % bracketed by [Ev - 3 eV, Ec + 3 eV]; any starting point works
+            if strcmp(Tloop_conditions.Ef_mu_guesses_supplied_flag,'On')
+                EF_guess = Tloop_conditions.Ef_fixed_mu_guesses(1);
+            elseif i1==1
+                EF_guess = 0.5*(Tloop_conditions.Ev + Tloop_conditions.Ec);
+            else
+                EF_guess = EF_out(i1-1);
+            end
+            [EF_out(i1), newton_iterations_out(i1)] = EF_Bracketed(EF_guess, zeros(0,1), Tloop_conditions.muT_equilibrium, zeros(0,1));
         else
-            error('problem with Ef_fixed_mu_guesses - it exists but something wrong')
+            error('EF_solver_flag must be bracketed_newton or grid_fzero')
         end
-
-        EF_out(i1) = fzero(@Charge_Balance12,EF_guess);
-        [n_out(i1), p_out(i1), sth1_out(i1), sth2_out(i1)] = Carrier_Concentrations(EF_out(i1));  %%% carriers
+        [n_out(i1), p_out(i1), sth1_out(i1), sth2_out(i1), ~, carrier_conc_out(i1,:)] = Carrier_Concentrations(EF_out(i1));  %%% carriers
         EF_full_mu_vec = [EF_out(i1) Tloop_conditions.muT_equilibrium];   % create the full EF_mu_vec taking in the fixed mu values
         [N_cs_out(i1,:), dG_cs_out(i1,:)] = Chargestate_Concentrations(EF_full_mu_vec);  % compute the chargestate and carrier concentrations from the full EF_mu_vec
         charge_bal_err_out(i1) = Charge_Balance12(EF_out(i1));   % compute the net charge just to check final answers
@@ -191,6 +300,60 @@ for i1 = 1:Tloop_conditions.num_T_equilibrium
 
 
         %% These are the cases where some elements are frozen.  3 is only elements frozen, 4 is elements and defects frozen
+        %% Methods 3 and 4 solved by Newton's method on the composition constraints (search_method_flag = 'Newton').
+        % Unknowns are EF and one chemical-potential coordinate s(k) per
+        % composition constraint: mu = mu0 + s*A, where row k of A is the
+        % constraint vector a_k (element totals combination a_k*element_totals = b_k).
+        % Fixed elements are rows e_j; host-composition constraints
+        % (fixed_composition_flag) are rows orthogonal to the host formula.
+        % Because each mu direction equals its constraint row, the Jacobian
+        % is symmetric definite and the solution is unique (see
+        % README_fixed_composition.md).
+    elseif (Tloop_conditions.calc_method==3 || Tloop_conditions.calc_method==4) && use_newton34
+
+        comp_b = comp_b_allT(i1,:)';
+        mu0 = Tloop_conditions.muT_equilibrium;
+        if strcmp(feasibility_check,'On')
+            Check_Composition_Feasible(comp_b);
+        end
+        if i1==1
+            if strcmp(Tloop_conditions.Ef_mu_guesses_supplied_flag,'On')
+                EF_guess = Tloop_conditions.Ef_fixed_mu_guesses(1);
+                s_guess = zeros(comp_m,1);
+                mu_guess = mu0;
+                mu_guess(Tloop_conditions.indices_of_fixed_elements) = Tloop_conditions.Ef_fixed_mu_guesses(2:end);
+                s_guess = ((comp_A*comp_A')\(comp_A*(mu_guess - mu0)'));
+            else
+                % starting EF: the charge balance at the starting mu (1D, guaranteed)
+                s_guess = zeros(comp_m,1);
+                EF_guess = EF_Bracketed(0.5*(Tloop_conditions.Ev + Tloop_conditions.Ec), s_guess, mu0, comp_b);
+            end
+        else
+            EF_guess = EF_out(i1-1);
+            s_guess = ((comp_A*comp_A')\(comp_A*(mu_out(i1-1,:) - mu0)'));
+        end
+
+        [x_sol, newton_iterations_out(i1), newton_res] = Newton_Composition([EF_guess; s_guess], mu0, comp_b);
+        if newton_res > newton_tol
+            % guaranteed fallback: bisection on EF with the constraints solved at each EF
+            [x_sol, it_fb, newton_res] = Nested_Composition([EF_guess; s_guess], mu0, comp_b);
+            newton_iterations_out(i1) = newton_iterations_out(i1) + it_fb;
+            newton_fallbacks_out(i1) = 1;
+        end
+        if newton_res > newton_tol
+            warning('defect_equilibrium_dark:Newton', 'composition solve at T = %g K stopped at residual %g', Tloop_conditions.T_equilibrium, newton_res);
+        end
+
+        EF_out(i1) = x_sol(1);
+        mu_out(i1,:) = mu0 + reshape(x_sol(2:end), 1, [])*comp_A;
+        EF_full_mu_vec_sol = [EF_out(i1) mu_out(i1,:)];
+        [n_out(i1), p_out(i1), sth1_out(i1), sth2_out(i1), ~, carrier_conc_out(i1,:)] = Carrier_Concentrations(EF_out(i1));
+        [N_cs_out(i1,:), dG_cs_out(i1,:)] = Chargestate_Concentrations(EF_full_mu_vec_sol);
+        [~, ~, ~, ~, carrier_charge_sol] = Carrier_Concentrations(EF_out(i1));
+        charge_bal_err_out(i1) = sum(dummy_defects.cs_q.*N_cs_out(i1,:)') + carrier_charge_sol + Tloop_conditions.Nd - Tloop_conditions.Na;
+        element_bal_err_out(i1) = sum(abs(comp_A*((dummy_defects.cs_dm')*N_cs_out(i1,:)') - comp_b));
+        tot_bal_err_out(i1) = abs(charge_bal_err_out(i1)) + element_bal_err_out(i1);
+
     elseif Tloop_conditions.calc_method==3 || Tloop_conditions.calc_method==4
         % disp('Calculation Method 3 or 4 running please be patient....')
         % disp('WARNING!!!: Remember, when element concentrations are fixed, it is possible that the desired solution is impossible to find within the limits of mu the user specified for each fixed element.  So check the results carefully and spend some time bracketing the solution by hand.  Remember that only complexes couple impurity elements together so you can vary one mu at a time for the most part. ')
@@ -312,7 +475,7 @@ for i1 = 1:Tloop_conditions.num_T_equilibrium
         EF_full_mu_vec_sol = Expand_Fixed_Mu_Vec_To_Full_Mu_Vec(EF_fixed_mu_vec_sol);  % expand it out to the full EF_mu_vec
         EF_out(i1) = EF_full_mu_vec_sol(1);  % pick off the optimized EF value
         mu_out(i1,:) = EF_full_mu_vec_sol(2:end);
-        [n_out(i1), p_out(i1), sth1_out(i1), sth2_out(i1)]  = Carrier_Concentrations(EF_out(i1));  %%% carriers
+        [n_out(i1), p_out(i1), sth1_out(i1), sth2_out(i1), ~, carrier_conc_out(i1,:)]  = Carrier_Concentrations(EF_out(i1));  %%% carriers
         [N_cs_out(i1,:),dG_cs_out(i1,:)] = Chargestate_Concentrations(EF_full_mu_vec_sol);  %% chargestates
         charge_bal_err_out(i1) = Charge_Balance34(EF_fixed_mu_vec_sol);
         element_bal_err_out(i1) = sum(Fixed_Element_Balance34(EF_fixed_mu_vec_sol));
@@ -377,6 +540,8 @@ equilib_dark_sol.n = n_out;
 equilib_dark_sol.p = p_out;
 equilib_dark_sol.sth1 = sth1_out;
 equilib_dark_sol.sth2 = sth2_out;
+equilib_dark_sol.carrier_names = carrier_names_out';
+equilib_dark_sol.carrier_conc = carrier_conc_out;
 equilib_dark_sol.cs = N_cs_out;
 equilib_dark_sol.defects = N_defects_out;
 equilib_dark_sol.dG_cs = dG_cs_out;
@@ -385,6 +550,8 @@ equilib_dark_sol.charge_bal_err = charge_bal_err_out;
 equilib_dark_sol.element_bal_err = element_bal_err_out;
 equilib_dark_sol.tot_bal_err = tot_bal_err_out;
 equilib_dark_sol.mu = mu_out;
+equilib_dark_sol.newton_iterations = newton_iterations_out;   % Newton iterations per T (bracketed EF solve or composition Newton; zero for the older searches)
+equilib_dark_sol.newton_fallbacks = newton_fallbacks_out;     % 1 where the composition solve needed the nested-bisection fallback
 
 [equilib_dark_sol.stoich, equilib_dark_sol.element_totals] = calc_stoich(equilib_dark_sol, dummy_conditions, dummy_defects);  % use the function calc_stoich.m to calculate the stoichiometry for the material of current interest.  Add new materials as files, or directly in calc_stoich.m as user pleases
 
@@ -406,10 +573,10 @@ equilib_dark_sol.mu = mu_out;
         % for speedup.  Same as the 34 version but stripped all the fixed
         % mu stuff out.  This gets called a lot so dont put any logic
         % checks inside - do checking outside before calling this
-        [n, p, sth1, sth2] = Carrier_Concentrations(EF_dummy);  %deal with carriers first
+        [~, ~, ~, ~, carrier_charge] = Carrier_Concentrations(EF_dummy);  %deal with carriers first (net charge of all electronic carriers)
         EF_full_mu_vec_dummy = [EF_dummy Tloop_conditions.muT_equilibrium];   % create the full EF_mu_vec
         [N_cs,~] = Chargestate_Concentrations(EF_full_mu_vec_dummy);
-        charge_bal12 = sum(dummy_defects.cs_q.* N_cs') + p + sth1 + sth2 - n + Tloop_conditions.Nd - Tloop_conditions.Na  ;              % absolute signed charge bal comes out signed +/-
+        charge_bal12 = sum(dummy_defects.cs_q.* N_cs') + carrier_charge + Tloop_conditions.Nd - Tloop_conditions.Na  ;              % absolute signed charge bal comes out signed +/-
         % charge_bal12 = (sum(dummy_defects.cs_q.* N_cs') +
         % p - n + Tloop_conditions.Nd -
         % Tloop_conditions.Na)/sqrt(Tloop_conditions.Nc*Tloop_conditions.Nv)
@@ -422,12 +589,12 @@ equilib_dark_sol.mu = mu_out;
         % function to calculate signed charge balance.  This gets called a
         % lot so dont put any logic checks inside - do checking outside
         % before calling this
-        [n, p, sth1, sth2] = Carrier_Concentrations(EF_fixed_mu_vec_dummy(1));  % deal with carriers first
+        [~, ~, ~, ~, carrier_charge] = Carrier_Concentrations(EF_fixed_mu_vec_dummy(1));  % deal with carriers first (net charge of all electronic carriers)
         % now deal with defects.  Need to take in reduced mu vec and expand
         % out to the full one before sending to chargestate calculation
         [EF_full_mu_vec_dummy] = Expand_Fixed_Mu_Vec_To_Full_Mu_Vec(EF_fixed_mu_vec_dummy);
         [N_cs,~] = Chargestate_Concentrations(EF_full_mu_vec_dummy);  % send this full vec to calculate the chargestates
-        charge_bal34 = sum(dummy_defects.cs_q.* N_cs') + p + sth1 + sth2 - n + Tloop_conditions.Nd - Tloop_conditions.Na;   % absolute signed charge bal
+        charge_bal34 = sum(dummy_defects.cs_q.* N_cs') + carrier_charge + Tloop_conditions.Nd - Tloop_conditions.Na;   % absolute signed charge bal
         % charge_bal34 = (sum(dummy_defects.cs_q.* N_cs') +
         % p - n + Tloop_conditions.Nd -
         % Tloop_conditions.Na)/sqrt(Tloop_conditions.Nc*Tloop_conditions.Nv);
@@ -436,27 +603,23 @@ equilib_dark_sol.mu = mu_out;
 
 
 
-    function [n, p, sth1, sth2] = Carrier_Concentrations(EF_dummy)
-        %%%% function to compute n and p.  Input must be EF only (scalar
+    function [n, p, sth1, sth2, carrier_charge, c_car] = Carrier_Concentrations(EF_dummy)
+        %%%% function to compute the electronic carriers.  Input must be EF only (scalar
         %%%% not vector with mu's attached)  %%%%%%%%%%%%
-        etaCB = (EF_dummy - Tloop_conditions.Ec)/Tloop_conditions.kBT_equilibrium;
-        etaVB = (EF_dummy - Tloop_conditions.Ev)/Tloop_conditions.kBT_equilibrium;   % this looks wrong (not symmetric compared to CB case) but it is right. Direction of integration and sign on EF-Ev are both swapped.
-        etaSTH1 = (EF_dummy - (Tloop_conditions.Ev + Tloop_conditions.E_relax_sth1) )/Tloop_conditions.kBT_equilibrium;
-        etaSTH2 = (EF_dummy - (Tloop_conditions.Ev + Tloop_conditions.E_relax_sth2) )/Tloop_conditions.kBT_equilibrium;
-
-        if strcmp(Tloop_conditions.Boltz_or_FD_flag,'FD')            % use Fermi-Dirac integrals so degenerate conditions handled correctly
-            n = n_Fermi_Dirac(etaCB, Tloop_conditions.Nc);
-            p = n_Fermi_Dirac(-etaVB, Tloop_conditions.Nv);
-            sth1 = Tloop_conditions.sth_flag * n_Fermi_Dirac(-etaSTH1, Tloop_conditions.num_sites(3));  % number of STH has prefactor for all the oxygen sites that can support them
-            sth2 = Tloop_conditions.sth_flag * n_Fermi_Dirac(-etaSTH2, Tloop_conditions.num_sites(4));
-        elseif strcmp(Tloop_conditions.Boltz_or_FD_flag,'Boltz')              % %     use just Boltzmann approx
-            n = Tloop_conditions.Nc * exp(etaCB);   % these are right (sign swap).  Boltzmann factors should end up <1 when EF is in gap
-            p = Tloop_conditions.Nv * exp(-etaVB);
-            sth1 = Tloop_conditions.sth_flag * Tloop_conditions.num_sites(3) * exp(-etaSTH1);
-            sth2 = Tloop_conditions.sth_flag * Tloop_conditions.num_sites(4) * exp(-etaSTH2);
-        else
-            error('Boltz_or_FD_flag must be Boltz or FD')
-        end
+        % All carriers come from the shared carrier description
+        % (core/carrier_list.m, core/carrier_concentrations.m): any number
+        % of band carriers (CB valleys, valence bands; Fermi-Dirac F_1/2)
+        % and localized self-trapped holes/electrons (lattice-gas
+        % statistics, bounded by the site density).  Without
+        % conditions.carrier_names the legacy set e, h, STH1, STH2
+        % (sth_flag, E_relax_sth1/2, num_sites(3/4)) is used.
+        % Outputs: n = all band electrons, p = all band holes, sth1/sth2 =
+        % first two localized holes, carrier_charge = net carrier charge
+        % (units of e, cm^-3), c_car = every carrier (row vector)
+        [c_car, cl] = carrier_concentrations(EF_dummy, Tloop_conditions.kBT_equilibrium, Tloop_conditions.Ec, Tloop_conditions.Ev, Tloop_conditions.Nc, Tloop_conditions.Nv, Tloop_conditions);
+        carrier_charge = sum(cl.q.*c_car);
+        [n, p, sth1, sth2] = carrier_legacy_totals(c_car, cl);
+        c_car = c_car';
     end
 
 
@@ -509,7 +672,7 @@ equilib_dark_sol.mu = mu_out;
         if strcmp(Tloop_conditions.vib_ent_flag,'3kB')
             dG_vib_ent = 3 * Tloop_conditions.kBT_equilibrium * sum(dummy_defects.cs_dm,2);  % this is TdS.  A vacacny has sum(cs_dm)=-1, and interstitial has +1.  dSvib = 3*kB*sum(cs_dm)*f(T) where f(T) is the classical or quantum function (positive numbers).  dG=dH-TdS = dH - 3kBT*f(T)*sum(dm).
         elseif strcmp(Tloop_conditions.vib_ent_flag,'Quantum')
-            dG_vib_ent = 3 * Tloop_conditions.kBT_equilibrium * dSvib_quantum_per_mode(Tloop_conditions.T_equilibrium, Tloop_conditions.vibent_T0) * sum(dummy_defects.cs_dm,2);
+            dG_vib_ent = vibent_f_S * 3 * Tloop_conditions.kBT_equilibrium * dSvib_quantum_per_mode(Tloop_conditions.T_equilibrium, Tloop_conditions.vibent_T0) * sum(dummy_defects.cs_dm,2);
         elseif strcmp(Tloop_conditions.vib_ent_flag,'Off')
             dG_vib_ent = 0;
         else
@@ -549,7 +712,7 @@ equilib_dark_sol.mu = mu_out;
             % and overwrite effective dG values for them too.
             for i17 = 1:Tloop_conditions.num_fixed_defects     % loop through the fixed defects one at a time and assign their chargestates first
                 which_frozen_defects_index = Tloop_conditions.fixed_defects_index(i17);
-                which_frozen_cs_index = dummy_defects.defect_cs_lo(which_frozen_defects_index):dummy_defects.defect_cs_hi(which_frozen_defects_index);
+                which_frozen_cs_index = dummy_defects.cs_indices_lo(which_frozen_defects_index):dummy_defects.cs_indices_hi(which_frozen_defects_index);
                 Z = sum(Boltz_fac_rel(which_frozen_cs_index));  % this is the Z for this particular i17'th defect
                 N_cs(which_frozen_cs_index) = Tloop_conditions.fixed_defects_concentrations(which_frozen_defects_index)*Boltz_fac_rel(which_frozen_cs_index)/Z ;     % denom is a scalar.  Compute the conc of each charge state in defect i6 is Boltz factor/Z(i)*total conc  Totalconc is a scalar also - same for all chargestates of the give defetc
                 dG_cs_out(which_frozen_cs_index) = -Tloop_conditions.kBT_equilibrium*log(N_cs(which_frozen_cs_index)'./dummy_defects.cs_tot_prefactor(which_frozen_cs_index));   % compute the dG that would give the concentration we just calculated and repalce the one calculated the normal way
@@ -573,6 +736,464 @@ equilib_dark_sol.mu = mu_out;
             full_mu_vec(i18) = fixed_mu_vec(counter);  % write fixed mu's into the full mu vec (overwriting anything already there).
         end
         EF_full_mu_vec_out = [EF_fixed_mu_vec_dummy(1) full_mu_vec];
+    end
+
+
+
+    function [x, iters, res] = Newton_Composition(x, mu0, b)
+        % Newton iteration on the log-balance residuals of the composition
+        % problem, x = [EF; s].  The log residuals are nearly linear in EF and
+        % s far from the solution, so few iterations are needed.  The line
+        % search uses the convex potential Phi (Phi_Value), whose gradient is
+        % the balance vector: a step is accepted when it lowers Phi
+        % sufficiently (Armijo).  If the log-Newton direction is not a
+        % descent direction of Phi, the Newton direction of Phi itself is
+        % used.  Damped Newton on a smooth strictly convex function
+        % converges from any start.  Close to the solution (or with site
+        % blocking, where Phi is not available) the residual norm is used.
+        [r, J, g, H] = Composition_Residual(x, mu0, b);
+        res = max(abs(r));
+        iters = 0;
+        while res > newton_tol && iters < newton_maxit
+            iters = iters + 1;
+            dx = Scaled_Solve(J, -r);
+            dx = Cap_Step(dx);
+            usePhiNow = use_phi && res > 1e-6;
+            accepted = 0;
+            if usePhiNow
+                gradPhi = [-g(1); g(2:end)];
+                HPhi = [-H(1,:); H(2:end,:)];
+                slope = gradPhi'*dx;
+                if ~(slope < 0)
+                    dx = Cap_Step(Scaled_Solve(HPhi, -gradPhi));
+                    slope = gradPhi'*dx;
+                end
+                if slope < 0
+                    Phi0 = Phi_Value(x, mu0, b, true);
+                    lambda = 1;
+                    for i_bt = 1:40
+                        x_try = x + lambda*dx;
+                        Phi_try = Phi_Value(x_try, mu0, b, true);
+                        if isfinite(Phi_try) && Phi_try <= Phi0 + 1e-4*lambda*slope
+                            accepted = 1;
+                            break
+                        end
+                        lambda = lambda/2;
+                    end
+                    if accepted
+                        x = x_try;
+                        [r, J, g, H] = Composition_Residual(x, mu0, b);
+                        res = max(abs(r));
+                        continue
+                    end
+                end
+            end
+            % residual-norm backtracking
+            merit = sum(r.^2);
+            lambda = 1;
+            for i_bt = 1:40
+                x_try = x + lambda*dx;
+                [r_try, J_try, g_try, H_try] = Composition_Residual(x_try, mu0, b);
+                if all(isfinite(r_try)) && sum(r_try.^2) < merit
+                    accepted = 1;
+                    break
+                end
+                lambda = lambda/2;
+            end
+            if accepted == 0
+                break
+            end
+            x = x_try;
+            r = r_try;
+            J = J_try;
+            g = g_try;
+            H = H_try;
+            res = max(abs(r));
+        end
+    end
+
+
+
+    function dx = Scaled_Solve(M, rhs)
+        % solve M*dx = rhs with column equilibration
+        col_scale = max(abs(M), [], 1);
+        col_scale(col_scale==0) = 1;
+        dx = ((M./col_scale)\rhs)./col_scale';
+    end
+
+
+
+    function dx = Cap_Step(dx)
+        big = max(abs(dx));
+        if big > newton_max_step
+            dx = dx*(newton_max_step/big);
+        end
+    end
+
+
+
+    function [EF, iters] = EF_Bracketed(EF, s, mu0, b)
+        % EF from the charge balance alone at fixed mu (= mu0 + s*comp_A):
+        % safeguarded Newton on the log-balance r = ln(positive charge) -
+        % ln(negative charge), which is strictly decreasing in EF with a single
+        % root.  The bracket [Ev - 3, Ec + 3] eV (widened if needed) always
+        % contains it; Newton steps that leave the current bracket are
+        % replaced by bisection, so convergence is guaranteed.
+        lo = Tloop_conditions.Ev - 3;
+        hi = Tloop_conditions.Ec + 3;
+        for i_w = 1:10
+            r_lo = Composition_Residual([lo; s], mu0, b);
+            if r_lo(1) > 0
+                break
+            end
+            lo = lo - 2;
+        end
+        for i_w = 1:10
+            r_hi = Composition_Residual([hi; s], mu0, b);
+            if r_hi(1) < 0
+                break
+            end
+            hi = hi + 2;
+        end
+        if ~(r_lo(1) > 0 && r_hi(1) < 0)
+            error('defect_equilibrium_dark: the charge balance could not be bracketed at T = %g K', Tloop_conditions.T_equilibrium)
+        end
+        EF = min(max(EF, lo), hi);
+        iters = 0;
+        for i_it = 1:200
+            iters = i_it;
+            [r, J] = Composition_Residual([EF; s], mu0, b);
+            if abs(r(1)) < min(newton_tol, 1e-12)
+                break
+            end
+            if r(1) > 0
+                lo = EF;
+            else
+                hi = EF;
+            end
+            EF_new = EF - r(1)/J(1,1);
+            if ~(J(1,1) < 0) || ~(EF_new > lo && EF_new < hi)
+                EF_new = 0.5*(lo + hi);
+            end
+            if hi - lo < 1e-14
+                EF = EF_new;
+                break
+            end
+            EF = EF_new;
+        end
+    end
+
+
+
+    function [x, iters, res] = Nested_Composition(x, mu0, b)
+        % Guaranteed fallback for the composition problem: bisection on EF
+        % of the charge balance with every constraint solved at that EF
+        % (Inner_Constraints).  Eliminating s keeps the reduced charge
+        % balance strictly decreasing in EF (convexity of Phi), so the
+        % bisection converges to the unique solution.
+        s = x(2:end);
+        iters = 0;
+        lo = Tloop_conditions.Ev - 3;
+        hi = Tloop_conditions.Ec + 3;
+        [s_lo, it_in] = Inner_Constraints(lo, s, mu0, b);
+        iters = iters + it_in;
+        r_lo = Composition_Residual([lo; s_lo], mu0, b);
+        [s_hi, it_in] = Inner_Constraints(hi, s, mu0, b);
+        iters = iters + it_in;
+        r_hi = Composition_Residual([hi; s_hi], mu0, b);
+        for i_w = 1:10
+            if r_lo(1) > 0
+                break
+            end
+            lo = lo - 2;
+            [s_lo, it_in] = Inner_Constraints(lo, s_lo, mu0, b);
+            iters = iters + it_in;
+            r_lo = Composition_Residual([lo; s_lo], mu0, b);
+        end
+        for i_w = 1:10
+            if r_hi(1) < 0
+                break
+            end
+            hi = hi + 2;
+            [s_hi, it_in] = Inner_Constraints(hi, s_hi, mu0, b);
+            iters = iters + it_in;
+            r_hi = Composition_Residual([hi; s_hi], mu0, b);
+        end
+        if ~(r_lo(1) > 0 && r_hi(1) < 0)
+            error('defect_equilibrium_dark: the reduced charge balance could not be bracketed at T = %g K', Tloop_conditions.T_equilibrium)
+        end
+        s = s_lo;
+        for i_bis = 1:80
+            EF = 0.5*(lo + hi);
+            [s, it_in] = Inner_Constraints(EF, s, mu0, b);
+            iters = iters + it_in;
+            r = Composition_Residual([EF; s], mu0, b);
+            if r(1) > 0
+                lo = EF;
+            else
+                hi = EF;
+            end
+            if hi - lo < 1e-13 || abs(r(1)) < newton_tol
+                break
+            end
+        end
+        x = [EF; s];
+        % polish (quadratic convergence from here)
+        [x, it_pol, res] = Newton_Composition(x, mu0, b);
+        iters = iters + it_pol;
+    end
+
+
+
+    function [s, iters] = Inner_Constraints(EF, s, mu0, b)
+        % solve the composition constraints for s at fixed EF: damped Newton
+        % on the constraint log-balances; line search on the convex
+        % function kBT*sum(N) - b*s (its gradient is the constraint balance)
+        % when available, else on the residual norm
+        iters = 0;
+        if isempty(s)
+            return
+        end
+        for i_in = 1:200
+            [r, J, g, H] = Composition_Residual([EF; s], mu0, b);
+            rc = r(2:end);
+            if max(abs(rc)) < newton_tol
+                break
+            end
+            iters = i_in;
+            ds = Cap_Step(Scaled_Solve(J(2:end,2:end), -rc));
+            accepted = 0;
+            if use_phi && max(abs(rc)) > 1e-6
+                gradP = g(2:end);
+                slope = gradP'*ds;
+                if ~(slope < 0)
+                    ds = Cap_Step(Scaled_Solve(H(2:end,2:end), -gradP));
+                    slope = gradP'*ds;
+                end
+                if slope < 0
+                    P0 = Phi_Value([EF; s], mu0, b, false);
+                    lambda = 1;
+                    for i_bt = 1:40
+                        P1 = Phi_Value([EF; s + lambda*ds], mu0, b, false);
+                        if isfinite(P1) && P1 <= P0 + 1e-4*lambda*slope
+                            accepted = 1;
+                            break
+                        end
+                        lambda = lambda/2;
+                    end
+                end
+            end
+            if ~accepted
+                merit = sum(rc.^2);
+                lambda = 1;
+                for i_bt = 1:40
+                    r_try = Composition_Residual([EF; s + lambda*ds], mu0, b);
+                    if all(isfinite(r_try)) && sum(r_try(2:end).^2) < merit
+                        accepted = 1;
+                        break
+                    end
+                    lambda = lambda/2;
+                end
+            end
+            if ~accepted
+                break
+            end
+            s = s + lambda*ds;
+        end
+    end
+
+
+
+    function Phi = Phi_Value(x, mu0, b, with_carriers)
+        % convex potential of the equilibrium problem (dilute defects):
+        %   Phi = kBT*sum(N_i) + sum_fixed kBT*C_d*ln(Z_d) + Phi_carriers(EF)
+        %         - EF*(Nd - Na) - b*s
+        % with dPhi/dEF = -(net charge) and dPhi/ds_k = a_k*totals - b_k.
+        % with_carriers = false drops the EF-only terms (inner problem).
+        EF_now = x(1);
+        s_now = reshape(x(2:end), [], 1);
+        mu_now = mu0 + s_now'*comp_A;
+        kT = Tloop_conditions.kBT_equilibrium;
+        N_now = Chargestate_Concentrations([EF_now mu_now])';
+        free = true(dummy_defects.num_cs, 1);
+        Phi = 0;
+        if Tloop_conditions.calc_method==2 || Tloop_conditions.calc_method==4
+            dG_rel = dummy_defects.cs_Eform + dummy_defects.cs_q*EF_now - Vib_Ent_Term();
+            for i_fd = 1:Tloop_conditions.num_fixed_defects
+                k_fd = Tloop_conditions.fixed_defects_index(i_fd);
+                idx_fd = dummy_defects.cs_indices_lo(k_fd):dummy_defects.cs_indices_hi(k_fd);
+                free(idx_fd) = false;
+                % their (fixed) element content enters the constraint balances
+                Phi = Phi + s_now'*(comp_A*(dummy_defects.cs_dm(idx_fd(1),:)'))*Tloop_conditions.fixed_defects_concentrations(k_fd);
+                if with_carriers
+                    lz = -dG_rel(idx_fd)/kT;
+                    lzm = max(lz);
+                    Phi = Phi + kT*Tloop_conditions.fixed_defects_concentrations(k_fd)*(lzm + log(sum(exp(lz - lzm))));
+                end
+            end
+        end
+        Phi = Phi + kT*sum(N_now(free)) - b(:)'*s_now;
+        if with_carriers
+            Phi = Phi + carrier_potential(EF_now, kT, Tloop_conditions.Ec, Tloop_conditions.Ev, Tloop_conditions.Nc, Tloop_conditions.Nv, Tloop_conditions) - EF_now*(Tloop_conditions.Nd - Tloop_conditions.Na);
+        end
+    end
+
+
+
+    function dG_vib = Vib_Ent_Term()
+        % -T*dS_vib of every chargestate (same options as Chargestate_Concentrations)
+        if strcmp(Tloop_conditions.vib_ent_flag,'3kB')
+            dG_vib = 3 * Tloop_conditions.kBT_equilibrium * sum(dummy_defects.cs_dm,2);
+        elseif strcmp(Tloop_conditions.vib_ent_flag,'Quantum')
+            dG_vib = vibent_f_S * 3 * Tloop_conditions.kBT_equilibrium * dSvib_quantum_per_mode(Tloop_conditions.T_equilibrium, Tloop_conditions.vibent_T0) * sum(dummy_defects.cs_dm,2);
+        else
+            dG_vib = 0;
+        end
+    end
+
+
+
+    function Check_Composition_Feasible(b)
+        % The composition targets can be met (and then uniquely, see
+        % README_fixed_composition.md) only if the target vector lies strictly
+        % inside the cone spanned by the constraint vectors w_i = A*dm_i of the
+        % free chargestates (the carriers make the charge balance always
+        % reachable).  Tested as a linear program: maximize mu subject to
+        % W*lambda = mu*t, lambda >= 1, 0 <= mu <= 1e6, t = target/|target|.
+        free = true(dummy_defects.num_cs, 1);
+        t = b(:);
+        if Tloop_conditions.calc_method==4
+            for i_fd = 1:Tloop_conditions.num_fixed_defects
+                k_fd = Tloop_conditions.fixed_defects_index(i_fd);
+                idx_fd = dummy_defects.cs_indices_lo(k_fd):dummy_defects.cs_indices_hi(k_fd);
+                free(idx_fd) = false;
+                t = t - comp_A*(dummy_defects.cs_dm(idx_fd(1),:)')*Tloop_conditions.fixed_defects_concentrations(k_fd);
+            end
+        end
+        W = comp_A*dummy_defects.cs_dm(free,:)';
+        W = W(:, any(W ~= 0, 1));
+        if rank(W) < comp_m
+            error('defect_equilibrium_dark: a composition constraint cannot be changed by any free chargestate (constraint rows times dm have rank %d < %d)', rank(W), comp_m)
+        end
+        nt = norm(t);
+        if nt > 0
+            t = t/nt;
+        end
+        nl = size(W, 2);
+        f = [zeros(nl,1); -1];
+        Aeq = [W, -t];
+        beq = zeros(comp_m, 1);
+        lb = [ones(nl,1); 0];
+        ub = [Inf(nl,1); 1e6];
+        status_ok = [];
+        if exist('linprog')
+            opts = optimoptions('linprog', 'Display', 'none');
+            [z_lp, ~, exitflag] = linprog(f, [], [], Aeq, beq, lb, ub, opts);
+            status_ok = exitflag == 1 && z_lp(end) > 0;
+        elseif exist('glpk')
+            ctype = repmat('S', 1, comp_m);
+            vtype = repmat('C', 1, nl + 1);
+            [z_lp, ~, errnum, extra] = glpk(f, Aeq, beq, lb, ub, ctype, vtype, 1);
+            status_ok = errnum == 0 && extra.status == 5 && z_lp(end) > 0;
+        else
+            warning('defect_equilibrium_dark:feasibility', 'no linear-programming solver (linprog or glpk) found: composition feasibility not checked')
+            return
+        end
+        if ~status_ok
+            error('defect_equilibrium_dark: the composition targets at T = %g K cannot be reached by any chemical potentials (they lie outside the cone of the defect composition vectors)', Tloop_conditions.T_equilibrium)
+        end
+    end
+
+
+
+    function [r, J, g, H] = Composition_Residual(x, mu0, b)
+        % log-balance residuals and their Jacobian for Newton_Composition.
+        % r(1): charge balance, r(1+k): composition constraint k.
+        % g, H: the same balances in linear form (positive - negative part)
+        % and their Jacobian; grad(Phi) = [-g(1); g(2:end)].
+        EF_now = x(1);
+        s_now = reshape(x(2:end), [], 1);
+        mu_now = mu0 + s_now'*comp_A;
+        kT = Tloop_conditions.kBT_equilibrium;
+        [N_now, G_now] = Chargestate_Concentrations([EF_now mu_now]);
+        N_now = N_now';
+        nvar = 1 + comp_m;
+
+        % dG/dx for every chargestate: dG/dEF = q, dG/ds_k = -(dm*A')_ik
+        dGdx = [dummy_defects.cs_q, -dummy_defects.cs_dm*comp_A'];
+
+        % dN/dx including site blocking
+        if strcmp(Tloop_conditions.site_blocking_flag,'Off')
+            dNdx = -(N_now/kT).*dGdx;
+        else
+            xb = exp(-G_now/kT);
+            Sb = sum(xb);
+            if strcmp(Tloop_conditions.site_blocking_flag,'On_Infinite')
+                corr = (xb'*dGdx)/(1 + Sb);
+                dNdx = -(N_now/kT).*(dGdx - corr);
+            else
+                corr = (xb'*dGdx)/(1 - Sb);
+                dNdx = -(N_now/kT).*(dGdx + corr);
+            end
+        end
+
+        % fixed defects: totals fixed, chargestates Boltzmann-distributed in EF only
+        if Tloop_conditions.calc_method==2 || Tloop_conditions.calc_method==4
+            for i_fd = 1:Tloop_conditions.num_fixed_defects
+                k_fd = Tloop_conditions.fixed_defects_index(i_fd);
+                idx_fd = dummy_defects.cs_indices_lo(k_fd):dummy_defects.cs_indices_hi(k_fd);
+                q_fd = dummy_defects.cs_q(idx_fd);
+                N_fd = N_now(idx_fd);
+                q_mean = sum(q_fd.*N_fd)/sum(N_fd);
+                dNdx(idx_fd,:) = 0;
+                dNdx(idx_fd,1) = -(N_fd/kT).*(q_fd - q_mean);
+            end
+        end
+
+        % carriers and their EF derivatives
+        [c_car, cl_car, dc_car] = carrier_concentrations(EF_now, kT, Tloop_conditions.Ec, Tloop_conditions.Ev, Tloop_conditions.Nc, Tloop_conditions.Nv, Tloop_conditions);
+        q_car = cl_car.q(:);
+        c_car = c_car(:);
+        dc_car = dc_car(:);
+
+        % charge balance split into positive and negative parts
+        q_cs = dummy_defects.cs_q;
+        pos = q_cs > 0;
+        neg = q_cs < 0;
+        posc = q_car > 0;
+        negc = q_car < 0;
+        Qp = sum(q_cs(pos).*N_now(pos)) + sum(q_car(posc).*c_car(posc)) + Tloop_conditions.Nd;
+        Qn = sum(-q_cs(neg).*N_now(neg)) + sum(-q_car(negc).*c_car(negc)) + Tloop_conditions.Na;
+        dQp = q_cs(pos)'*dNdx(pos,:);
+        dQn = -q_cs(neg)'*dNdx(neg,:);
+        dQp(1) = dQp(1) + sum(q_car(posc).*dc_car(posc));
+        dQn(1) = dQn(1) - sum(q_car(negc).*dc_car(negc));
+
+        r = zeros(nvar,1);
+        J = zeros(nvar,nvar);
+        g = zeros(nvar,1);
+        H = zeros(nvar,nvar);
+        r(1) = log(Qp) - log(Qn);
+        J(1,:) = dQp/Qp - dQn/Qn;
+        g(1) = Qp - Qn;
+        H(1,:) = dQp - dQn;
+
+        % composition constraints split into positive and negative parts
+        M = dummy_defects.cs_dm*comp_A';
+        for k_c = 1:comp_m
+            Mk = M(:,k_c);
+            Tp = sum(Mk(Mk>0).*N_now(Mk>0)) + max(-b(k_c),0);
+            Tn = sum(-Mk(Mk<0).*N_now(Mk<0)) + max(b(k_c),0);
+            if Tp<=0 || Tn<=0
+                error('Composition constraint %d cannot be met: no chargestate changes it in the required direction', k_c);
+            end
+            dTp = Mk(Mk>0)'*dNdx(Mk>0,:);
+            dTn = -Mk(Mk<0)'*dNdx(Mk<0,:);
+            r(1+k_c) = log(Tp) - log(Tn);
+            J(1+k_c,:) = dTp/Tp - dTn/Tn;
+            g(1+k_c) = Tp - Tn;
+            H(1+k_c,:) = dTp - dTn;
+        end
     end
 
 
@@ -684,6 +1305,11 @@ equilib_dark_sol.mu = mu_out;
             CM_conditions.fixed_elements_index = find(CM_conditions.fixed_conc_flag==1);
             CM_conditions.num_fixed_elements = numel(CM_conditions.fixed_elements_index);
             CM_conditions.open_elements_index = find(CM_conditions.fixed_conc_flag==0);
+        end
+
+        % a host-composition constraint makes this a fixed-composition problem even with no fixed elements
+        if isfield(CM_conditions,'fixed_composition_flag') && strcmp(CM_conditions.fixed_composition_flag,'On')
+            CM_conditions.some_elements_fixed_flag = 1;
         end
 
         if CM_conditions.some_defects_fixed_flag==0 && CM_conditions.some_elements_fixed_flag==0

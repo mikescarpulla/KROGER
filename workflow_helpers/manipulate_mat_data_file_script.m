@@ -5,13 +5,13 @@ defects.dHo = defects.dHo(indices);
 defects.dm = defects.dm(indices,:);
 defects.sites = defects.sites(indices,:);
 defects.pre = defects.pre(indices);
-defects.gq_Tfreeze_chargestates = defects.gq_Tfreeze_chargestates(indices);
-defects.gq_isfrozen_allT_chargestates = defects.gq_isfrozen_allT_chargestates(indices);
-defects.gq_isNOTfrozen_allT_chargestates_index = defects.gq_isNOTfrozen_allT_chargestates_index(indices);
+defects.gq_Tfreeze_cs = defects.gq_Tfreeze_cs(indices);
+defects.gq_isfrozen_allT_cs = defects.gq_isfrozen_allT_cs(indices);
+defects.gq_isNOTfrozen_allT_cs_index = defects.gq_isNOTfrozen_allT_cs_index(indices);
 
 index = [5 6 12 13];
 defects.defectnames = defects.defectnames(index);
-defects.numchargestates_per_defect = defects.numchargestates_per_defect(index);
+defects.numcs_per_defect = defects.numcs_per_defect(index);
 defects.gq_Tfreeze_defects = defects.gq_Tfreeze_defects(index);
 defects.cs_indices_hi = defects.cs_indices_hi(index);
 defects.cs_indices_lo = defects.cs_indices_lo(index);

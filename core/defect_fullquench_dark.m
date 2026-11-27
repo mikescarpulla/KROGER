@@ -7,6 +7,13 @@
 
 function[FQ_dark_sol] = defect_fullquench_dark(dummy_equilib_sol, dummy_conditions, dummy_defects)
 
+% fraction of the quantum vibrational entropy (conditions.vibent_f_S): 0 = none,
+% 1 = the full 'Quantum' formula (default when the field is absent)
+vibent_f_S = 1;
+if isfield(dummy_conditions, 'vibent_f_S')
+    vibent_f_S = dummy_conditions.vibent_f_S;
+end
+
 %%%%%  initialize the solution structure.  copy from the equilibrium solution
 FQ_dark_sol.T_equilibrium = dummy_equilib_sol.T_equilibrium;
 FQ_dark_sol.Nd = dummy_equilib_sol.Nd;
@@ -21,24 +28,47 @@ FQ_dark_sol.n = zeros(size(dummy_equilib_sol.n));
 FQ_dark_sol.p = zeros(size(dummy_equilib_sol.p));
 FQ_dark_sol.sth1 = zeros(size(dummy_equilib_sol.sth1));
 FQ_dark_sol.sth2 = zeros(size(dummy_equilib_sol.sth2));
+carrier_list_dummy = carrier_list(0, 0, 1, 1, dummy_conditions);   % all electronic carriers (core/carrier_list.m)
+FQ_dark_sol.carrier_names = carrier_list_dummy.names';
+FQ_dark_sol.carrier_conc = zeros(dummy_conditions.num_T_equilibrium,numel(FQ_dark_sol.carrier_names));
 FQ_dark_sol.EFn = zeros(size(dummy_equilib_sol.EFn));
 FQ_dark_sol.EFp = zeros(size(dummy_equilib_sol.EFp));
-FQ_dark_sol.chargestates = zeros(size(dummy_equilib_sol.chargestates));
-FQ_dark_sol.dG_cs = zeros(size(dummy_equilib_sol.chargestates));
+FQ_dark_sol.cs = zeros(size(dummy_equilib_sol.cs));
+FQ_dark_sol.dG_cs = zeros(size(dummy_equilib_sol.cs));
 FQ_dark_sol.charge_bal_err = zeros(size(dummy_equilib_sol.charge_bal_err));
 
+% EF solver: 'bracketed_newton' (default) = safeguarded Newton on the
+% log-balance of the charge, which is strictly decreasing in EF with a single
+% root inside [Ev - 3, Ec + 3] eV (guaranteed, ~5 evaluations); 'grid_fzero'
+% = the original grid search followed by fzero
+EF_solver = 'bracketed_newton';
+if isfield(dummy_conditions,'EF_solver_flag')
+    EF_solver = dummy_conditions.EF_solver_flag;
+end
+FQ_dark_sol.EF_iterations = zeros(dummy_conditions.num_T_equilibrium,1);
 for j = 1:dummy_conditions.num_T_equilibrium  % loops over the equilibrium temperatures, keeping T_quench the same
-    EF_guess = FQ_EF_guess(dummy_conditions);   % get a guess for EF close to minimum using trial and error
-    EF_out = fzero(@FQ_charge_bal, EF_guess);
-    EF_out = fzero(@FQ_charge_bal, EF_out);  %restart just in case
+    if strcmp(EF_solver,'grid_fzero')
+        EF_guess = FQ_EF_guess(dummy_conditions);   % get a guess for EF close to minimum using trial and error
+        EF_out = fzero(@FQ_charge_bal, EF_guess);
+        EF_out = fzero(@FQ_charge_bal, EF_out);  %restart just in case
+    elseif strcmp(EF_solver,'bracketed_newton')
+        if j==1
+            EF_guess = 0.5*(dummy_conditions.EvT_fullquench + dummy_conditions.EcT_fullquench);
+        else
+            EF_guess = FQ_dark_sol.EFn(j-1);
+        end
+        [EF_out, FQ_dark_sol.EF_iterations(j)] = FQ_EF_Bracketed(EF_guess);
+    else
+        error('EF_solver_flag must be bracketed_newton or grid_fzero')
+    end
     FQ_dark_sol.EFn(j) = EF_out;
     FQ_dark_sol.EFp(j) = EF_out;
-    [FQ_dark_sol.n(j), FQ_dark_sol.p(j), FQ_dark_sol.sth1(j), FQ_dark_sol.sth2(j)] = FQ_carrier_concentrations(EF_out);
-    FQ_dark_sol.chargestates(j,:) = FQ_chargestate_concentrations(EF_out);  % compute the defect and carrier concentrations from the EF
+    [FQ_dark_sol.n(j), FQ_dark_sol.p(j), FQ_dark_sol.sth1(j), FQ_dark_sol.sth2(j), ~, FQ_dark_sol.carrier_conc(j,:)] = FQ_carrier_concentrations(EF_out);
+    FQ_dark_sol.cs(j,:) = FQ_chargestate_concentrations(EF_out);  % compute the defect and carrier concentrations from the EF
     FQ_dark_sol.charge_bal_err(j) = FQ_charge_bal(EF_out);
   end
 
-FQ_dark_sol.dG_cs = -(dummy_conditions.kBT_equilibrium' * ones(1,dummy_defects.num_chargestates)) .* log( FQ_dark_sol.chargestates ./ (ones(dummy_conditions.num_T_equilibrium,1)*dummy_defects.cs_prefactor'));
+FQ_dark_sol.dG_cs = -(dummy_conditions.kBT_equilibrium' * ones(1,dummy_defects.num_cs)) .* log( FQ_dark_sol.cs ./ (ones(dummy_conditions.num_T_equilibrium,1)*dummy_defects.cs_tot_prefactor'));
 
 %%%%%%%%%%%%%% end of main calc  %%%%%%%%%%%%%%%%%%
 
@@ -75,26 +105,106 @@ FQ_dark_sol.dG_cs = -(dummy_conditions.kBT_equilibrium' * ones(1,dummy_defects.n
 
 
 
+    function [EF, iters] = FQ_EF_Bracketed(EF)
+        % safeguarded Newton on r(EF) = ln(positive charge) - ln(negative
+        % charge) inside a bracket that always contains the unique root
+        lo = dummy_conditions.EvT_fullquench - 3;
+        hi = dummy_conditions.EcT_fullquench + 3;
+        for i_w = 1:10
+            if FQ_log_balance(lo) > 0
+                break
+            end
+            lo = lo - 2;
+        end
+        for i_w = 1:10
+            if FQ_log_balance(hi) < 0
+                break
+            end
+            hi = hi + 2;
+        end
+        if ~(FQ_log_balance(lo) > 0 && FQ_log_balance(hi) < 0)
+            error('defect_fullquench_dark: the charge balance could not be bracketed')
+        end
+        EF = min(max(EF, lo), hi);
+        iters = 0;
+        for i_it = 1:200
+            iters = i_it;
+            [r, dr] = FQ_log_balance(EF);
+            if abs(r) < 1e-12
+                break
+            end
+            if r > 0
+                lo = EF;
+            else
+                hi = EF;
+            end
+            EF_new = EF - r/dr;
+            if ~(dr < 0) || ~(EF_new > lo && EF_new < hi)
+                EF_new = 0.5*(lo + hi);
+            end
+            if hi - lo < 1e-14
+                EF = EF_new;
+                break
+            end
+            EF = EF_new;
+        end
+    end
+
+
+
+    function [r, dr] = FQ_log_balance(EF_dummy)
+        % r = ln(Q+) - ln(Q-) of the full-quench charge balance and dr/dEF.
+        % Chargestates of each defect are Boltzmann-distributed at EF with the
+        % frozen total (computed in log form, no overflow).
+        kT = dummy_conditions.kBT_fullquench;
+        q = dummy_defects.cs_q;
+        lw = -calc_dG_cs_rel(EF_dummy)/kT;
+        N = zeros(dummy_defects.num_cs, 1);
+        dN = zeros(dummy_defects.num_cs, 1);
+        for i = 1:dummy_defects.num_defects
+            idx = find(dummy_defects.cs_ID == i);
+            w = exp(lw(idx) - max(lw(idx)));
+            w = w/sum(w);
+            N(idx) = w*dummy_equilib_sol.defects(j,i);
+            qbar = sum(q(idx).*w);
+            dN(idx) = -N(idx).*(q(idx) - qbar)/kT;
+        end
+        [c, cl, dc] = carrier_concentrations(EF_dummy, kT, dummy_conditions.EcT_fullquench, dummy_conditions.EvT_fullquench, dummy_conditions.NcT_fullquench, dummy_conditions.NvT_fullquench, dummy_conditions);
+        qc = cl.q(:);
+        c = c(:);
+        dc = dc(:);
+        pos = q > 0;
+        neg = q < 0;
+        Qp = sum(q(pos).*N(pos)) + sum(qc(qc > 0).*c(qc > 0)) + dummy_conditions.Nd;
+        Qn = sum(-q(neg).*N(neg)) + sum(-qc(qc < 0).*c(qc < 0)) + dummy_conditions.Na;
+        dQp = sum(q(pos).*dN(pos)) + sum(qc(qc > 0).*dc(qc > 0));
+        dQn = sum(-q(neg).*dN(neg)) + sum(-qc(qc < 0).*dc(qc < 0));
+        r = log(Qp) - log(Qn);
+        dr = dQp/Qp - dQn/Qn;
+    end
+
+
+
     function [charge_bal] = FQ_charge_bal(EF_dummy)
         %%%% function that computes the net charge
-        [n, p, sth1, sth2] = FQ_carrier_concentrations(EF_dummy);
-        [N_chargestates_FQ] = FQ_chargestate_concentrations(EF_dummy);
-        charge_bal = sum(dummy_defects.cs_q .* N_chargestates_FQ') + p + sth1 + sth2 - n + dummy_conditions.Nd - dummy_conditions.Na ;
+        [~, ~, ~, ~, carrier_charge] = FQ_carrier_concentrations(EF_dummy);   % net charge of all electronic carriers
+        [N_cs_FQ] = FQ_chargestate_concentrations(EF_dummy);
+        charge_bal = sum(dummy_defects.cs_q .* N_cs_FQ') + carrier_charge + dummy_conditions.Nd - dummy_conditions.Na ;
     end  % charge_bal
 
 
 
-    function [N_chargestates_FQ] = FQ_chargestate_concentrations(EF_dummy)
+    function [N_cs_FQ] = FQ_chargestate_concentrations(EF_dummy)
         %% Given EF and total number of each defect type, figure out the number of each charge state.
 
-        N_chargestates_FQ = zeros(1,dummy_defects.num_chargestates);% set up arrays
+        N_cs_FQ = zeros(1,dummy_defects.num_cs);% set up arrays
         Z = zeros(1,dummy_defects.num_defects);
-        [dG_cs_rel] = dG_chargestates_rel(EF_dummy);
+        [dG_cs_rel] = calc_dG_cs_rel(EF_dummy);
         Boltz_facs = exp(-dG_cs_rel/dummy_conditions.kBT_fullquench);
         for i = 1:dummy_defects.num_defects  % loop over defects (defect.cs_ID) - not over charge states
             indices = dummy_defects.cs_ID == i;  % find the indices of the charge states of the ith defect
             Z(i) = sum(Boltz_facs(indices)); % matrix with Z value for each defect (computed from Boltz factors for each charge state in that defect
-            N_chargestates_FQ(indices) = Boltz_facs(indices)/Z(i) * dummy_equilib_sol.defects(j,i);     % equilib_dark_sol.defects(j,i) is a scalar, Z(i) is a scalar
+            N_cs_FQ(indices) = Boltz_facs(indices)/Z(i) * dummy_equilib_sol.defects(j,i);     % equilib_dark_sol.defects(j,i) is a scalar, Z(i) is a scalar
         end
     end  %%%% end chargestate concentrations
 
@@ -110,12 +220,12 @@ FQ_dark_sol.dG_cs = -(dummy_conditions.kBT_equilibrium' * ones(1,dummy_defects.n
     end
 
 
-    function [dG_cs_rel] = dG_chargestates_rel(EF_dummy)
+    function [dG_cs_rel] = calc_dG_cs_rel(EF_dummy)
         dG_cs_rel = dummy_defects.cs_Eform + dummy_defects.cs_q * EF_dummy;  % compute the part without mu and without vibent
         if strcmp(dummy_conditions.vib_ent_flag,'3kB')
             dG_cs_rel = dG_cs_rel - 3*dummy_conditions.kBT_fullquench * sum(dummy_defects.cs_dm,2);  % last term is -TdS.  A vacacny has sum(cs_dm)=-1, and interstitial has +1.  dSvib = 3*kB*sum(cs_dm)*f(T) where f(T) is the classical or quantum function (positive numbers).  dG=dH-TdS = dH - 3kBT*f(T)*sum(dm).
         elseif strcmp(dummy_conditions.vib_ent_flag,'Quantum')
-            dG_cs_rel = dG_cs_rel - 3*dummy_conditions.kBT_fullquench * dSvib_quantum_per_mode(dummy_conditions.T_fullquench, dummy_conditions.vibent_T0) * sum(dummy_defects.cs_dm,2);
+            dG_cs_rel = dG_cs_rel - vibent_f_S*3*dummy_conditions.kBT_fullquench * dSvib_quantum_per_mode(dummy_conditions.T_fullquench, dummy_conditions.vibent_T0) * sum(dummy_defects.cs_dm,2);
         elseif strcmp(dummy_conditions.vib_ent_flag,'Off')
             % do nothing here - ignoring dSvib
         else
@@ -125,26 +235,14 @@ FQ_dark_sol.dG_cs = -(dummy_conditions.kBT_equilibrium' * ones(1,dummy_defects.n
 
 
 
-    function [n, p, sth1, sth2] = FQ_carrier_concentrations(EF_dummy)
-        %%%% function to compute n and p.  Input must be EF only (scalar
-        %%%% not vector with mu's attached)  %%%%%%%%%%%%
-        etaCB = (EF_dummy - dummy_conditions.EcT_fullquench)/dummy_conditions.kBT_fullquench;
-        etaVB = (EF_dummy - dummy_conditions.EvT_fullquench)/dummy_conditions.kBT_fullquench;   % this looks wrong (not symmetric compared to CB case) but it is right. Direction of integration and sign on EF-Ev are both swapped.
-        etaSTH1 = (EF_dummy - (dummy_conditions.EvT_fullquench + dummy_conditions.E_relax_sth1) )/dummy_conditions.kBT_fullquench;
-        etaSTH2 = (EF_dummy - (dummy_conditions.EvT_fullquench + dummy_conditions.E_relax_sth2) )/dummy_conditions.kBT_fullquench;
-        if strcmp(dummy_conditions.Boltz_or_FD_flag,'FD')            % use Fermi-Dirac integrals so degenerate conditions handled correctly
-            n = n_Fermi_Dirac(etaCB, dummy_conditions.NcT_fullquench);
-            p = n_Fermi_Dirac(-etaVB, dummy_conditions.NvT_fullquench);
-            sth1 = dummy_conditions.sth_flag * n_Fermi_Dirac(-etaSTH1, dummy_conditions.num_sites(3));
-            sth2 = dummy_conditions.sth_flag * n_Fermi_Dirac(-etaSTH2, dummy_conditions.num_sites(4));
-        elseif strcmp(dummy_conditions.Boltz_or_FD_flag,'Boltz')              % %     use just Boltzmann approx
-            n = dummy_conditions.NcT_fullquench * exp(etaCB);   % these are right (sign swap).  Boltzmann factors should end up <1 when EF is in gap
-            p = dummy_conditions.NvT_fullquench * exp(-etaVB);
-            sth1 = dummy_conditions.sth_flag * dummy_conditions.num_sites(3) * exp(-etaSTH1);
-            sth2 = dummy_conditions.sth_flag * dummy_conditions.num_sites(4) * exp(-etaSTH2);
-        else
-            error('Boltz_or_FD_flag must be Boltz or FD')
-        end
+    function [n, p, sth1, sth2, carrier_charge, c_car] = FQ_carrier_concentrations(EF_dummy)
+        % electronic carriers at the quench temperature from the shared
+        % carrier description (core/carrier_concentrations.m); see
+        % Carrier_Concentrations in defect_equilibrium_dark.m
+        [c_car, cl] = carrier_concentrations(EF_dummy, dummy_conditions.kBT_fullquench, dummy_conditions.EcT_fullquench, dummy_conditions.EvT_fullquench, dummy_conditions.NcT_fullquench, dummy_conditions.NvT_fullquench, dummy_conditions);
+        carrier_charge = sum(cl.q.*c_car);
+        [n, p, sth1, sth2] = carrier_legacy_totals(c_car, cl);
+        c_car = c_car';
     end
 
 

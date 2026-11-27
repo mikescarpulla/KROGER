@@ -1,135 +1,108 @@
-function [nFD] = n_Fermi_Dirac(eta, Nc3D)
-% function [nFD, nBoltz] = n_Fermi_Dirac(eta, Nc3D)
-% computes carrier density using full Fermi Dirac intrgral for a 3D density
-% of states.    
-% Eta is defined as
-% eta = (Ef-Ec)/kBT
-% eta can be a vector or scalar.  Probably will give errors if eta comes in
-% as a higher-order array
-
-% Nc3D = (1e-6)*2*((2*pi*mstar*kBeV*q*T)/h^2)^(3/2) 
-% (note conversion from SI to #/cm3
-
-
-aj = 1/2;   % FD integral of 1/2 order
-ans = zeros(size(eta));
-
-for i=1:max(size(eta))
-    ans(i) = Fermi_Dirac(1/2,eta(i));
-end
-
-nFD = 2/sqrt(pi)*Nc3D*ans;
-
-% nBoltz = Nc3D*exp(eta);
-
-end %end main function 
-
-
-
-
-%%% subroutine
-function FD_int = Fermi_Dirac(aj,eta)
-% the subroutine below was modified from the one mentioned in this note to
-% make it a useful function rather than giving text outut to screen
-% Matlab m file to evaluate the Half-order Fermi-Dirac integral
-% For semiconductor/solid state applications
-% Half-order implies that j (= aj)= -1/2 or 1/2 or 3/2 or 5/2
-% Created on 5-Jan-2007 by Natarajan and Mohankumar
-%========================================================
-% Based on the Published work below
-% Title: The accurate numerical evaluation of half-order
-%        Fermi-Dirac integrals
-% Authors: N.Mohankumar & A.Natarajan
-% Journal: Physica Status Solidi(b) vol.188, 1995, pp. 635-644
-%============================================================
-% xx is a dummy output
-% eta and aj are input values to be given by the user.
-% Printed output is the integral value.
-% Input variable aj is same as j in the definition of F(j,eta) given below
-% Accuracy: For solid state physics applications, eta values
-% typically lie in the interval [-5,25]; For eta in [-5,25],
-% the code below is guaranteed to yield 14 digit accuracy.
-%============================================================
-% Integral definition is given below
+function [nFD, dnFD_deta] = n_Fermi_Dirac(eta, Nc3D)
+% function [nFD, dnFD_deta] = n_Fermi_Dirac(eta, Nc3D)
+% Carrier density for a parabolic 3D density of states using the complete
+% Fermi-Dirac integral of order 1/2:
+%   nFD = Nc3D*F_{1/2}(eta),  F_j(eta) = 1/Gamma(j+1) * Int_0^Inf x^j/(1+exp(x-eta)) dx
+%   eta = (EF-Ec)/kBT for electrons  (use eta = (Ev-EF)/kBT for holes)
+% Second output: dnFD/deta = Nc3D*F_{-1/2}(eta), needed for Newton
+% iterations and Jacobians.
 %
-% Integral is defined by F(j,eta)
-% Integrand is defined by (x^j)/[Gamma(1+j)* (exp(x-eta)+1)]
-% Lower limit=0; Upper limit=infinity
-% Integrated with respect to x
-% Please check whether your definition of the integral
-% needs the Gamma(1+j) factor or not.
-%===================================================================
-% Trapezoidal Integration in y after the transformation
-% from the original integration variable x to y
-% where x= y^2
-% Residue correction for the poles of the transformed integrand is
-% added to the trapezoidal integration sum to expedite convergence
-%=========================================================
-
-%Program begins
-%==============================================================
-% Evaluation of Trapezoidal sum begins
-range=8.;
-if eta > 0.
-    range=sqrt(eta+64.);
+% eta can be a scalar or an array of any shape; Nc3D is a scalar or an
+% array of the same size as eta.  Outputs have the shape of eta.
+% Nc3D = (1e-6)*2*((2*pi*mstar*kBeV*q*T)/h^2)^(3/2)  (#/cm3)
+%
+% Method (vectorized):
+%   eta <  -2 : alternating series  F_j = sum_k (-1)^(k+1) exp(k*eta)/k^(j+1)
+%               (exact; 40 terms give full double precision)
+%   eta >= -2 : the half-order Fermi-Dirac algorithm of Mohankumar and
+%               Natarajan (trapezoidal rule in y with x = y^2 plus residue
+%               correction for the poles), as in the previous scalar
+%               version of this file; 14-digit accuracy for eta in [-5, 25].
+%               N. Mohankumar & A. Natarajan, Phys. Stat. Sol. (b) 188,
+%               635-644 (1995).
+sz = size(eta);
+eta = eta(:);
+isScalarN = isscalar(Nc3D);
+if ~isScalarN
+    Nc3D = Nc3D(:);
 end
+F12 = zeros(size(eta));
+Fm12 = zeros(size(eta));
 
-h=0.5;
-nmax=range/h;
-sum=0.;
-if aj== (-0.5)
-    sum=1./(1.+exp(-eta));
-end
-
-for i=1:nmax
-    u=i*h;
-    ff=2.*(u^(2.*aj+1))/(1.+exp(u*u-eta));
-    sum=sum+ff;
-end
-
-%Trapezoidal Summation ends
-%==============================================================
-
-% Pole correction for trapezoidal sum begins
-pol=0.;
-npole=0;
-% Fix the starting value of  BK1 to start while loop
-bk1=0;
-while bk1 <= 14.*pi
-    npole=npole+1;
-    bk=(2*npole -1)*pi;
-    rho=sqrt(eta*eta+bk*bk);
-    t1=1;
-    t2=0;
-
-    if eta < 0
-        tk=- aj*(atan(-bk/eta)+pi);
-    elseif eta ==0
-        tk=0.5*pi*aj;
-    else
-        eta > 0;
-        tk=aj*atan(bk/eta);
+lo = eta < -2;
+hasLo = any(lo);
+if hasLo
+    e1 = exp(eta(lo));
+    s1 = zeros(size(e1));
+    s2 = zeros(size(e1));
+    tk = e1;
+    for k = 1:40
+        s1 = s1 + tk/k^1.5;
+        s2 = s2 + tk/sqrt(k);
+        tk = -tk.*e1;
     end
+    F12(lo) = s1;
+    Fm12(lo) = s2;
+end
 
-    rk=- (rho^aj);
-    tk=tk+0.5*atan(t2/t1);
+hi = ~lo;
+hasHi = any(hi);
+if hasHi
+    eh = eta(hi);
+    F12(hi) = local_MN(0.5, eh)*2/sqrt(pi);
+    Fm12(hi) = local_MN(-0.5, eh)/sqrt(pi);
+end
 
-    if eta < 0
-        rk= -rk;
-    end
+nFD = reshape(Nc3D.*F12, sz);
+dnFD_deta = reshape(Nc3D.*Fm12, sz);
+end
 
-    ak=(2.*pi/h)*sqrt(0.5*(rho+eta));
-    bk1=(2.*pi/h)*sqrt(0.5*(rho-eta));
 
-    if bk1 <= (14.*pi)
-        gama=exp(bk1);
-        t1=gama*sin(ak+tk)-sin(tk);
-        t2=1.-2.*gama*cos(ak)+gama*gama;
-        pol=pol+4.*pi*rk*t1/t2;
-    end %ends if loop above
-end % Top while loop ends
+function FD_int = local_MN(aj, eta)
+% Vectorized Mohankumar-Natarajan evaluation of
+%   Int_0^Inf x^aj/(1+exp(x-eta)) dx   (no 1/Gamma(1+aj) factor)
+% for aj = 1/2 or -1/2.  Same steps as the original scalar routine.
+h = 0.5;
+range = 8*ones(size(eta));
+pos = eta > 0;
+range(pos) = sqrt(eta(pos) + 64);
+nmax = floor(range/h);
+sumT = zeros(size(eta));
+isMinusHalf = aj == -0.5;
+if isMinusHalf
+    sumT = 1./(1 + exp(-eta));
+end
+for i = 1:max(nmax)
+    u = i*h;
+    ff = 2*(u^(2*aj + 1))./(1 + exp(u*u - eta));
+    use = i <= nmax;
+    sumT(use) = sumT(use) + ff(use);
+end
 
-npole=npole-1;
-FD_int=sum*h+pol;
-
+% residue (pole) correction
+pol = zeros(size(eta));
+active = true(size(eta));
+npole = 0;
+while any(active)
+    npole = npole + 1;
+    bk = (2*npole - 1)*pi;
+    rho = sqrt(eta.^2 + bk^2);
+    tk = zeros(size(eta));
+    neg = eta < 0;
+    zer = eta == 0;
+    pst = eta > 0;
+    tk(neg) = -aj*(atan(-bk./eta(neg)) + pi);
+    tk(zer) = 0.5*pi*aj;
+    tk(pst) = aj*atan(bk./eta(pst));
+    rk = -(rho.^aj);
+    rk(neg) = -rk(neg);
+    ak = (2*pi/h)*sqrt(0.5*(rho + eta));
+    bk1 = (2*pi/h)*sqrt(0.5*(rho - eta));
+    active = bk1 <= 14*pi;
+    gama = exp(bk1(active));
+    t1 = gama.*sin(ak(active) + tk(active)) - sin(tk(active));
+    t2 = 1 - 2*gama.*cos(ak(active)) + gama.^2;
+    pol(active) = pol(active) + 4*pi*rk(active).*t1./t2;
+end
+FD_int = sumT*h + pol;
 end

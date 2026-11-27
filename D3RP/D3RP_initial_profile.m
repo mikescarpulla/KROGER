@@ -1,0 +1,87 @@
+function [Y0, info] = D3RP_initial_profile(model, conditions, mesh, cbulk, E_ref, bcL, bcR)
+% Initial state at t = 0 for the isothermal anneal.
+% Every defect family keeps its (uniform) bulk total, but its chargestates,
+% the carriers and the STH are put in electronic quasi-equilibrium with a
+% flat electron electrochemical potential E_ref, and Poisson's equation is
+% solved for the resulting band bending (surface Fermi level pinned at the
+% surface values in bcL/bcR).  Surface (Dirichlet) species are then set to
+% their surface values.  Returns Y0 (nv x J): row 1 = psi/kBT, rows 2.. = ln(c).
+% If conditions.init_mode is 'user', conditions.init_user_C (Ns x J) gives
+% the family totals profile instead of a uniform bulk.
+kT = conditions.kB*conditions.T_anneal;
+J = mesh.J;
+Ns = model.Ns;
+nfam = numel(model.fam_names);
+Cfam = zeros(nfam, 1);
+for f = 1:nfam
+    Cfam(f) = sum(cbulk(model.fam_members{f}));
+end
+Cfam = repmat(Cfam, 1, J);
+isUser = strcmp(conditions.init_mode, 'user');
+if isUser
+    Cu = conditions.init_user_C;
+    for f = 1:nfam
+        Cfam(f, :) = sum(Cu(model.fam_members{f}, :), 1);
+    end
+end
+
+epsV = conditions.eps_r*conditions.eps0*kT;
+h = mesh.h;
+V = mesh.V;
+e = conditions.q;
+phi = zeros(1, J);
+phi(1) = bcL.phi;
+hasRight = ~mesh.symmetric;
+if hasRight
+    phi(J) = bcR.phi;
+end
+dirRow = false(1, J);
+dirRow(1) = true;
+dirRow(J) = hasRight;
+for it = 1:400
+    EFloc = E_ref + kT*phi;
+    [c, dc] = kinetic_qe_concentrations(model, conditions, conditions.T_anneal, EFloc, Cfam);
+    rho = model.q'*c;
+    drho = (model.q'*dc)*kT;
+    dphi = phi(2:J) - phi(1:J-1);
+    F = zeros(1, J);
+    F(1:J-1) = F(1:J-1) - epsV*dphi./h;
+    F(2:J) = F(2:J) + epsV*dphi./h;
+    F = F - e*V.*rho;
+    dmain = zeros(1, J);
+    dmain(1:J-1) = dmain(1:J-1) + epsV./h;
+    dmain(2:J) = dmain(2:J) + epsV./h;
+    dmain = dmain - e*V.*drho;
+    dlow = -epsV./h;
+    dup = -epsV./h;
+    F(dirRow) = 0;
+    dmain(dirRow) = 1;
+    if dirRow(1)
+        dup(1) = 0;
+    end
+    if dirRow(J)
+        dlow(J-1) = 0;
+    end
+    A = spdiags([[dlow 0]' dmain' [0 dup]'], [-1 0 1], J, J);
+    step = -(A\F')';
+    stepmax = max(abs(step));
+    lam = min(1, 5/max(stepmax, 1e-300));
+    phi = phi + lam*step;
+    isDone = stepmax < 1e-10;
+    if isDone
+        break
+    end
+end
+info.qe_iterations = it;
+info.qe_final_step = stepmax;
+EFloc = E_ref + kT*phi;
+c = kinetic_qe_concentrations(model, conditions, conditions.T_anneal, EFloc, Cfam);
+isDirL = bcL.type == 1;
+c(isDirL, 1) = bcL.c(isDirL);
+if hasRight
+    isDirR = bcR.type == 1;
+    c(isDirR, J) = bcR.c(isDirR);
+end
+c = max(c, 1e-200);
+Y0 = [phi; log(c)];
+end

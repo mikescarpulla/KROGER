@@ -1,0 +1,77 @@
+# KROGER2 examples and checks
+
+Each `E##_*.m` script sets up one problem, runs it and prints `[PASS]`/`[FAIL]` lines with the measured error and its tolerance. Together they test the new solvers and the kinetic models against limits whose answer is known. Run one from the `examples` folder (it adds `core`, `D3RP` and `Ga2O3` to the path), or run them all:
+
+```matlab
+run_all_examples        % E01-E10, about 4 min
+run_all_examples(1:12)  % adds the two D3RP runs, about 13 min more
+```
+
+The times below are for Octave 8 on one core; MATLAB is usually 2–5× faster.
+
+The examples use the files of this update. The Ga2O3 examples (E01–E04) need the Gen-2 Varley database `Ga2O3/Ga2O3_Varley_all_defects_new_092724.mat`, which is included here. They also need `core/calc_stoich.m` and `Ga2O3/Ga2O3_stoich.m` from the repository.
+
+## Setup functions
+
+| file | what it returns |
+|---|---|
+| `ex_paths` | adds the folders to the path, returns the repository root |
+| `ex_check` | prints one PASS/FAIL line |
+| `ex_constants` | physical constants (KROGER values) |
+| `ex_Ga2O3_KROGER_setup(T_list)` | KROGER `conditions` and `defects` for β-Ga2O3 (Varley database). pO2 = 1 atm, 2100–500 K, FD carriers with STH, quantum vibrational entropy, impurities at μ = −30 eV |
+| `ex_Ga2O3_D3RP_setup` | the D3RP β-Ga2O3 problem: its databases and the four `Set` scripts |
+| `ex_Ga2O3_kSQ_mu_table` | the ambient μ(T) table for `kinetic_SQ` in Ga2O3 (Sn conserved) |
+| `ex_CdTe_setup(negU)` | CdTe native defects, reaction network, Te-rich ambient and a Te precipitate definition. `negU = true` inserts the negative-U intermediates. The band, transport and ambient values are placeholders |
+
+μ_Ga and μ_O come from `D3RP_chem_potentials`. It needs the thermochemistry G functions (G0_O2_gv, G0_Ga2O3_ls, G0_Ga_ls) on the path. They are not distributed with the repository, so the Ga2O3 examples (E01–E06, E11) need them added first.
+
+## The examples
+
+| # | script | what is checked | expected result | time |
+|---|---|---|---|---|
+| 01 | `E01_EF_solver_bracketed_Newton` | Bracketed Newton for EF against the legacy grid + fzero: undoped, Na = 1e17, a fixed defect with site blocking, and the full quench | \|dEF\| ≤ 4e-14 eV in 3–6 iterations per T. Full quench takes 0.65 s instead of 34 s | 70 s |
+| 02 | `E02_fixed_composition_Newton` | Fixed composition: recover a known equilibrium starting from μ = −30 eV. (1) fixed Sn and Fe; (2) host stoichiometry [O] − 1.5[Ga], starting 0.7 eV off; (3) both together | (1) \|dEF\|, \|dμ\| ≤ 5e-14 eV in 3–7 iterations; (2) ≤ 3e-12 eV; (3) ≤ 6e-14 eV in 8 iterations | 2 s |
+| 03 | `E03_fixed_composition_fallback_and_feasibility` | Newton limited to 2 iterations, so the nested-bisection fallback runs; the LP feasibility check on a negative total and on a jointly impossible pair of constraints | Fallback recovers to 2.5e-12 eV. Both impossible cases stop with an error message; the feasible variant solves to 6e-14 | 4 s |
+| 04 | `E04_vibrational_entropy_fraction` | `vibent_f_S` | f_S = 1 is identical to omitting the field; f_S = 0 is identical to 'Off'; f_S = 0.5 lies in between | 1 s |
+| 05 | `E05_kinetic_network_at_T` | Re-evaluating a network at a new T against a fresh build (500, 900, 1700 K) | Identical (difference 0), 5 ms instead of 115 ms | 0.5 s |
+| 06 | `E06_kinetic_SQ_limits` | Kinetic SQ in Ga2O3. (A) No sinks, carrier reactions only; (B) sinks 10 nm away, 1273 → 1000 K | (A) family totals conserved to 6e-14; the end state equals the full quench to 7e-6. (B) every mobile species within 3e-6 of equilibrium (in ln c); see the note below | 7 s |
+| 07 | `E07_precipitate_rates_checks` | Precipitate rates. Detailed balance at equilibrium, conservation of Te units and charge, analytic Jacobian against finite differences | Unit faces 3e-14; conservation 2e-16; Jacobian 2e-7 of the gross turnover | < 1 s |
+| 08 | `E08_Te_precipitates_closed_900K` | Closed CdTe crystal quenched 1173 → 900 K, held 1e5 s, with 1e12 cm⁻³ seed precipitates | Te conserved to 2e-9. Te_i falls from 1.4e14 to 7.8e11 cm⁻³, within 3 % of solubility × Gibbs–Thomson (7.6e11). Ostwald ripening: precipitate number 1e12 → 1.7e10, mean radius 8.3 nm | 25 s |
+| 09 | `E09_Te_precipitates_on_cooling` | CdTe cooled 1173 → 300 K at 1 K/s: a 2 µm film, and a 2 mm wafer with and without precipitation | Film: Te_i escape (6.7e6 cm⁻³ left), no precipitates. Wafer: Te_i leave equilibrium below 1119 K; 1.9e13 cm⁻³ of Te goes into sub-nm clusters (7.9e12 cm⁻³, r ≈ 0.27 nm), leaving 8.2e13 Te_i instead of 1.0e14 | 110 s |
+| 10 | `E10_negative_U_intermediates` | Negative-U intermediates for V_Te and Te_Cd: inserted states, equilibrium, cooling | Adds V_Te⁺¹ (2.187 eV) and Te_Cd⁻¹ (4.245 eV); 39 → 49 reactions. EF unchanged (≤ 2e-7 eV); V_Te total +11 % at 1173 K. On cooling, the V_Te states follow quasi-equilibrium to 1e-6 (without the intermediate they are 15 % off) | 5 s |
+| 11 | `E11_D3RP_long_time_vs_KROGER_equilibrium` | D3RP: a 10 µm Ga2O3 wafer (Sn 1e18) at 1273 K, starting from a full quench from 2073 K and run to 1e7 s. The wafer centre is compared with full and local (fixed-composition) KROGER equilibrium | see the section below | ~2.5 min |
+| 12 | `E12_D3RP_CdTe_denuded_zone` | D3RP with precipitates: a 200 µm CdTe wafer at 900 K for 1000 s with seed precipitates | see the section below | ~10 min |
+
+## E11: D3RP at long times against KROGER equilibrium
+
+Setup: a 10 µm β-Ga2O3 wafer with 1e18 cm⁻³ Sn, pO2 = 1 atm on both faces, 1273 K. It starts from a full quench from 2073 K and runs to 1e7 s (427 steps, about 140 s). The centre node is compared with three KROGER solves on the same database, carriers and band parameters:
+
+| check | result |
+|---|---|
+| (a) The centre has stopped changing (3e6 → 1e7 s) | max \|d ln c\| = 1.2e-4 |
+| (b) Full equilibrium with the ambient (Sn total fixed): `kinetic_equilibrium` and `defect_equilibrium_dark` (Newton, 10 iterations) | Ec − EF agrees to 1.8e-5 eV. Every species outside the O-vacancy families agrees to 5e-4 in ln c. The two KROGER solvers agree with each other to 9e-11 |
+| (c) Local equilibrium at the centre's own Ga, O and Sn totals: `defect_equilibrium_dark`, fixed-composition Newton (19 iterations) | Ec − EF agrees to 3e-6 eV; every species except the O interstitials agrees to 6e-5. μ_Ga equals the ambient value; μ_O is 0.58 eV lower |
+
+So the centre is in equilibrium in every respect except one. About 4.5e14 cm⁻³ of O vacancies quenched in from 2073 K remain, mostly bound in the immobile V_Ga1,ib–V_O1 complex (4.6e14 against 2.3e12 at equilibrium), with free V_O1 200 times its ambient value. The O interstitials diffuse fast (1.1e-7 cm²/s), so they stay at the surface value, which is 200 times their local Frenkel equilibrium with this V_O excess. Their recombination with V_O is the only path that removes the excess: 8e3 cm⁻³/s, a time scale of 5.5e10 s. That is what the script prints.
+
+The run stops at 1e7 s for a practical reason. Past about 1e8 s, D3RP cannot take steps longer than about 1e7 s. With dt ≥ 1e7 s the chord/Newton iteration diverges even with a fresh Jacobian, so the step is cut back again and again. Reaching the full equilibrium (≥ 1e12 s) would take millions of steps. Global convergence for very long steps needs a residual line search or a switch to a steady-state solve. Not done yet.
+
+## E12: CdTe denuded zone
+
+Setup: a 200 µm CdTe wafer, quenched from equilibrium at 1173 K (Te-rich) and annealed at 900 K for 1000 s, with 1e12 cm⁻³ seed Te precipitates of about 1000 atoms. Mesh 1 nm at the surface growing to 5 µm; precipitate cells N_explicit = 20, bin_ratio 1.5. About 590 s in Octave (501 steps).
+
+| depth (µm) | Te_i (cm⁻³) | precipitates (cm⁻³) | ⟨r⟩ (nm) | Te in precipitates (cm⁻³) |
+|---|---|---|---|---|
+| 0 | 5.2e11 | 1.2e8 | 1.67 | 6.9e10 |
+| 1 | 6.3e11 | 4.5e9 | 1.89 | 3.7e12 |
+| 10 | 1.5e12 | 2.8e11 | 2.32 | 5 s |
+| 40 | 2.0e12 | 5.3e11 | 2.61 | 1.16e15 |
+| 100 (centre) | 2.0e12 | 5.3e11 | 2.61 | 1.16e15 |
+
+The Te_i escape to the surface and the precipitates within about 10 µm dissolve: a denuded zone, with 1.7e4 times less Te in precipitates at the surface than in the interior. In the interior the seeds grow and coarsen (1e12 → 5.3e11 cm⁻³, r ≈ 2.6 nm) and take up the excess Te_i. The checks: the surface-to-centre ratio of Te in precipitates (6e-5), and that the interior keeps its precipitates.
+
+## Notes
+
+- **The V_Ga1,ib–V_O1 complex is the slowest part of Ga2O3 equilibration.** It does not diffuse and holds most of the excess O vacancies. In E06(B), with sinks 10 nm away, it keeps its 1273 K content (2.3e12 against 3.3e10 at equilibrium at 1000 K) while every mobile species is at equilibrium. In E11 it is the reservoir that only O-interstitial recombination can empty.
+- `glp_simplex: unable to recover undefined or non-optimal solution` in E03 (Octave only) is glpk reporting the infeasible LP that the example sets up on purpose.
+- Octave prints `lu: function may fail when called with less than 4 output arguments and a sparse input` during D3RP runs. It does not apply to MATLAB and does not affect the result.

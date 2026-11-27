@@ -24,7 +24,7 @@ clear i
 figure(1)
 EF = 0:conditions.EgRef/100:conditions.EgRef;
 dH_EF0 = defects.cs_Eform - defects.cs_dm*conditions.muT_equilibrium(1,:)' ;
-for i=1:defects.num_chargestates
+for i=1:defects.num_cs
     f1line(i) = plot(EF, (dH_EF0(i) + defects.cs_q(i)*EF),'DisplayName', defects.cs_names(i));
     f1line(i).DataTipTemplate.DataTipRows(end+1) = dataTipTextRow('Series:',repmat({f1line(i).DisplayName},size(f1line(i).XData)));
 end
@@ -115,9 +115,9 @@ if conditions.sth_flag==1
     legend('n equilib','p equilib', 'sth1 equilib', 'sth2 equilib', '|Nd-Na|', 'n quench', 'p quench',  'sth1 quench', 'sth2 quench' )
 
 
-    for i=1:defects.num_chargestates
-        if max(log10(equilib_dark_sol.chargestates(:,i))) >= conditions.plot_log10_min   % only plot defects that at some point rise above 1e10 /cm3 - this will cut down the legend size
-            f3line(i+3) = plot(conditions.T_equilibrium,log10(equilib_dark_sol.chargestates(:,i)),'DisplayName', defects.cs_names(i));
+    for i=1:defects.num_cs
+        if max(log10(equilib_dark_sol.cs(:,i))) >= conditions.plot_log10_min   % only plot defects that at some point rise above 1e10 /cm3 - this will cut down the legend size
+            f3line(i+3) = plot(conditions.T_equilibrium,log10(equilib_dark_sol.cs(:,i)),'DisplayName', defects.cs_names(i));
             f3line(i+3).DataTipTemplate.DataTipRows(end+1) = dataTipTextRow('Series:',repmat({f3line(i+3).DisplayName},size(f3line(i+3).XData)));
         end
     end
@@ -133,9 +133,9 @@ elseif conditions.sth_flag==0
     legend('n equilib','p equilib', '|Nd-Na|', 'n quench', 'p quench')
 
 
-    for i=1:defects.num_chargestates
-        if max(log10(equilib_dark_sol.chargestates(:,i))) >= conditions.plot_log10_min   % only plot defects that at some point rise above 1e10 /cm3 - this will cut down the legend size
-            f3line(i+5) = plot(conditions.T_equilibrium,log10(equilib_dark_sol.chargestates(:,i)),'DisplayName', defects.cs_names(i));
+    for i=1:defects.num_cs
+        if max(log10(equilib_dark_sol.cs(:,i))) >= conditions.plot_log10_min   % only plot defects that at some point rise above 1e10 /cm3 - this will cut down the legend size
+            f3line(i+5) = plot(conditions.T_equilibrium,log10(equilib_dark_sol.cs(:,i)),'DisplayName', defects.cs_names(i));
             f3line(i+5).DataTipTemplate.DataTipRows(end+1) = dataTipTextRow('Series:',repmat({f3line(i+5).DisplayName},size(f3line(i+5).XData)));
         end
     end
@@ -218,7 +218,7 @@ ylabel('Energies (eV)')
 %% Plot the mu values for the solution
 figure(6)
 
-for i=1:defects.numelements
+for i=1:defects.num_elements
     plot(conditions.T_equilibrium, equilib_dark_sol.mu)
 end
 
@@ -294,8 +294,8 @@ end
 %%% clean up memory
 clear datacursormode f1line f11line f2line f3line f4line f5 line f6line f7line i
 clear num_Ga num_O num_Si num_H num_Fe num_Sn num_Cr num_Ti num_Ir num_Mg num_Ca num_Zn num_Co num_Zr num_Hf num_Ta num_Ge ii defects_with_element_fraction defects_with_element_names
-clear all_elements_out all_defects_cell all_chargestates_out all_defects_out all_defects_cell all_defect_headers all_elements_headers f4line all_elements_cell sig_chargestates_cell sig_chargestates_out element_totals_cell element_totals_headers elements_save_fname
-clear all_chargestate_headers all_chargestates_cell save_pname sig_chargestate_headers sig_defect_headers
+clear all_elements_out all_defects_cell all_cs_out all_defects_out all_defects_cell all_defect_headers all_elements_headers f4line all_elements_cell sig_cs_cell sig_cs_out element_totals_cell element_totals_headers elements_save_fname
+clear all_chargestate_headers all_cs_cell save_pname sig_chargestate_headers sig_defect_headers
 %%%%%%%%%%%%% end Tasks 1 and 2 (equilib and fullquenching)
 
 

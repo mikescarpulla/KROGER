@@ -1,0 +1,330 @@
+function [F, Jm, aux] = D3RP_assemble(y, model, conditions, mesh, bcL, bcR, ts, needJac)
+% Residual F(y) and Jacobian dF/dy of the fully coupled, implicitly
+% time-discretized drift-diffusion-reaction-Poisson system.
+%
+% Unknowns (node-major ordering, nv = Ns+1 per node):
+%   Y(1,j)   = phi_j = psi_j/kBT
+%   Y(1+i,j) = w_ij  = ln(c_ij + c0)   shifted-log concentration variable:
+%              behaves as ln(c) for c >> c0 (positivity, 40 decades of
+%              range) and linearly for c << c0, which keeps the Jacobian
+%              well conditioned for negligible species.
+%              c0 = conditions.solver.c_shift.
+%   y(end)   = vR (full wafer, ~mesh.symmetric): offset of the electron
+%              electrochemical potential at x = L relative to x = 0 (in kBT)
+%
+% Species i at node j (finite volume of width V_j):
+%   V_j*(a0*c_ij + H_ij)/dt + Flux_i(j+1/2) - Flux_i(j-1/2) - V_j*R_ij = 0
+% Scharfetter-Gummel flux, driven by the electrochemical potential gradient
+% (chemical potential + chargestate x electrostatic potential):
+%   Flux = (D/h)*[B(dW)*c_j - B(-dW)*c_j+1],  dW = q*(phi_j+1-phi_j) + (delta_j+1 - delta_j)
+% Mediated diffusion: D of a mediated species at face j+1/2 is
+%   D*(a_j + a_j+1)/2, a = model.med.A*c (mediator activity)
+% Poisson:  -(eps/h)(psi_j+1-psi_j) + (eps/h)(psi_j-psi_j-1) - e*V_j*sum_i q_i c_ij = 0
+% Floating wafer (no external circuit): total current at the face between
+% nodes 1 and 2 (= everywhere in 1D) is zero:
+%   e*sum_i q_i*Flux_i(3/2) + d/dt[eps*E(3/2)] = 0
+%
+% ts : time-step struct with a0, dt, H (Ns x J history), HD (history of the
+%      displacement field at the first face, floating case only); optional
+%      ts.noscale = true returns the unscaled residual and Jacobian.
+Ns = model.Ns;
+nv = Ns + 1;
+J = mesh.J;
+N = nv*J;
+floating = ~mesh.symmetric;
+if floating
+    N = N + 1;
+end
+c0 = conditions.solver.c_shift;
+tiny = 1e-300;
+Y = reshape(y(1:nv*J), nv, J);
+phi = Y(1, :);
+wv = Y(2:end, :);
+dcdw = exp(wv);
+c = max(dcdw - c0, 0);
+lnc = log(max(c, tiny));
+rho_c = dcdw./max(c, tiny);
+icar = model.icar;
+a0 = ts.a0;
+dt = ts.dt;
+h = mesh.h;
+V = mesh.V;
+e = conditions.q;
+kT = conditions.kB*conditions.T_anneal;
+epsV = conditions.eps_r*conditions.eps0*kT;
+q = model.q;
+
+%% degeneracy corrections of all electronic carriers (derivatives w.r.t. ln c):
+%% Fermi-Dirac for band carriers, lattice gas for localized carriers
+del = zeros(Ns, J);
+ddel = zeros(Ns, J);
+[del(icar, :), ddel(icar, :)] = carrier_degeneracy(lnc(icar, :) - model.lnN(icar), model.car_is_band, model.car_degen, conditions);
+
+%% transport (Scharfetter-Gummel)
+dphi = phi(2:J) - phi(1:J-1);
+xarg = q*dphi + del(:, 2:J) - del(:, 1:J-1);
+[Bp, dBp] = kinetic_bernoulli(xarg);
+[Bm, dBm] = kinetic_bernoulli(-xarg);
+Dh = model.D*(1./h);
+med = model.med;
+hasMed = med.n > 0;
+if hasMed
+    am = med.A*c;
+    amf = 0.5*(am(:, 1:J-1) + am(:, 2:J));
+    Dh(med.sp, :) = (model.D(med.sp)*(1./h)).*amf;
+end
+cL = c(:, 1:J-1);
+cR = c(:, 2:J);
+Flux = Dh.*(Bp.*cL - Bm.*cR);
+G = Dh.*(dBp.*cL + dBm.*cR);
+
+%% reactions (mass action, shared with the 0D kinetic SQ: core/kinetic_reaction_rates.m)
+rx = model.rx;
+hasMedR = rx.nmed > 0;
+[Ef, Eb, rate, Rp, gross, sR] = kinetic_reaction_rates(rx, c, lnc, del(icar, :));
+
+%% precipitates (core/ppt_rates.m, model from core/ppt_attach.m), node by node:
+%% nucleation, growth and dissolution with the local monomers and carriers;
+%% the sink strength of the Brailsford-Bullough factor is evaluated at the
+%% current state (its derivative is left out of the Jacobian)
+hasPpt = isfield(model, 'ppt_index');
+pI = [];
+pJ = [];
+pV = [];
+if hasPpt
+    ip = model.ppt_index;
+    Ns0 = model.Ns_network;
+    k2o = 0;
+    if isfield(conditions, 'ppt_k2_other')
+        k2o = conditions.ppt_k2_other;
+    end
+    for j = 1:J
+        zj = c(ip, j);
+        kbb = ppt_sink_strength(model.pz, model.pT, zj, k2o);
+        [Fc_p, Fz_p, Jcc_p, Jcz_p, Jzc_p, Jzz_p, ~, Gc_p, Gz_p] = ppt_rates(model.pz, model.pT, model, lnc(1:Ns0, j), del(icar, j), ddel(icar, j), zj, kbb, needJac);
+        Rp(1:Ns0, j) = Rp(1:Ns0, j) + Fc_p;
+        Rp(ip, j) = Rp(ip, j) + Fz_p;
+        gross(1:Ns0, j) = gross(1:Ns0, j) + Gc_p;
+        gross(ip, j) = gross(ip, j) + Gz_p;
+        if needJac
+            % d(Rp)/d(ln c) for network species, d(Rp)/d(c) for precipitate cells
+            Bj = [Jcc_p, Jcz_p; Jzc_p, Jzz_p];
+            [bi, bk, bv] = find(Bj);
+            isZ = bk > Ns0;
+            dlnc_dw = rho_c(bk, j);
+            dlnc_dw(isZ) = dcdw(bk(isZ), j);
+            pI = [pI; 1 + bi + nv*(j-1)];
+            pJ = [pJ; 1 + bk + nv*(j-1)];
+            pV = [pV; -bv.*V(j).*dlnc_dw];
+        end
+    end
+end
+
+%% species residuals
+zc = zeros(Ns, 1);
+Fs = (a0*c + ts.H).*V/dt + [Flux, zc] - [zc, Flux] - Rp.*V;
+% balance residual at the surface nodes before boundary conditions are
+% applied = particle flux entering the crystal through that surface
+aux.Fin_L = Fs(:, 1);
+aux.Fin_R = Fs(:, J);
+robL = bcL.type == 2;
+Fs(robL, 1) = Fs(robL, 1) + bcL.v(robL).*(c(robL, 1) - bcL.c(robL));
+dirL = bcL.type == 1;
+hasRight = ~mesh.symmetric;
+if hasRight
+    robR = bcR.type == 2;
+    Fs(robR, J) = Fs(robR, J) + bcR.v(robR).*(c(robR, J) - bcR.c(robR));
+    dirR = bcR.type == 1;
+else
+    robR = false(Ns, 1);
+    dirR = false(Ns, 1);
+end
+
+%% Poisson residual
+rho = q'*c;
+Fp = zeros(1, J);
+Fp(1:J-1) = Fp(1:J-1) - epsV*dphi./h;
+Fp(2:J) = Fp(2:J) + epsV*dphi./h;
+Fp = Fp - e*V.*rho;
+
+%% row scaling (does not change the Newton step; improves conditioning)
+tout_ = [Dh.*Bp, zc].*dcdw + [zc, Dh.*Bm].*dcdw;
+tin_ = [zc, Dh.*Bp.*cL] + [Dh.*Bm.*cR, zc];
+scS = 1./(V.*(a0*dcdw/dt + gross) + tout_ + tin_ + tiny);
+scP = 1./(epsV*([1./h, 0] + [0, 1./h]));
+
+%% Dirichlet rows
+Fs(dirL, 1) = wv(dirL, 1) - log(bcL.c(dirL) + c0);
+scS(dirL, 1) = 1;
+Fp(1) = phi(1) - bcL.phi;
+scP(1) = 1;
+vR = 0;
+if floating
+    vR = y(end);
+end
+if hasRight
+    Fs(dirR, J) = wv(dirR, J) - log(bcR.c(dirR) + c0);
+    scS(dirR, J) = 1;
+    Fp(J) = phi(J) - bcR.phi + vR;
+    scP(J) = 1;
+end
+noScale = isfield(ts, 'noscale');
+if noScale
+    noScale = ts.noscale;
+end
+if noScale
+    scP = ones(size(scP));
+    scS = ones(size(scS));
+end
+Fmat = [Fp.*scP; Fs.*scS];
+F = Fmat(:);
+
+%% floating-wafer zero-current condition
+if floating
+    Dd = -epsV*(phi(2) - phi(1))/h(1);
+    K = e*sum(q.*Flux(:, 1)) + (a0*Dd + ts.HD)/dt;
+    scK = 1/(e*sum(abs(q).*(Dh(:, 1).*(Bp(:, 1).*cL(:, 1) + Bm(:, 1).*cR(:, 1)))) + a0*epsV/(h(1)*dt) + tiny);
+    if noScale
+        scK = 1;
+    end
+    F = [F; K*scK];
+end
+
+aux.c = c;
+aux.Flux = Flux;
+aux.rate = rate;
+aux.Rp = Rp;
+aux.rho = rho;
+aux.del = del;
+aux.D1 = -epsV*(phi(2) - phi(1))/h(1);
+if ~needJac
+    Jm = [];
+    return
+end
+
+%% Jacobian triplets (derivatives w.r.t. w = ln(c+c0): d/dw = dcdw * d/dc)
+offs = nv*(0:J-1);
+% time-derivative diagonal of species rows
+rT = (2:nv)' + offs;
+vT = a0*dcdw.*V/dt;
+% reaction block: derivatives w.r.t. ln c times dlnc/dw = dcdw/c
+tri = rx.tri;
+[vRR, vMt0] = kinetic_reaction_jacobian(rx, Ef, Eb, rate, sR, ddel(icar, :));
+vR_ = -(vRR).*V.*rho_c(tri.k, :);
+rR_ = (1 + tri.i) + offs;
+cR_ = (1 + tri.k) + offs;
+% transport: Flux(i, j) between nodes j and j+1
+ddel_c = ddel./max(c, tiny);
+dFuL = (Dh.*Bp - G.*ddel_c(:, 1:J-1)).*dcdw(:, 1:J-1);
+dFuR = (-Dh.*Bm + G.*ddel_c(:, 2:J)).*dcdw(:, 2:J);
+dFpL = -G.*q;
+dFpR = G.*q;
+offL = nv*(0:J-2);
+offRt = nv*(1:J-1);
+rowA = (2:nv)' + offL;
+rowB = (2:nv)' + offRt;
+colUL = rowA;
+colUR = rowB;
+colPL = repmat(1 + offL, Ns, 1);
+colPR = repmat(1 + offRt, Ns, 1);
+rF = [rowA(:); rowA(:); rowA(:); rowA(:); rowB(:); rowB(:); rowB(:); rowB(:)];
+cF = [colUL(:); colUR(:); colPL(:); colPR(:); colUL(:); colUR(:); colPL(:); colPR(:)];
+vF = [dFuL(:); dFuR(:); dFpL(:); dFpR(:); -dFuL(:); -dFuR(:); -dFpL(:); -dFpR(:)];
+% Robin boundary terms
+iRL = find(robL);
+rRob = 1 + iRL;
+vRob = bcL.v(iRL).*dcdw(iRL, 1);
+if hasRight
+    iRR = find(robR);
+    rRob = [rRob; 1 + iRR + nv*(J-1)];
+    vRob = [vRob; bcR.v(iRR).*dcdw(iRR, J)];
+end
+% Poisson rows
+pr = 1 + offs;
+pd = zeros(1, J);
+pd(1:J-1) = pd(1:J-1) + epsV./h;
+pd(2:J) = pd(2:J) + epsV./h;
+rP = [pr(:); pr(1:J-1)'; pr(2:J)'];
+cP = [pr(:); pr(2:J)'; pr(1:J-1)'];
+vP = [pd(:); -epsV./h(:); -epsV./h(:)];
+rPc = repmat(pr, Ns, 1);
+cPc = (2:nv)' + offs;
+vPc = -e*(q.*dcdw).*V;
+
+I = [rT(:); rR_(:); rF; rRob; rP; rPc(:); pI];
+Jc = [rT(:); cR_(:); cF; rRob; cP; cPc(:); pJ];
+Vv = [vT(:); vR_(:); vF; vRob; vP; vPc(:); pV];
+
+% mediated diffusion: dependence of the face diffusivity on the mediator
+vMedL = [];
+vMedR = [];
+if hasMed
+    spk = med.sp(med.pk);
+    Phi = Bp(spk, :).*cL(spk, :) - Bm(spk, :).*cR(spk, :);
+    Vm = (0.5*model.D(spk).*med.pw).*Phi.*(1./h);
+    vMedL = Vm.*dcdw(med.pm, 1:J-1);
+    vMedR = Vm.*dcdw(med.pm, 2:J);
+    rA = (1 + spk) + offL;
+    rB = (1 + spk) + offRt;
+    cL_ = (1 + med.pm) + offL;
+    cR2 = (1 + med.pm) + offRt;
+    I = [I; rA(:); rA(:); rB(:); rB(:)];
+    Jc = [Jc; cL_(:); cR2(:); cL_(:); cR2(:)];
+    Vv = [Vv; vMedL(:); vMedR(:); -vMedL(:); -vMedR(:)];
+end
+% mediated diffusion-limited reactions: d(rate_r)/d(w_m) = rate_r*B_rm/s_r*dc_m/dw_m
+if hasMedR
+    mt = rx.mt;
+    vMt = -(vMt0).*dcdw(mt.m, :).*V;
+    rMt = (1 + mt.i) + offs;
+    cMt = (1 + mt.m) + offs;
+    I = [I; rMt(:)];
+    Jc = [Jc; cMt(:)];
+    Vv = [Vv; vMt(:)];
+end
+
+% floating row and column
+if floating
+    rowK = N;
+    iSp = (1:Ns)';
+    cK = [1 + iSp; 1 + iSp + nv; 1; 1 + nv];
+    vK = [e*q.*dFuL(:, 1); e*q.*dFuR(:, 1); e*sum(q.*dFpL(:, 1)) + a0*epsV/(h(1)*dt); e*sum(q.*dFpR(:, 1)) - a0*epsV/(h(1)*dt)];
+    if hasMed
+        cK = [cK; 1 + med.pm; 1 + med.pm + nv];
+        vK = [vK; e*q(spk).*vMedL(:, 1); e*q(spk).*vMedR(:, 1)];
+    end
+    I = [I; rowK*ones(numel(cK), 1)];
+    Jc = [Jc; cK];
+    Vv = [Vv; vK];
+end
+
+% remove rows that are Dirichlet, then add their identity entries
+isDir = false(N, 1);
+isDir(1) = true;
+isDir(1 + find(dirL)) = true;
+if hasRight
+    isDir(1 + nv*(J-1)) = true;
+    isDir(1 + find(dirR) + nv*(J-1)) = true;
+end
+keep = ~isDir(I);
+I = I(keep);
+Jc = Jc(keep);
+Vv = Vv(keep);
+dI = find(isDir);
+I = [I; dI];
+Jc = [Jc; dI];
+Vv = [Vv; ones(numel(dI), 1)];
+if floating && hasRight
+    I = [I; 1 + nv*(J-1)];
+    Jc = [Jc; N];
+    Vv = [Vv; 1];
+end
+Jm = sparse(I, Jc, Vv, N, N);
+
+sc = [scP; scS];
+sc = sc(:);
+if floating
+    sc = [sc; scK];
+end
+Jm = spdiags(sc, 0, N, N)*Jm;
+end

@@ -45,13 +45,13 @@ end
 site_occ_fracs = site_occupation_fracs(conditions, defects, cs_concs);  % should yield a 1xN vector with numbers 0-1
 cs_fracs = cs_concs(:) ./ defects.cs_tot_prefactor;  % should yield a num_chargestates x 1 col vec
 
-cs_D = zeros(defects.num_chargestates, defects.num_D_modes);  % initialize holders as zeros
-Do = zeros(defects.num_chargestates, defects.num_D_modes);
+cs_D = zeros(defects.num_cs, defects.num_D_modes);  % initialize holders as zeros
+Do = zeros(defects.num_cs, defects.num_D_modes);
 
 % for each chargestate, calculate the Arrhenius prefactor for each mode of
 % diffusion.  This is Doo * (1-occupied site_needed fraction) * (num_mediators/max_num_mediators) for each mode of diffusion.
 % The total diffusion constant is the sum over D for the different diffusion modes
-for i=1:defects.num_chargestates
+for i=1:defects.num_cs
     for j=1:defects.num_D_modes
         if defects.cs_D_mediated_by_cs(i,j)==0
             Do(i,j) = defects.cs_D_Doo(i,j) * (1-site_occ_fracs(defects.cs_D_mediated_by_site(i,j)));   % compute the Do for each mode j of each chargestate i - case where only a site is needed not a native defect

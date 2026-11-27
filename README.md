@@ -1,10 +1,22 @@
-# KROGER
+# KROGER2
 Program for computing full and partial equilibria of point defects in solids
 
 
 README
 
-Welcome to Kroger in Matlab.  The purpose is extended calculations of defect concentrations, given thermochemistry and computed point defect formation energies.  
+Welcome to KROGER2 in Matlab.  The purpose is extended calculations of defect concentrations, given thermochemistry and computed point defect formation energies.  
+
+## What is new in KROGER2
+
+- **Solvers** (`core/README_fixed_composition.md`): the Fermi level at fixed chemical potentials is found by a bracketed, safeguarded Newton iteration (`EF_solver_flag = 'bracketed_newton'`, default). Fixed element totals and fixed host composition are solved by a Newton iteration on a convex potential (`search_method_flag = 'Newton'`), with a nested-bisection fallback and a linear-programming check that a solution exists.
+- **Vibrational entropy**: `vibent_f_S` scales the quantum vibrational entropy from 0 (none) to 1 (full).
+- **Reaction kinetics in core**: defect and reaction databases (`defects_db_*`, `rxns_*`), the kinetic network (`kinetic_*`), and precipitates / defect clusters with size distributions (`ppt_*`).
+- **Kinetic sequential quenching** (`kinetic_SQ/`): a cooling crystal with diffusion to sinks written as reactions, with precipitation.
+- **Negative-U centers**: `defects_db_insert_intermediates` adds the metastable middle charge state for one-carrier-at-a-time kinetics.
+- **D3RP** (`D3RP/`): 1D drift-diffusion-reaction-Poisson simulation of defects, carriers and self-trapped holes in a wafer during an anneal, with optional precipitates.
+- **Examples** (`examples/`): scripts that check the solvers and kinetic models against known limits (`run_all_examples`).
+
+The thermochemistry G functions are not distributed with this repository (copyright). Put your own copies on the MATLAB path where a calculation needs T-dependent chemical potentials.
 
 We are currently working on pythonation of KROGER - the python version is hosted here: https://github.com/mikescarpulla/pyKROGER/
 
@@ -32,5 +44,3 @@ Mike Scarpulla
 University of Utah
 mike.scarpulla@utah.edu
 April 15, 2024
-
-

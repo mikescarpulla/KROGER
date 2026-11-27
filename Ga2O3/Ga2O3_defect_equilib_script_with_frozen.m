@@ -408,7 +408,7 @@ conditions.num_sites = [N_Ga1; N_Ga2; N_O1; N_O2; N_O3; N_ia; N_ib; N_ic; N_unsp
 % % Calculate the numerical prefactor for each defect from defects.degen_factor_config, defects.degen_factor_elec, defects.cs_num_each_site, and conditions.num_sites
 
 %% defects.cs_num_each_site tells you the number of primitive unit cells needed to form each defect (assuming the sites of the crystal, including distinct interstitials like the ia, ib, ... in b-ga2O3, are counted such that there is one per primitive unit cell
-defects.cs_site_prefactor = sort((ones(defects.num_chargestates,1)*conditions.num_sites')./defects.cs_num_each_site,2);      % calculates the max number of each chargestate that could be formed, given the availability of each site type in the crystal (or unit cells, or supercells, whatever the basis for counting).  Then sorts by the rows ascending, so the first column becomes the max number we could form.  Its done with a sort becasue you end up with Inf when you divide by sites you need zero of
+defects.cs_site_prefactor = sort((ones(defects.num_cs,1)*conditions.num_sites')./defects.cs_num_each_site,2);      % calculates the max number of each chargestate that could be formed, given the availability of each site type in the crystal (or unit cells, or supercells, whatever the basis for counting).  Then sorts by the rows ascending, so the first column becomes the max number we could form.  Its done with a sort becasue you end up with Inf when you divide by sites you need zero of
 defects.cs_site_prefactor = defects.cs_site_prefactor(:,1);  % toss out the other columns keeping only the first one, which should be the limiting one
 defects.cs_prefactor = defects.cs_degen_factor_config .* defects.cs_degen_factor_elec .* defects.cs_site_prefactor;
 
@@ -1090,31 +1090,31 @@ writecell(element_totals_cell,strcat(conditions.save_pname,conditions.elements_s
 
 %%%%%%%%%%% save the outputs
 all_defects_out = cat(2,equilib_dark_sol.T_equilibrium, equilib_dark_sol.charge_bal_err, equilib_dark_sol.element_bal_err, equilib_dark_sol.tot_bal_err, equilib_dark_sol.mu, equilib_dark_sol.element_totals, conditions.EvT_equilibrium', conditions.EcT_equilibrium', equilib_dark_sol.EFn, equilib_dark_sol.EFp, equilib_dark_sol.Nd, equilib_dark_sol.Na, equilib_dark_sol.n, equilib_dark_sol.p, equilib_dark_sol.sth1, equilib_dark_sol.sth2, equilib_dark_sol.defects);
-all_chargestates_out = cat(2,equilib_dark_sol.T_equilibrium, equilib_dark_sol.charge_bal_err, equilib_dark_sol.element_bal_err, equilib_dark_sol.tot_bal_err, equilib_dark_sol.mu, equilib_dark_sol.element_totals, conditions.EvT_equilibrium', conditions.EcT_equilibrium', equilib_dark_sol.EFn, equilib_dark_sol.EFp, equilib_dark_sol.Nd, equilib_dark_sol.Na, equilib_dark_sol.n, equilib_dark_sol.p, equilib_dark_sol.sth1, equilib_dark_sol.sth2, equilib_dark_sol.chargestates);
+all_cs_out = cat(2,equilib_dark_sol.T_equilibrium, equilib_dark_sol.charge_bal_err, equilib_dark_sol.element_bal_err, equilib_dark_sol.tot_bal_err, equilib_dark_sol.mu, equilib_dark_sol.element_totals, conditions.EvT_equilibrium', conditions.EcT_equilibrium', equilib_dark_sol.EFn, equilib_dark_sol.EFp, equilib_dark_sol.Nd, equilib_dark_sol.Na, equilib_dark_sol.n, equilib_dark_sol.p, equilib_dark_sol.sth1, equilib_dark_sol.sth2, equilib_dark_sol.cs);
 all_defect_headers = ['T_equilibrium (K)' 'charge_bal_err' 'element_bal_err' 'tot_bal_err' defects.mu_names_with_units defects.elementnames 'Ev(T) (eV)' 'Ec(T) (eV)' 'Efn(eV)' 'Efp (eV)' 'Nd (#/cm3)' 'Na (#/cm3)' 'n (#/cm3)' 'p (#/cm3)' 'sth1 (#/cm3)' 'sth2 (#/cm3)' defects.defect_names'];
 all_chargestate_headers = ['T_equilibrium (K)' 'charge_bal_err' 'element_bal_err' 'tot_bal_err' defects.mu_names_with_units defects.elementnames 'Ev(T) (eV)' 'Ec(T) (eV)' 'Efn(eV)' 'Efp (eV)' 'Nd (#/cm3)' 'Na (#/cm3)' 'n (#/cm3)' 'p (#/cm3)' 'sth1 (#/cm3)' 'sth2 (#/cm3)' defects.chargestate_names'];
 all_defects_cell = [cellstr(all_defect_headers); num2cell(all_defects_out)];
-all_chargestates_cell = [cellstr(all_chargestate_headers); num2cell(all_chargestates_out)];
+all_cs_cell = [cellstr(all_chargestate_headers); num2cell(all_cs_out)];
 all_elements_out = cat(2,equilib_dark_sol.T_equilibrium, equilib_dark_sol.element_totals);
 
 % throw out all the ones with insignificant concentrations and save
 sig_defects_index = find(max(equilib_dark_sol.defects,[],1)>=conditions.save_min);
-sig_chargestates_index = find(max(equilib_dark_sol.chargestates,[],1)>=conditions.save_min);
+sig_cs_index = find(max(equilib_dark_sol.cs,[],1)>=conditions.save_min);
 sig_defects_out = cat(2,equilib_dark_sol.T_equilibrium, equilib_dark_sol.charge_bal_err, equilib_dark_sol.element_bal_err, equilib_dark_sol.tot_bal_err, equilib_dark_sol.mu, conditions.EvT_equilibrium', conditions.EcT_equilibrium', equilib_dark_sol.EFn, equilib_dark_sol.EFp, equilib_dark_sol.Nd, equilib_dark_sol.Na, equilib_dark_sol.n, equilib_dark_sol.p, equilib_dark_sol.sth1, equilib_dark_sol.sth2, equilib_dark_sol.defects(:,sig_defects_index));
-sig_chargestates_out = cat(2,equilib_dark_sol.T_equilibrium, equilib_dark_sol.charge_bal_err, equilib_dark_sol.element_bal_err, equilib_dark_sol.tot_bal_err, equilib_dark_sol.mu, conditions.EvT_equilibrium', conditions.EcT_equilibrium', equilib_dark_sol.EFn, equilib_dark_sol.EFp, equilib_dark_sol.Nd, equilib_dark_sol.Na, equilib_dark_sol.n, equilib_dark_sol.p, equilib_dark_sol.sth1, equilib_dark_sol.sth2, equilib_dark_sol.chargestates(:,sig_chargestates_index));
+sig_cs_out = cat(2,equilib_dark_sol.T_equilibrium, equilib_dark_sol.charge_bal_err, equilib_dark_sol.element_bal_err, equilib_dark_sol.tot_bal_err, equilib_dark_sol.mu, conditions.EvT_equilibrium', conditions.EcT_equilibrium', equilib_dark_sol.EFn, equilib_dark_sol.EFp, equilib_dark_sol.Nd, equilib_dark_sol.Na, equilib_dark_sol.n, equilib_dark_sol.p, equilib_dark_sol.sth1, equilib_dark_sol.sth2, equilib_dark_sol.cs(:,sig_cs_index));
 sig_defect_headers = ['T_equilibrium (K)' 'charge_bal_err' 'element_bal_err' 'tot_bal_err' defects.mu_names_with_units 'Ev(T) (eV)' 'Ec(T) (eV)' 'Efn(eV)' 'Efp (eV)' 'Nd (#/cm3)' 'Na (#/cm3)' 'n (#/cm3)' 'p (#/cm3)' 'sth1 (#/cm3)' 'sth2 (#/cm3)' defects.defect_names(sig_defects_index)'];
-sig_chargestate_headers = ['T_equilibrium (K)' 'charge_bal_err' 'element_bal_err' 'tot_bal_err' defects.mu_names_with_units 'Ev(T) (eV)' 'Ec(T) (eV)' 'Efn(eV)' 'Efp (eV)' 'Nd (#/cm3)' 'Na (#/cm3)' 'n (#/cm3)' 'p (#/cm3)' 'sth1 (#/cm3)' 'sth2 (#/cm3)' defects.chargestate_names(sig_chargestates_index)'];
+sig_chargestate_headers = ['T_equilibrium (K)' 'charge_bal_err' 'element_bal_err' 'tot_bal_err' defects.mu_names_with_units 'Ev(T) (eV)' 'Ec(T) (eV)' 'Efn(eV)' 'Efp (eV)' 'Nd (#/cm3)' 'Na (#/cm3)' 'n (#/cm3)' 'p (#/cm3)' 'sth1 (#/cm3)' 'sth2 (#/cm3)' defects.chargestate_names(sig_cs_index)'];
 sig_defects_cell = [cellstr(sig_defect_headers); num2cell(sig_defects_out)];
-sig_chargestates_cell = [cellstr(sig_chargestate_headers); num2cell(sig_chargestates_out)];
+sig_cs_cell = [cellstr(sig_chargestate_headers); num2cell(sig_cs_out)];
 
 % write output tables to a tab delim text file
 % writematrix(equilib_dark_sol_out,strcat(conditions.save_pname,conditions.equilib_save_fname),'Delimiter','tab','WriteMode','overwrite')
 if strcmp(conditions.save_files_flag,'All')
     writecell(all_defects_cell,strcat(conditions.save_pname,conditions.equilib_save_fname,'_all_defects'),'Delimiter','tab','WriteMode','overwrite');  % write results with column headers
-    writecell(all_chargestates_cell,strcat(conditions.save_pname,conditions.equilib_save_fname,'_all_chargestates'),'Delimiter','tab','WriteMode','overwrite');
+    writecell(all_cs_cell,strcat(conditions.save_pname,conditions.equilib_save_fname,'_all_chargestates'),'Delimiter','tab','WriteMode','overwrite');
 elseif strcmp(conditions.save_files_flag,'Sig_Only')
     writecell(sig_defects_cell,strcat(conditions.save_pname,conditions.equilib_save_fname,'_sig_defects'),'Delimiter','tab','WriteMode','overwrite');
-    writecell(sig_chargestates_cell,strcat(conditions.save_pname,conditions.equilib_save_fname,'_sig_chargestates'),'Delimiter','tab','WriteMode','overwrite');
+    writecell(sig_cs_cell,strcat(conditions.save_pname,conditions.equilib_save_fname,'_sig_chargestates'),'Delimiter','tab','WriteMode','overwrite');
 end
 disp('Wrote equilibrium dark solution as four text files')
 
@@ -1124,7 +1124,7 @@ disp('Wrote equilibrium dark solution to .mat file')
 
 % clean up memory
 % clear equilib_save_fname
-clear all_defects_out all_chargestates_out all_defects_headers all_chargestates_headers all_defects_cell all_chargstates_cell sig_defects_index sig_chargestates_index sig_defects_out sig_chargestates_out sig_defects_headers sig_chargestates_headers sig_defects_cell sig_chargestates_cell
+clear all_defects_out all_cs_out all_defects_headers all_cs_headers all_defects_cell all_chargstates_cell sig_defects_index sig_cs_index sig_defects_out sig_cs_out sig_defects_headers sig_cs_headers sig_defects_cell sig_cs_cell
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%% end full equilibrium calc %%%
 
@@ -1154,30 +1154,30 @@ EcT_fullquench_vec = conditions.EcT_fullquench*ones(size(fullquench_dark_sol.cha
 %%%%%%%%%%% same as computed for the equilibrium solution but for sake
 %%%%%%%%%%% of debugging/proofreading were jsut doing it here again
 all_defects_out = cat(2,fullquench_dark_sol.T_equilibrium, fullquench_dark_sol.charge_bal_err, fullquench_dark_sol.element_bal_err, fullquench_dark_sol.tot_bal_err, fullquench_dark_sol.mu, conditions.EvT_equilibrium', conditions.EcT_equilibrium', fullquench_dark_sol.EFn, fullquench_dark_sol.EFp, fullquench_dark_sol.Nd, fullquench_dark_sol.Na, fullquench_dark_sol.n, fullquench_dark_sol.p, fullquench_dark_sol.sth1, fullquench_dark_sol.sth2, fullquench_dark_sol.defects);
-all_chargestates_out = cat(2,fullquench_dark_sol.T_equilibrium, fullquench_dark_sol.charge_bal_err, fullquench_dark_sol.element_bal_err, fullquench_dark_sol.tot_bal_err, fullquench_dark_sol.mu, conditions.EvT_equilibrium', conditions.EcT_equilibrium', fullquench_dark_sol.EFn, fullquench_dark_sol.EFp, fullquench_dark_sol.Nd, fullquench_dark_sol.Na, fullquench_dark_sol.n, fullquench_dark_sol.p, fullquench_dark_sol.sth1, fullquench_dark_sol.sth2, fullquench_dark_sol.chargestates);
+all_cs_out = cat(2,fullquench_dark_sol.T_equilibrium, fullquench_dark_sol.charge_bal_err, fullquench_dark_sol.element_bal_err, fullquench_dark_sol.tot_bal_err, fullquench_dark_sol.mu, conditions.EvT_equilibrium', conditions.EcT_equilibrium', fullquench_dark_sol.EFn, fullquench_dark_sol.EFp, fullquench_dark_sol.Nd, fullquench_dark_sol.Na, fullquench_dark_sol.n, fullquench_dark_sol.p, fullquench_dark_sol.sth1, fullquench_dark_sol.sth2, fullquench_dark_sol.cs);
 all_defect_headers = ['T_equilibrium (K)' 'charge_bal_err' 'element_bal_err' 'tot_bal_err' defects.mu_names_with_units 'Ev(T) (eV)' 'Ec(T) (eV)' 'Efn(eV)' 'Efp (eV)' 'Nd (#/cm3)' 'Na (#/cm3)' 'n (#/cm3)' 'p (#/cm3)' 'sth1 (#/cm3)' 'sth2 (#/cm3)' defects.defect_names'];
 all_chargestate_headers = ['T_equilibrium (K)' 'charge_bal_err' 'element_bal_err' 'tot_bal_err' defects.mu_names_with_units 'Ev(T) (eV)' 'Ec(T) (eV)' 'Efn(eV)' 'Efp (eV)' 'Nd (#/cm3)' 'Na (#/cm3)' 'n (#/cm3)' 'p (#/cm3)' 'sth1 (#/cm3)' 'sth2 (#/cm3)' defects.chargestate_names'];
 all_defects_cell = [cellstr(all_defect_headers); num2cell(all_defects_out)];
-all_chargestates_cell = [cellstr(all_chargestate_headers); num2cell(all_chargestates_out)];
+all_cs_cell = [cellstr(all_chargestate_headers); num2cell(all_cs_out)];
 
 % throw out all the ones with insignificant concentrations and save
 sig_defects_index = find(max(fullquench_dark_sol.defects,[],1)>=conditions.save_min);
-sig_chargestates_index = find(max(fullquench_dark_sol.chargestates,[],1)>=conditions.save_min);
+sig_cs_index = find(max(fullquench_dark_sol.cs,[],1)>=conditions.save_min);
 sig_defects_out = cat(2,fullquench_dark_sol.T_equilibrium, fullquench_dark_sol.charge_bal_err, fullquench_dark_sol.element_bal_err, fullquench_dark_sol.tot_bal_err, fullquench_dark_sol.mu, conditions.EvT_equilibrium', conditions.EcT_equilibrium', fullquench_dark_sol.EFn, fullquench_dark_sol.EFp, fullquench_dark_sol.Nd, fullquench_dark_sol.Na, fullquench_dark_sol.n, fullquench_dark_sol.p, fullquench_dark_sol.sth1, fullquench_dark_sol.sth2, fullquench_dark_sol.defects(:,sig_defects_index));
-sig_chargestates_out = cat(2,fullquench_dark_sol.T_equilibrium, fullquench_dark_sol.charge_bal_err, fullquench_dark_sol.element_bal_err, fullquench_dark_sol.tot_bal_err, fullquench_dark_sol.mu, conditions.EvT_equilibrium', conditions.EcT_equilibrium', fullquench_dark_sol.EFn, fullquench_dark_sol.EFp, fullquench_dark_sol.Nd, fullquench_dark_sol.Na, fullquench_dark_sol.n, fullquench_dark_sol.p, fullquench_dark_sol.sth1, fullquench_dark_sol.sth2, fullquench_dark_sol.chargestates(:,sig_chargestates_index));
+sig_cs_out = cat(2,fullquench_dark_sol.T_equilibrium, fullquench_dark_sol.charge_bal_err, fullquench_dark_sol.element_bal_err, fullquench_dark_sol.tot_bal_err, fullquench_dark_sol.mu, conditions.EvT_equilibrium', conditions.EcT_equilibrium', fullquench_dark_sol.EFn, fullquench_dark_sol.EFp, fullquench_dark_sol.Nd, fullquench_dark_sol.Na, fullquench_dark_sol.n, fullquench_dark_sol.p, fullquench_dark_sol.sth1, fullquench_dark_sol.sth2, fullquench_dark_sol.cs(:,sig_cs_index));
 sig_defects_headers = ['T_equilibrium (K)' 'charge_bal_err' 'element_bal_err' 'tot_bal_err' defects.mu_names_with_units 'Ev(T) (eV)' 'Ec(T) (eV)' 'Efn(eV)' 'Efp (eV)' 'Nd (#/cm3)' 'Na (#/cm3)' 'n (#/cm3)' 'p (#/cm3)' 'sth1 (#/cm3)' 'sth2 (#/cm3)' defects.defect_names(sig_defects_index)'];
-sig_chargestate_headers = ['T_equilibrium (K)' 'charge_bal_err' 'element_bal_err' 'tot_bal_err' defects.mu_names_with_units 'Ev(T) (eV)' 'Ec(T) (eV)' 'Efn(eV)' 'Efp (eV)' 'Nd (#/cm3)' 'Na (#/cm3)' 'n (#/cm3)' 'p (#/cm3)' 'sth1 (#/cm3)' 'sth2 (#/cm3)' defects.chargestate_names(sig_chargestates_index)'];
+sig_chargestate_headers = ['T_equilibrium (K)' 'charge_bal_err' 'element_bal_err' 'tot_bal_err' defects.mu_names_with_units 'Ev(T) (eV)' 'Ec(T) (eV)' 'Efn(eV)' 'Efp (eV)' 'Nd (#/cm3)' 'Na (#/cm3)' 'n (#/cm3)' 'p (#/cm3)' 'sth1 (#/cm3)' 'sth2 (#/cm3)' defects.chargestate_names(sig_cs_index)'];
 sig_defects_cell = [cellstr(sig_defect_headers); num2cell(sig_defects_out)];
-sig_chargestates_cell = [cellstr(sig_chargestate_headers); num2cell(sig_chargestates_out)];
+sig_cs_cell = [cellstr(sig_chargestate_headers); num2cell(sig_cs_out)];
 
 % write to a tab delim text file
 % writematrix(equilib_dark_sol_out,strcat(conditions.save_pname,conditions.equilib_save_fname),'Delimiter','tab','WriteMode','overwrite')
 if strcmp(conditions.save_files_flag,'All')
     writecell(all_defects_cell,strcat(conditions.save_pname,conditions.fullquench_save_fname,'_all_defects'),'Delimiter','tab','WriteMode','overwrite');  % write results with column headers
-    writecell(all_chargestates_cell,strcat(conditions.save_pname,conditions.fullquench_save_fname,'_all_chargestates'),'Delimiter','tab','WriteMode','overwrite');
+    writecell(all_cs_cell,strcat(conditions.save_pname,conditions.fullquench_save_fname,'_all_chargestates'),'Delimiter','tab','WriteMode','overwrite');
 elseif strcmp(conditions.save_files_flag,'Sig_Only')
     writecell(sig_defects_cell,strcat(conditions.save_pname,conditions.fullquench_save_fname,'_sig_defects'),'Delimiter','tab','WriteMode','overwrite');
-    writecell(sig_chargestates_cell,strcat(conditions.save_pname,conditions.fullquench_save_fname,'_sig_chargestates'),'Delimiter','tab','WriteMode','overwrite');
+    writecell(sig_cs_cell,strcat(conditions.save_pname,conditions.fullquench_save_fname,'_sig_chargestates'),'Delimiter','tab','WriteMode','overwrite');
 end
 disp('Wrote quenched dark solution as text files')
 
@@ -1187,7 +1187,7 @@ disp('Wrote quenched dark solution to .mat file')
 
 % clean up memory
 % clear fullquench_save_fname
-clear  all_defects_out all_chargestates_out all_defects_headers all_chargestates_headers all_defects_cell all_chargstates_cell sig_defects_index sig_chargestates_index sig_defects_out sig_chargestates_out sig_defects_headers sig_chargestates_headers sig_defects_cell sig_chargestates_cell  EvT_fullquench_vec EcT_fullquench_vec
+clear  all_defects_out all_cs_out all_defects_headers all_cs_headers all_defects_cell all_chargstates_cell sig_defects_index sig_cs_index sig_defects_out sig_cs_out sig_defects_headers sig_cs_headers sig_defects_cell sig_cs_cell  EvT_fullquench_vec EcT_fullquench_vec
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%%%%%%%%%%%% end quenched calc %%%%%%%%%%%%%%%%%
 
@@ -1280,9 +1280,9 @@ end
 legend('n equilib','p equilib', 'sth1 equilib', 'sth2 equilib', '|Nd-Na|', 'n quench', 'p quench',  'sth1 quench', 'sth2 quench' )
 
 
-for i=1:defects.num_chargestates
-    if max(log10(equilib_dark_sol.chargestates(:,i))) >= conditions.plot_log10_min   % only plot defects that at some point rise above 1e10 /cm3 - this will cut down the legend size
-        f3line(i+3) = plot(conditions.T_equilibrium,log10(equilib_dark_sol.chargestates(:,i)),'DisplayName', defects.chargestate_names(i));
+for i=1:defects.num_cs
+    if max(log10(equilib_dark_sol.cs(:,i))) >= conditions.plot_log10_min   % only plot defects that at some point rise above 1e10 /cm3 - this will cut down the legend size
+        f3line(i+3) = plot(conditions.T_equilibrium,log10(equilib_dark_sol.cs(:,i)),'DisplayName', defects.chargestate_names(i));
         f3line(i+3).DataTipTemplate.DataTipRows(end+1) = dataTipTextRow('Series:',repmat({f3line(i+3).DisplayName},size(f3line(i+3).XData)));
     end
 end
@@ -1457,8 +1457,8 @@ end
 %%% clean up memory
 clear datacursormode f1line f11line f2line f3line f4line f5 line f6line f7line i
 clear num_Ga num_O num_Si num_H num_Fe num_Sn num_Cr num_Ti num_Ir num_Mg num_Ca num_Zn num_Co num_Zr num_Hf num_Ta num_Ge ii defects_with_element_fraction defects_with_element_names
-clear all_elements_out all_defects_cell all_chargestates_out all_defects_out all_defects_cell all_defect_headers all_elements_headers f4line all_elements_cell sig_chargestates_cell sig_chargestates_out element_totals_cell element_totals_headers elements_save_fname
-clear all_chargestate_headers all_chargestates_cell save_pname sig_chargestate_headers sig_defect_headers
+clear all_elements_out all_defects_cell all_cs_out all_defects_out all_defects_cell all_defect_headers all_elements_headers f4line all_elements_cell sig_cs_cell sig_cs_out element_totals_cell element_totals_headers elements_save_fname
+clear all_chargestate_headers all_cs_cell save_pname sig_chargestate_headers sig_defect_headers
 %%%%%%%%%%%%% end Tasks 1 and 2 (equilib and fullquenching)
 
 

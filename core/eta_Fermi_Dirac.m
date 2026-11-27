@@ -1,67 +1,66 @@
-% Inverts the Fermi-Dirac integral to find eta, assuming a 3D density of states dos = c*sqrt(E-Eg).  Uses root-finding on
-% residual function for forward integral.  eta = (Ef-Ec)/kBT.
-% this means eta is positive if Ef is above Ec and negative if it is in the
-% gap
-% n, Nc3D must be scalars.  Note this will work for holes too - up
-% to user to change eta into Ef relatie to the right band.
-
-
 function [eta] = eta_Fermi_Dirac(n, Nc3D)
-
-if ~isscalar(n) || ~isscalar(Nc3D)
-    error('n and Nc3D must be scalars')
-elseif n<0 || ~isreal(n)
+% function [eta] = eta_Fermi_Dirac(n, Nc3D)
+% Inverts the Fermi-Dirac integral of order 1/2 for a 3D density of states
+% dos = c*sqrt(E-Ec): finds eta = (EF-Ec)/kBT with n = Nc3D*F_{1/2}(eta)
+% (see n_Fermi_Dirac.m).  eta is positive if EF is above Ec and negative if
+% it is in the gap.  This works for holes too - it is up to the user to
+% turn eta into EF relative to the right band.
+%
+% n can be a scalar or an array of any shape; Nc3D is a scalar or an array
+% of the same size.  n = 0 gives eta = -Inf.
+%
+% Method (vectorized):
+%   r = n/Nc3D < exp(-2): exact series eta = ln(r) + sum_k A_k r^k from the
+%       inversion of the series of F_{1/2} (the first four A_k are the
+%       Joyce-Dixon coefficients); 7 terms give full double precision here
+%   otherwise: Newton iteration on ln(F_{1/2}) (concave, monotone), started
+%       from the series or from the degenerate limit (3*sqrt(pi)*r/4)^(2/3)
+isBadN = any(n(:) < 0) || ~isreal(n);
+if isBadN
     error('n must be a non-negative real number');
-elseif Nc3D<0 || ~isreal(Nc3D)
+end
+isBadNc = any(Nc3D(:) < 0) || ~isreal(Nc3D);
+if isBadNc
     error('Nc3D must be a non-negative real number');
 end
+sz = size(n);
+r = n(:)./Nc3D(:);
+eta = -Inf(size(r));
+A = [0.35355339059327376 -0.0049500897298752548 0.00014838577128872334 -4.4256301189967067e-6 1.0063616447483109e-7 -4.2724054185732815e-10 -1.1749265319309478e-10];
 
-% sz_n = size(n);
-% if ~all(sz_n==size(Nc3D))
-%     error('n and Nc3D have to be same shape')
-% elseif min(sz_n)~=1
-%     error('n and Nc3D have to be vectors')
-% end
-%
-% % Initialize output
-% eta = zeros(sz_n);
-
-% Set options for fzero outside the for loop
-options = optimset('TolX', 1e-12, 'Display', 'off');
-
-
-% for i = 1:max(sz_n)
-
-
-
-% Highly Degenerate - n>>NCD
-if n <= Nc3D
-    eta_guess = log(n / Nc3D);
-elseif n > Nc3D
-    eta_guess = (3/4*sqrt(pi) * n/Nc3D)^(2/3);
-end
-
-% Define residual function
-residual = @(eta_test) n_Fermi_Dirac(eta_test, Nc3D) - n;
-
-% Find the root
-try
-    eta = fzero(residual, eta_guess, options);
-catch
-    % If single guess fails
-    % eta_lower = min(eta_guess - 10, -20);
-    % eta_upper = max(eta_guess + 10, 50);
-    eta_lower = eta_guess - 20;
-    eta_upper = eta_guess + 20;
-    try
-        eta = fzero(residual, [eta_lower, eta_upper], options);
-    catch
-        eta_lower = eta_lower - 20;
-        eta_upper = eta_upper + 20;
-        eta = fzero(residual, [eta_lower, eta_upper], options);
+ser = (r > 0) & (r < exp(-2));
+hasSer = any(ser);
+if hasSer
+    rs = r(ser);
+    rk = rs;
+    ds = zeros(size(rs));
+    for k = 1:numel(A)
+        ds = ds + A(k)*rk;
+        rk = rk.*rs;
     end
+    eta(ser) = log(rs) + ds;
 end
 
-% end % for loop
-
-end  %function
+nw = r >= exp(-2);
+hasNw = any(nw);
+if hasNw
+    rn = r(nw);
+    lr = log(rn);
+    en = (3*sqrt(pi)*rn/4).^(2/3);
+    small = rn < 1;
+    en(small) = lr(small) + rn(small)/sqrt(8);
+    for it = 1:60
+        [F, Fm] = n_Fermi_Dirac(en, 1);
+        step = (log(F) - lr).*F./Fm;
+        step = max(min(step, 5), -5);
+        en = en - step;
+        stepmax = max(abs(step));
+        isDone = stepmax < 1e-13;
+        if isDone
+            break
+        end
+    end
+    eta(nw) = en;
+end
+eta = reshape(eta, sz);
+end

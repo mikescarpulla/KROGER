@@ -1,0 +1,155 @@
+function out = D3RP_postprocess(sol, model, conditions, defects)
+% Derived quantities at every output time k (the mesh can change in time
+% because the surfaces grow, so profiles are stored per output time in
+% out.prof(k)):
+%   prof(k).x_um      material coordinate (um); the original front surface is 0
+%   prof(k).depth_um  depth below the current front surface (um)
+%   prof(k).C         J x Ns concentrations (cm^-3)
+%   prof(k).psi       electrostatic potential (V)
+%   prof(k).EC, EV    local band edges (eV, KROGER scale: EC = Ec(T) - psi)
+%   prof(k).EFn, EFp  quasi-Fermi levels (eV) of the first band electron and
+%                     the first band hole in conditions.carrier_names
+%   prof(k).EF_carriers  J x K quasi-Fermi level of every electronic carrier
+%   prof(k).Cfam      J x nfam total concentration of each defect family
+%   prof(k).mu_O, mu_Ga  local element chemical potentials (eV) backed out
+%                     from the O-vacancy/O-interstitial and Ga-vacancy/
+%                     Ga-interstitial populations (concentration-weighted
+%                     averages of mu_el = (eta_i + q_i*EFn)/dm_i)
+% Time series (1 x nt unless noted):
+%   areal_fam (nfam x nt) depth-integrated family totals over the simulated
+%                     domain (cm^-2; the half wafer when symmetric)
+%   Q_bulk, sigma_L, sigma_R, Q_total  space charge, surface charges and
+%                     total charge (C/cm^2; Q_total ~ 0 for a neutral wafer)
+%   Sn_total          Sn atoms in the domain (cm^-2; conserved)
+%   growth_L_nm, growth_R_nm  surface advance from Ga conservation (nm)
+%   Ga_to_surface     Ga atoms delivered to each surface (cm^-2, 2 x nt)
+%   Ga_balance_error  [Ga delivered to surfaces] - [Ga removed from crystal]
+%                     (cm^-2; checks Ga conservation of the discretization)
+kT = conditions.kB*conditions.T_anneal;
+b = model.bands;
+Ns = model.Ns;
+nv = Ns + 1;
+nt = numel(sol.t);
+nfam = numel(model.fam_names);
+iO = find(strcmp(defects.element_names, 'O'));
+iGa = find(strcmp(defects.element_names, 'Ga'));
+iSn = find(strcmp(defects.element_names, 'Sn'));
+natO = local_native(model, iO);
+natGa = local_native(model, iGa);
+epsS = conditions.eps_r*conditions.eps0;
+e = conditions.q;
+c0 = conditions.solver.c_shift;
+ie = model.ie;
+ih = model.ih;
+icar = model.icar;
+hasRight = ~sol.mesh_final.symmetric;
+out.t = sol.t;
+out.areal_fam = zeros(nfam, nt);
+out.Q_bulk = zeros(1, nt);
+out.sigma_L = zeros(1, nt);
+out.sigma_R = zeros(1, nt);
+out.Q_total = zeros(1, nt);
+out.Sn_total = zeros(1, nt);
+out.vR = zeros(1, nt);
+for k = 1:nt
+    x = sol.Xc{k};
+    J = numel(x);
+    hh = diff(x);
+    V = zeros(1, J);
+    V(1:end-1) = V(1:end-1) + hh/2;
+    V(2:end) = V(2:end) + hh/2;
+    Y = reshape(sol.Yc{k}(1:nv*J), nv, J);
+    phi = Y(1, :);
+    c = max(exp(Y(2:end, :)) - c0, 0);
+    u = log(max(c, 1e-300));
+    psi = phi*kT;
+    % quasi-Fermi level of every electronic carrier (local level E_k - psi)
+    xc = u(icar, :) - model.lnN(icar);
+    [dc_, ~] = carrier_degeneracy(xc, model.car_is_band, model.car_degen, conditions);
+    EFcar = (model.car_E - psi) + model.car_sgn.*(kT*(xc + dc_));
+    EFn = EFcar(ie, :);
+    EFp = EFcar(ih, :);
+    Cfam = zeros(J, nfam);
+    for f = 1:nfam
+        Cfam(:, f) = sum(c(model.fam_members{f}, :), 1)';
+        out.areal_fam(f, k) = sum(Cfam(:, f)'.*V);
+    end
+    eta = model.g + kT*(u - model.lnN) + model.q*psi;
+    eta(ie, :) = EFn;
+    P.x_um = x'*1e4;
+    P.depth_um = (x' - x(1))*1e4;
+    P.C = c';
+    P.psi = psi';
+    P.EC = (b.Ec - psi)';
+    P.EV = (b.Ev - psi)';
+    P.EFn = EFn';
+    P.EFp = EFp';
+    P.EF_carriers = EFcar';
+    P.Cfam = Cfam;
+    P.mu_O = local_mu(eta, c, natO, model, iO, EFn)';
+    P.mu_Ga = local_mu(eta, c, natGa, model, iGa, EFn)';
+    hasPpt = isfield(model, 'ppt_index');
+    if hasPpt
+        % precipitates of each type: number density, units held, mean radius
+        np = numel(model.pz);
+        P.ppt_number = zeros(J, np);
+        P.ppt_units = zeros(J, np);
+        P.ppt_mean_radius_nm = zeros(J, np);
+        for p = 1:np
+            ipp = model.ppt_index(model.pz(p).off + (1:model.pz(p).nz));
+            P.ppt_number(:, p) = sum(c(ipp, :), 1)';
+            P.ppt_units(:, p) = (model.pz(p).units'*c(ipp, :))';
+            nbar = P.ppt_units(:, p)./max(P.ppt_number(:, p), 1e-300);
+            P.ppt_mean_radius_nm(:, p) = 1e7*model.pT(p).r1*nbar.^(1/3);
+        end
+    end
+    out.prof(k) = P;
+    rho = model.q'*c;
+    out.Q_bulk(k) = e*sum(rho.*V);
+    % charge held in the surface states (Gauss's law with zero field outside)
+    out.sigma_L(k) = -epsS*(psi(2) - psi(1))/hh(1) - e*V(1)*rho(1);
+    if hasRight
+        out.sigma_R(k) = epsS*(psi(J) - psi(J-1))/hh(J-1) - e*V(J)*rho(J);
+    end
+    out.Q_total(k) = out.Q_bulk(k) + out.sigma_L(k) + out.sigma_R(k);
+    hasSn = ~isempty(iSn);
+    if hasSn
+        out.Sn_total(k) = sum((model.dm(:, iSn)'*c).*V);
+    end
+    if hasRight
+        out.vR(k) = sol.Yc{k}(end)*kT;
+    end
+end
+out.growth_L_nm = 1e7*sol.surface_growth_cm(1, :);
+out.growth_R_nm = 1e7*sol.surface_growth_cm(2, :);
+out.Ga_to_surface = sol.Ga_to_surface_cm2;
+out.Ga_balance_error = sum(sol.Ga_to_surface_cm2, 1) + (sol.Ga_deficit_cm2 - sol.Ga_deficit_cm2(1));
+end
+
+
+function idx = local_native(model, iel)
+idx = [];
+for i = 1:model.Ns
+    row = model.dm(i, :);
+    nz = find(row ~= 0);
+    isSingle = (numel(nz) == 1) && (model.carrier(i) == 0) && (model.code(i) > 0);
+    if isSingle
+        isEl = nz == iel;
+        if isEl
+            idx(end+1) = i;
+        end
+    end
+end
+end
+
+
+function mu = local_mu(eta, c, idx, model, iel, EFn)
+noIdx = isempty(idx);
+if noIdx
+    mu = NaN(1, size(c, 2));
+    return
+end
+est = (eta(idx, :) + model.q(idx).*EFn)./model.dm(idx, iel);
+w = c(idx, :);
+mu = sum(est.*w, 1)./sum(w, 1);
+end

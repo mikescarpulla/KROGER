@@ -107,7 +107,7 @@ end
 
 % these two need to be 4D arrays - hold all the chargestates and defects at
 % each computed temperature for each i,j
-SQ_dark_sol.chargestates = zeros(dummy_conditions.SQ_num_chardists, dummy_conditions.SQ_num_Trates, max_possible_SQ_T_values, dummy_defects.num_chargestates);  % char. dimensions in rows, defects or chargestates in columns.
+SQ_dark_sol.cs = zeros(dummy_conditions.SQ_num_chardists, dummy_conditions.SQ_num_Trates, max_possible_SQ_T_values, dummy_defects.num_cs);  % char. dimensions in rows, defects or chargestates in columns.
 SQ_dark_sol.defects = zeros(dummy_conditions.SQ_num_chardists, dummy_conditions.SQ_num_Trates, max_possible_SQ_T_values, dummy_defects.num_defects);
 
 %% end initializing SQ_dark_sol
@@ -142,10 +142,13 @@ for i = 1:working_conditions.SQ_num_chardists
 
         defects_Tfreeze_this_ij = zeros(1,dummy_defects.num_defects);
         % loop over all the defects in the model using k
+        % cs_Do and cs_Emigration are stored per chargestate; until chargestate-specific
+        % values are available every chargestate of a defect has the same values, so the
+        % freezing temperature of defect k uses those of its first chargestate
         for k = 1:dummy_defects.num_defects
 
             % compute the Tfreezes for each defect and round them to nearest degree K
-            defects_Tfreeze_this_ij(k) = round(SQ_find_Tfreeze_diffusion(working_conditions.SQ_lin_or_exp, working_conditions.SQ_T_start, working_conditions.SQ_T_end, working_conditions.SQ_chardists(i), working_conditions.SQ_Trates(j), dummy_defects.cs_Do(k), dummy_defects.cs_Emigration(k)));
+            defects_Tfreeze_this_ij(k) = round(SQ_find_Tfreeze_diffusion(working_conditions.SQ_lin_or_exp, working_conditions.SQ_T_start, working_conditions.SQ_T_end, working_conditions.SQ_chardists(i), working_conditions.SQ_Trates(j), dummy_defects.cs_Do(dummy_defects.cs_indices_lo(k)), dummy_defects.cs_Emigration(dummy_defects.cs_indices_lo(k))));
 
             % check if the calculated Tfreeze value is outside of the Tmax to Tmin range, set it to the nearby boundary value if it is.
             % additionally, if the defect is frozen for all temperatures, set its Tfreeze to the max one
@@ -291,7 +294,7 @@ for i = 1:working_conditions.SQ_num_chardists
 
             % build up the solution structure vs ij for this value
             % of l.  4D arrays for chargestates and defects
-            SQ_dark_sol.chargestates(i,j,l,:) = partial_SQ_sol.chargestates;
+            SQ_dark_sol.cs(i,j,l,:) = partial_SQ_sol.cs;
             SQ_dark_sol.defects(i,j,l,:) = partial_SQ_sol.defects;
 
             % 3D arrays
@@ -390,7 +393,7 @@ ylim([12 19])
 SQ_dark_sol.l_value_for_defects_cs = num_unique_temps_this_ij;
 
 % 4D arrays for chargestates and defects
-SQ_dark_sol.chargestates = SQ_dark_sol.chargestates(:,:,1:max_num_actual_unique_Ts_for_all_ij,:);
+SQ_dark_sol.cs = SQ_dark_sol.cs(:,:,1:max_num_actual_unique_Ts_for_all_ij,:);
 SQ_dark_sol.defects = SQ_dark_sol.defects(:,:,1:max_num_actual_unique_Ts_for_all_ij,:);
 
 % 3D arrays

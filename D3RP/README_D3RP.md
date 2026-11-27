@@ -1,0 +1,419 @@
+# D3RP — Defect Drift Diffusion Reaction Poisson in 1D (β-Ga₂O₃, KROGER2 framework)
+
+This folder adds a 1D, isothermal, time-dependent simulator to KROGER2. It tracks point defects (every charge state), electrons, holes and self-trapped holes (STH) across a wafer during an anneal. It reads the KROGER defect database `.mat` format (struct `defects`) and uses the same conventions: formation energies `cs_Eform + q·EF − dm·μ − ΔG_vib`, the 0 K-VBM energy scale, T-dependent bands, and thermochemical μ from KROGER's G functions. The reaction network is read from a reaction database (struct `rxns`), the format started in the development version of KROGER (`SQ_rxns_development`). Poisson's equation is solved fully coupled with every continuity equation.
+
+## Quick start
+
+1. Put this folder on the MATLAB path (it lives inside the KROGER repository).
+2. (Optional) rebuild the defect database: `D3RP_Build_Ga2O3_Database.m` reads `..\Ga2O3\Ga2O3_Varley_all_defects_new_092724.mat` and writes `Ga2O3_D3RP_defects_11262026.mat`.
+3. (Optional) rebuild or curate the reaction database: `D3RP_Build_Ga2O3_Reactions.m` generates the standard network, lets you edit it (USER EDITS section), and writes `Ga2O3_rxns_11262026.mat`.
+4. Edit the four `D3RP_Set_Ga2O3_*` scripts, then run `D3RP_Ga2O3_Master_Script.m`.
+5. Results are saved to `D3RP_Ga2O3_T..._pO2_..._t...s.mat`. The file holds `D3RP_sol` (results), `conditions`, `defects` and `rxns` as separate variables. Plot with `D3RP_plot_results(D3RP_sol, defects, conditions)`.
+
+Pre-built copies of both databases are included.
+
+## Where each quantity lives (single source of truth)
+
+Every input quantity is stored in exactly one place. The code reads it from there when it is needed and never copies it into another struct. Nothing computed during a run is written back into `conditions`, `defects` or `rxns`.
+
+| Struct | Holds | Built by |
+|---|---|---|
+| `conditions` | constants, T, pO₂, bands, statistics flags, ε, site densities, the electronic-carrier list (`carrier_*` vectors: kinds, levels, DOS ratios, sites, masses, mobilities), geometry, boundary conditions, solver controls, run-time kinetic options | the `Set_*` scripts |
+| `defects` | per chargestate: q, E_form, dm, site prefactors, D₀, E_m, diffusion mediator. Per defect: complex constituents, relaxation parent | defect DB builder |
+| `rxns` | the reaction network and every reaction parameter: σ, k₀, capture radii, barriers (incl. V_Ga relaxation and STH trapping), kb model | reaction DB builder |
+| `model` | derived only: species list, g(T), N(T), D(T), band edges at T, sparse stoichiometry, rate constants at T | `kinetic_network` (rebuilt for each run, never saved) |
+| `D3RP_sol` | results only (profiles, time series, initial state, solver statistics) | `D3RP_run_anneal` |
+
+Consequences:
+
+- The SRH cross sections and the V_Ga relaxation barrier have moved from the defect database into `rxns`.
+- The STH self-trapping barrier is in `rxns`. The STH level (`carrier_dE`, 0.4 eV above E_v) is in `conditions`; the detrapping barrier (0.5 eV) follows by detailed balance.
+- `rxns` does not store reaction free energies. With detailed balance they come from the defect database alone. `rxns_print` computes and prints them on demand.
+- `D3RP_sol` no longer contains `model`, `conditions` or `mesh` copies. Species names come from `kinetic_species(defects, conditions, conditions.T_anneal)`.
+- Inside `conditions`, `EcRef` and `EvT_fraction` are gone; they were copies of `EgRef` and `1 − EcT_fraction`.
+- The defect database uses the current KROGER names (`cs_names`, `num_cs`, `cs_q`, `cs_Eform`, `cs_indices_lo/hi`, `cs_tot_prefactor`, `cs_Do`, `cs_Emigration`, ...); no alias fields are written. `defects_db_load` still reads every older naming.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `D3RP_Ga2O3_Master_Script.m` | top-level script: constants → databases → conditions → run → save/plot |
+| `D3RP_Set_Ga2O3_Material_Conditions.m` | bands (Varshni, Ec/Ev partition), Nc/Nv, statistics flag, ε, masses, mobilities, site densities, STH sites and E_relax |
+| `D3RP_Set_Ga2O3_Thermo_Conditions.m` | T_anneal, pO₂ at each face, μ from thermochemistry, initial state, fixed Sn |
+| `D3RP_Set_Ga2O3_Kinetic_Conditions.m` | defects to simulate, mediated-diffusion switch |
+| `D3RP_Ga2O3_QFL_Master_Script.m`, `D3RP_Set_Ga2O3_QFL_Conditions.m`, `D3RP_qfl_steady_state.m` | quasi-Fermi-level engine: steady-state defect chargestates and self-trapped carriers for given EF_n, EF_p (see below) |
+| `D3RP_initial_bulk.m` | 0D bulk state at any T: equilibrium, full quench or user totals (used by the anneal and by the QFL engine) |
+| `D3RP_Set_Ga2O3_Geometry_BC_Solver.m` | thickness, mesh, symmetry, surface E_F, surface exchange, surface growth, output times, solver controls |
+| `D3RP_Build_Ga2O3_Database.m` | builds the defect database (KROGER format plus diffusion fields) |
+| `D3RP_Build_Ga2O3_Reactions.m` | builds and curates the reaction database |
+| `D3RP_chem_potentials.m` | μ_O, μ_Ga from G_O2, G_Ga2O3, G_Ga (Ga2O3 thermochemistry) |
+| `D3RP_surface_bc.m`, `D3RP_mesh.m`, `D3RP_initial_profile.m` | boundary values, mesh, t = 0 state with band bending |
+| `D3RP_assemble.m` | residual and analytic Jacobian of the coupled system |
+| `D3RP_transient.m` | BDF2/BDF1 time stepping, chord-Newton, error control, Ga bookkeeping, moving surface |
+| `D3RP_postprocess.m`, `D3RP_plot_results.m` | band diagrams, quasi-Fermi levels, family totals, local μ, conservation checks |
+| KROGER `core`: `carrier_list.m`, `carrier_concentrations.m`, `carrier_degeneracy.m`, `carrier_lnr_from_eta.m`, `carrier_legacy_totals.m`, `n_Fermi_Dirac.m`, `eta_Fermi_Dirac.m` | shared carrier statistics and Fermi–Dirac functions (also used by KROGER's equilibrium and full-quench solvers); the master and build scripts add `..\core` to the path |
+| KROGER `core`: `defects_db_load.m`, `defects_db_new/_add_defect/_finalize.m`, `defects_db_insert_intermediates.m` | load and normalize a defect database (every naming generation → current names), build a kinetic database, insert the metastable intermediates of negative-U centers |
+| KROGER `core`: `rxns_new/_add/_finalize/_find/_print/_code/_reserved/_energetics/_load/_generate/_default_sigma.m` | the reaction database (shared with the 0D kinetic SQ) |
+| KROGER `core`: `kinetic_species.m`, `kinetic_network.m`, `kinetic_network_at_T.m`, `kinetic_band_params.m`, `kinetic_mediated_reactions.m`, `kinetic_reaction_rates.m`, `kinetic_reaction_jacobian.m`, `kinetic_bernoulli.m` | species at T, reaction network and rate constants at T (and its fast re-evaluation at another T), mass-action rates and their Jacobian |
+| KROGER `core`: `kinetic_equilibrium.m`, `kinetic_fullquench.m`, `kinetic_qe_concentrations.m` | KROGER-type bulk equilibrium (fixed totals allowed), full quench, electronic quasi-equilibrium on the network species |
+| KROGER `core`: `ppt_new/_setup/_at_T/_rates/_sink_strength/_attach/_initial/_face_factors.m` | precipitates (clusters) with size-resolved nucleation, growth and dissolution (see below) |
+
+## Physics
+
+**Species.** Every electronic carrier of the carrier list (default e⁻, h⁺, STH₁, STH₂) and every chargestate of every simulated defect. Each has charge q, prefactor N, standard energy g(T) and diffusivity D. For defects, N = `cs_tot_prefactor` and D = `cs_Do`·exp(−`cs_Emigration`/kT); band carriers use D = μkT/q (Einstein); localized carriers use a hopping D (default immobile).
+
+**Electronic carriers** (`conditions.carrier_*`, shared with KROGER through `core/carrier_list.m`). Any number of each kind, specified as parallel vectors in `conditions`:
+
+| Field | Meaning |
+|---|---|
+| `carrier_names` | species names, also used in `rxns` |
+| `carrier_kind` | 'band' (3D parabolic band, F₁/₂) or 'localized' (small polaron / self-trapped carrier, at most one per site) |
+| `carrier_q` | −1 (electron-like) or +1 (hole-like) |
+| `carrier_band_ref`, `carrier_dE` | level = E_c or E_v plus dE, in electron energy: +E_relax above E_v for an STH, −E_relax below E_c for an STE, +ΔE above E_c for a higher CB valley |
+| `carrier_N_ratio` | band carriers: DOS = ratio·N_c or ratio·N_v (valley DOS, heavy/light-hole split) |
+| `carrier_site_index`, `carrier_degen` | localized carriers: site density `num_sites(index)` and the degeneracy g of an occupied site |
+| `carrier_mstar_th`, `carrier_mu300`, `carrier_mu_Texp` | band carriers (D3RP only): thermal-velocity mass, mobility at 300 K, its T exponent |
+| `carrier_hop_D0`, `carrier_hop_Em` | localized carriers (D3RP only): hopping diffusion (0 = immobile) |
+
+Statistics for localized carriers: lattice gas, c = N_sites·g·e^η/(1 + g·e^η). The activity correction is δ = −ln(1 − c/N_sites) in closed form, so c can never exceed the site density. Every reaction that produces a carrier is reduced by exp(−δ): Pauli blocking for band carriers, site exclusion for localized ones. This keeps detailed balance exact for every carrier kind. The default network couples each listed carrier automatically (see Reactions).
+
+The default database contains:
+
+- the unrelaxed vacancies V_Ga1 and V_Ga2
+- the three split vacancies of the Varley database: V_Ga1,ib and V_Ga1,ic (relax from V_Ga1) and V_Ga2,ia (relaxes from V_Ga2), all in charge states +1 … −3
+- V_O1, V_O2, V_O3 in charge states +2, +1, 0
+- Ga_i³⁺
+- O_i in charge states 0, −1, −2 (Varley database)
+- Sn_Ga in charge states +1 and 0
+- six complexes from the Varley database: V_Ga2–Sn, V_Ga1,ib–Sn, V_Ga1,ic–Sn, Sn–V_O3, V_Ga1,ib–V_O1 and O_i–Sn
+
+In total: 66 species and 205 reactions.
+
+**Driving forces.** Every species moves down the gradient of its own electrochemical potential:
+
+  η_i = g_i + kT[ln(c_i/N_i) + δ_i] + q_i ψ,  J_i = −(D_i c_i/kT) ∇η_i
+
+δ_i is the Fermi–Dirac degeneracy correction, nonzero only for band carriers. In local equilibrium η_i = Σ_k dm_ik μ_k(x) − q_i E_F(x), so the same fluxes are diffusion down ∇μ_O, ∇μ_Ga and ∇E_F weighted by composition and charge. `D3RP_postprocess` reports the local μ_O(x,t) and μ_Ga(x,t) backed out from the V_O/O_i and V_Ga/Ga_i populations.
+
+**Mediated diffusion** (`conditions.mediated_diffusion_flag = 'On'`; default 'Off'). This is the KROGER SQ approach for defects that move by exchange with another defect (e.g. Sn_Ga with V_Ga). A chargestate whose `cs_diffusion_mediator_name` is set (a chargestate name, or a defect name for all its chargestates) diffuses with
+
+  D_eff(x,t) = cs_Do·exp(−cs_Emigration/kT) · a_med(x,t)
+
+- With `mediated_diffusion_norm = 'site_fraction'`, a_med = Σ c_m/N_m, the mediator site fraction; cs_Do is then the D at unit mediator site fraction.
+- With `'concentration'`, a_med = Σ c_m, the literal SQ-draft form; cs_Do then has units of cm⁵/s.
+
+The face value is the average of the two nodes. Diffusion-limited reactions of a mediated species use D_eff, so their kf and kb scale with the local mediator. Mediation changes mobility only, never thermodynamics: with it on, the kinetics change but the equilibrium state is the same. KROGER SQ files that give the mediator as `cs_diffusion_mediator_index` are converted to names on load.
+
+Mediated diffusion neglects the flux of the mediator that the exchange carries. When that matters, model the mobile pair explicitly instead: make the complex (e.g. V_Ga2–Sn) mobile in the defect database. It then forms and dissociates by reaction and diffuses with its own D.
+
+**Poisson.** −∇·(ε∇ψ) = e Σ q_i c_i, solved simultaneously with all species (no Gummel splitting).
+
+**Carrier statistics.** `Boltz_or_FD_flag`:
+
+- 'Boltz': Boltzmann everywhere.
+- 'FD': full Fermi–Dirac F₁/₂ everywhere (the setting KROGER's Ga₂O₃ scripts use).
+- 'Hybrid': Boltzmann unless a quasi-Fermi level is within `FD_threshold_kT` (3 kT) of its band edge, full FD inside that, and a C¹ smoothstep blend over `FD_blend_kT` (1 kT) between.
+
+Transport uses the generalized Scharfetter–Gummel flux with the degeneracy correction. Reactions are Pauli-blocked: every direction is multiplied by exp(−δ) for each band carrier it produces, so detailed balance stays exact for degenerate carriers. The same δ(x) is used in transport, reactions, boundary values and the equilibrium solvers, so every option is internally consistent (exact equilibrium with respect to its own statistics).
+
+**Assessment of the hybrid statistics.** Boltzmann overestimates n relative to FD by 0.09 % at η = (E_F − E_c)/kT = −6, 0.24 % at −5, 0.65 % at −4, 1.7 % at −3, 4.7 % at −2, 12 % at −1 and 31 % at 0. The hybrid therefore differs from full FD by at most 0.65 %, at η = −4, the Boltzmann side of the blend. That corresponds to an E_F error of ≤ 0.0065 kT (0.7 meV at 1000 °C).
+
+The hybrid's speed advantage was measured on the 650 µm, 1000 °C, 1 h case:
+
+- **Cost per evaluation.** Below r = n/Nc = e⁻² the exact inverse of F₁/₂ is evaluated by its power series in r (seven exact coefficients, machine precision; the first four are the Joyce–Dixon coefficients). Newton is used only closer to the band. With that, full FD costs the same per residual/Jacobian evaluation as the hybrid (3.1 ms / 28 ms for 173 nodes).
+- **Whole run.** Full FD took 263 s, 463 steps and 1900 LU factorizations; the hybrid took 195–202 s, 460 steps and 1463. The difference comes from Newton convergence along the step sequence (40 vs 26 Newton failures), not from evaluating the statistics; the cause has not been isolated.
+- **Results.** Bulk E_F agrees to 0.01 meV, surface growth is 1.3848 vs 1.3874 nm, and all concentrations agree within 1.4×10⁻³. For comparison, two FD runs whose statistics agree to 10⁻¹⁵ differ by 9×10⁻⁴, so the hybrid-vs-FD difference is at the level set by the time-integration tolerance (rtol = 0.02).
+
+Conclusion: for these anneals the hybrid is about 30 % faster, and its error is below the integration tolerance and below 0.7 meV in E_F by construction. It remains the default. Use 'FD' for strongly degenerate cases or when D3RP must match KROGER's 0D 'FD' results exactly.
+
+**Fermi–Dirac functions: shared with KROGER.** D3RP now uses KROGER's own `core/n_Fermi_Dirac.m` and `core/eta_Fermi_Dirac.m`, vectorized with their call signatures unchanged:
+
+- `n_Fermi_Dirac` keeps the Mohankumar–Natarajan algorithm for −2 ≤ η ≤ 40, uses the exact alternating series below −2 and the Sommerfeld expansion above 40, and returns dn/dη = N·F₋₁/₂ as a second output.
+- The Sommerfeld branch matters: the cost of the pole correction grows like √η. Newton iterates in the transport solver can briefly reach η ~ 10⁴, which had made a short anneal 3× slower.
+- `eta_Fermi_Dirac` uses the exact inverse series for n/N < e⁻² and Newton otherwise.
+- Against the previous scalar versions they agree to 4e-13 (F₁/₂) and 2e-12 (inverse), and are 80× and 30× faster on vectors.
+
+The carrier statistics (`carrier_degeneracy`, `carrier_lnr_from_eta`) are also core functions, so KROGER's equilibrium and full-quench solvers and D3RP use the same code.
+
+### Reactions
+
+The network is exactly the open, non-frozen reactions of the `rxns` database. Mass action applies: rate = kf·Π c_reac^ν − kb·Π c_prod^ν.
+
+The forward rate constant is set by `rate_type`:
+
+| `rate_type` | kf | use |
+|---|---|---|
+| `'diffusion'` | 4π r_c (D_A + D_B)·f_C·exp(−E_a/kT) | encounter-limited reactions of two mobile species; e⁻ or h⁺ may be one of them (D from the mobility) |
+| `'SRH'` | σ v_th·exp(−E_a/kT), v_th = (3kT/m*_th)^½ of the e⁻ or h⁺ reactant | band-carrier capture parameterized by a cross section |
+| `'arrhenius'` | k₀·exp(−E_a/kT) | unimolecular steps (relaxation, self-trapping), band-to-band (k₀ = B), or any fitted rate |
+
+f_C = δ/(e^δ − 1), with δ = q_A q_B e²/(4πε kT r_c). This is the Debye–Smoluchowski factor, switched by `coulomb_flag`.
+
+The reverse rate is set by `kb_mode`:
+
+- `'DetailedBalance'` (default): kb = kf·ΠN_reac/ΠN_prod·exp[(Σg_prod − Σg_reac)/kT], using the defect-database energies.
+- `'Eb_attempt'`: kb = kb_k0·exp(−E_b/kT), with E_b = Σg_reac − Σg_prod. This uses the binding energy literally as the dissociation barrier, but it is not detailed balanced.
+- `'delta_G'`: detailed balance with a user-specified standard reaction free energy `rxns.delta_G` (the SQ-draft convention, K_eq = exp(−ΔG/kT) in activities c/N).
+
+With detailed balance, the binding energy of a complex appears as the extra activation for dissociation, on top of the migration barrier inside kf.
+
+The standard network (`rxns_generate`) contains:
+
+1. **SRH capture/emission** between adjacent chargestates, `rate_type 'SRH'`, for every band carrier: X^q + e_k ⇌ X^(q−1) and X^(q−1) + h_k ⇌ X^q, each with the v_th of that band. Emission follows from detailed balance, e.g. e_n = σ_n v_th N_c exp[−(E_c − ε(q/q−1))/kT] × degeneracy ratio.
+2. **Band-to-band** e + h ⇌ 0.
+3. **Interband / intervalley transfer** between band carriers of the same sign (if more than one band is listed), fast arrhenius.
+4. **Self-trapping** of every localized carrier from every band carrier of the same sign, e.g. h ⇌ STH_k with kf = ν₀exp(−0.1 eV/kT). With g_STH = −(E_v + 0.4 eV), detailed balance gives the 0.5 eV detrapping activation.
+5. **Polaron recombination** of every localized carrier with every band carrier of opposite sign (STH + e ⇌ 0, STE + h ⇌ 0), `'SRH'` with the polaron's cross section.
+6. **Relaxation** of unrelaxed V_Ga into its split configurations.
+7. **Complex formation** A^qa + B^qb ⇌ AB^(qa+qb) for all charge combinations with at least one mobile partner, diffusion limited.
+8. **Frenkel pairs** V^q + I^q′ ⇌ (q+q′) h⁺ (or e⁻; the first band hole/electron of the list), for V_Ga/Ga_i and V_O/O_i.
+
+### Carrier capture: cross section or diffusion limited?
+
+Capture of a band carrier by a defect and the reaction of two defects are both encounter problems: the carrier must reach the defect, and the encounter must then end in capture. The two parameterizations describe the same rate in different limits.
+
+**Diffusion limit.** The carrier's diffusivity follows from its mobility by the Einstein relation, D = μkT/q, and μ = qτ_m/m*. With the rms thermal speed v_th = (3kT/m*)^½, D = v_th²τ_m/3 = λv_th/3, where λ = v_thτ_m is the momentum mean free path. The Smoluchowski encounter rate on a capture sphere of radius R is
+
+  k_D = 4πR D = (4π/3) R λ v_th
+
+so in this limit the equivalent capture cross section is σ_D = k_D/v_th = (4π/3)Rλ. For a Coulomb-attractive center, R is set by the Coulomb field: with the Debye–Smoluchowski factor, k → 4π r_o D for r_o ≫ r_c, where r_o = |q_A q_B| e²/(4πε kT) is the Onsager radius. For a singly charged center this is the Langevin rate eμ/ε.
+
+**Ballistic limit.** If λ ≫ R, the carrier crosses the capture region without scattering. The encounter rate is then limited by kinetic theory, k ≈ πR² v_th, and does not depend on the mobility. This is the regime the SRH form σv_th represents directly.
+
+**Sticking probability.** An encounter must also dissipate the binding energy, by multiphonon emission or a cascade through excited states. The measured σ contains this probability, including any multiphonon barrier E_a (σ = σ_∞ exp(−E_a/kT)). That part is not a transport property.
+
+**Combined.** A standard interpolation (Collins–Kimball; Lax for cascade capture) treats encounter and capture as resistances in series:
+
+  1/k = 1/k_D + 1/(σ v_th)
+
+The cross section is therefore not free: the effective σv_th can never exceed the diffusion-limited encounter rate k_D (with the Coulomb factor).
+
+**Numbers for β-Ga₂O₃ with the present parameters** (m*_th,e = 0.28, μ_n(300 K) = 150 cm²/Vs, m*_th,h = 3, μ_p(300 K) = 5 cm²/Vs, μ ∝ T^−1.5, ε_r = 10):
+
+| | T | μ (cm²/Vs) | D (cm²/s) | v_th (cm/s) | λ (nm) | r_o (nm) | 4π r_o D (cm³/s) | equivalent σ (cm²) |
+|---|---|---|---|---|---|---|---|---|
+| e⁻ | 300 K | 150 | 3.9 | 2.2×10⁷ | 5.3 | 5.6 | 2.7×10⁻⁵ | 1.2×10⁻¹² |
+| e⁻ | 1273 K | 17 | 1.9 | 4.5×10⁷ | 1.2 | 1.3 | 3.1×10⁻⁶ | 6.8×10⁻¹⁴ |
+| h⁺ | 1273 K | 0.57 | 0.063 | 1.4×10⁷ | 0.14 | 1.3 | 1.0×10⁻⁷ | 7.5×10⁻¹⁵ |
+
+- **Electrons:** λ ≈ r_o at both temperatures (λ and r_o both scale as 1/T here). Electron capture by charged centers is therefore between the ballistic and diffusive limits, and neither form alone is exact.
+- **Neutral centers** (R ≈ 5 Å): k_D = 1.2×10⁻⁶ cm³/s for electrons at 1273 K. The default σ_n = 10⁻¹⁵ cm² gives σv_th = 4.5×10⁻⁸, well inside the bound.
+- **Holes:** λ is shorter than a bond length, so hole capture is diffusion limited (and holes self-trap). The default attractive σ_p = 10⁻¹⁴ cm² gives σv_th = 1.4×10⁻⁷ cm³/s, above the hole diffusion limit of 1.0×10⁻⁷ cm³/s. The default hole cross sections should be capped at the diffusion limit, or the hole capture reactions written as `'diffusion'` reactions.
+
+**In the code.** Both parameterizations are available per reaction in `rxns`:
+
+- `'SRH'` with σ (and optionally E_a) for measured or computed cross sections.
+- `'diffusion'` with e⁻ or h⁺ as a reactant and a capture radius. kf = 4π r_c (D_carrier + D_defect)·f_C uses the carrier D from the mobility (Einstein relation), and E_a can carry a multiphonon barrier.
+
+The Einstein relation used for D is the nondegenerate one. For degenerate carriers the generalized relation D = (μkT/q)F₁/₂/F₋₁/₂ applies, which increases D near the band edge; the transport flux already includes this through δ.
+
+### Surfaces, wafer, initial state
+
+**Surfaces.** Each face is held at T_anneal in O₂ at pO₂:
+
+- μ_O = G_O2(T, pO₂)/2 and μ_Ga = (G_Ga2O3 − 3μ_O)/2, capped at G_Ga_ls (Ga-precipitation limit).
+- The surface Fermi level is pinned: `EFs_ref` = 'Ec' (E_c − E_F given), 'Ev', or 'bulk'.
+- Mobile species whose elements all have a finite surface μ are held at surface equilibrium ('Dirichlet') or exchange with velocity v ('Robin').
+- Sn-containing species, STH and immobile species have no-flux conditions, so Sn never leaves.
+- The T-dependent chemical potentials need KROGER's G thermochemistry functions G0_O2_gv / G0_Ga2O3_ls / G0_Ga_ls (or G_*) on the path. They are not distributed with the repository; without them, use `T_dep_matrix_mu_flag = 'Off'` with `mu_O_fixed` and `mu_Ga2O3`.
+
+**Floating wafer, no bias, no current.** The electron electrochemical potential is the same at both faces initially. With identical faces the half wafer is simulated with a mirror plane, and zero total current is exact by symmetry. With different faces, the potential difference V_R between the faces is an extra unknown, fixed by zero total (conduction + ionic + displacement) current. The wafer (semiconductor space charge plus surface-state charge) is neutral by Gauss's law; `Q_total` in the output checks this.
+
+**Ga conservation and surface growth.** Ga that leaves the crystal through a surface (for example by injecting V_Ga) reacts with O₂ to form new Ga₂O₃. The net Ga flux into each surface comes from the discrete balance at the surface node and is integrated with the same BDF formula as the species, so the bookkeeping is exact. The surface advances by ΔN_Ga/n_Ga (n_Ga = 3.82×10²² cm⁻³); for example, 10¹⁸ cm⁻³ V_Ga over 100 µm gives 2.6 nm of new Ga₂O₃. With `surface_growth_flag = 'On'` the mesh grows by fresh surface nodes of size `mesh_h0_nm`. These nodes are Sn-free and in equilibrium with the ambient, so the boundary condition follows the moving surface. A receding surface removes nodes and keeps their Sn. `Ga_balance_error` checks it.
+
+**Initial state.** `init_mode`:
+
+- 'fullquench': KROGER equilibrium at T_init and pO₂_init (e.g. growth), then family totals frozen and chargestates re-equilibrated at T_anneal.
+- 'equilibrium': full equilibrium at T_anneal and pO₂_init.
+- 'user': supply profiles.
+
+At t = 0 the chargestates, carriers and STH are put in electronic quasi-equilibrium with the surface band bending (nonlinear Poisson solve).
+
+## Quasi-Fermi-level engine (0D steady state under illumination or injection)
+
+`D3RP_Ga2O3_QFL_Master_Script.m` → `D3RP_qfl_steady_state(conditions, defects, rxns)`.
+
+**Inputs.**
+
+- Temperature `qfl_T`.
+- Pairs of quasi-Fermi levels: `qfl_EFn_below_Ec` and `qfl_EFp_above_Ev`, or absolute values `qfl_EFn` and `qfl_EFp`.
+- Defect family totals, `qfl_totals_mode`:
+  - 'fullquench': KROGER equilibrium at T_init and pO₂_init, frozen;
+  - 'equilibrium': equilibrium at qfl_T;
+  - 'user': supplied totals.
+
+**What is solved.**
+
+- **Band carriers are fixed.** Every electron-like band carrier of the carrier list follows EF_n, and every hole-like one EF_p (Fermi–Dirac or hybrid statistics).
+- **Unknowns.** The chargestates of every defect and every localized (self-trapped) carrier.
+- **Equations.** Steady state of the electronic reactions of the `rxns` database:
+  - capture and emission between chargestates of one defect, for every band carrier;
+  - self-trapping and detrapping;
+  - polaron recombination.
+
+  Defect totals are held fixed. Rates are the same mass-action, detailed-balance and Pauli/site-exclusion expressions as in the transport model, so any reaction added to `rxns` (cross sections, barriers, extra capture paths) is used automatically.
+- **Frozen reactions.** Reactions that change the identity of a defect (complex formation, Frenkel, relaxation) are not used.
+- **Band-only reactions.** Band-to-band and interband reactions only give the radiative rate U_rad.
+
+**Method.** Newton iteration on w = ln c, with each balance written as ln(inflow) − ln(outflow) and each family constraint as ln(Σc) − ln(C_tot). These are nearly linear in w, so 4–8 iterations converge to 1e-13 even with chargestates spanning hundreds of decades.
+
+**Outputs** (`D3RP_qfl`, results only):
+
+- concentrations `C` (cases × species; order from `kinetic_species`);
+- `U_SRH`, the recombination through defects and polarons, counted with the minority-flux carrier and reported with its roundoff bound;
+- `U_rad`;
+- the net rate of every electronic reaction (`rate`, with `rate_rxns_index` pointing into `rxns`);
+- the net charge `Q`.
+
+Charge neutrality is not imposed, because the quasi-Fermi levels are inputs.
+
+**Validation.**
+
+- With EF_n = EF_p the engine reproduces the dark full-quench distribution to 3e-14 (detailed balance), and U_SRH ≈ 1e-64 cm⁻³ s⁻¹.
+- Family totals are kept to 1e-14.
+- A 39-case sweep at 300 K takes under 1 s.
+
+**Possible extensions.**
+
+- Solve for the quasi-Fermi-level splitting from a generation rate G (U_SRH + U_rad = G) with charge neutrality.
+- Add optical capture/emission rates as extra reactions.
+
+## Precipitates (clusters) in the 1D model
+
+`D3RP_run_anneal(conditions, defects, rxns, ppts)` takes an optional struct array of precipitate definitions (`core/ppt_new.m`). The size distribution of each type is appended at every node as immobile, neutral pseudo-species (`core/ppt_attach.m`). These pseudo-species are solved fully coupled with transport, reactions and Poisson. Nucleation, growth and dissolution (`core/ppt_rates.m`) use the local monomer and carrier concentrations.
+
+Near a surface, monomers escape to the surface, so the precipitates there dissolve and a denuded zone forms. Deeper in the wafer they absorb the supersaturated monomers. Two optional inputs:
+
+- `conditions.ppt_init_cells` (nz × 1) gives uniform initial cell populations, e.g. seeds for heterogeneous nucleation;
+- `conditions.ppt_k2_other` adds the sink strength of other sinks (dislocations, cm⁻²) to the Brailsford–Bullough factor.
+
+The profiles gain the fields `ppt_number`, `ppt_units` and `ppt_mean_radius_nm`. The model is described in `../kinetic_SQ/README_kinetic_SQ.md`. `D3RP_CdTe_Te_precipitates_example.m` runs Te precipitates in CdTe.
+
+**Other materials.** The driver no longer requires Ga and O:
+
+- `conditions.init_mu` (1 × num_elements) gives the chemical potentials of the initial equilibrium directly;
+- `conditions.mu_surface_extra` sets the surface chemical potentials;
+- the Ga growth bookkeeping is empty when the material has no Ga.
+
+## Reaction database (`rxns`)
+
+`rxns` is the master list of the network. It is built by `D3RP_Build_Ga2O3_Reactions.m`; the file can also be edited directly (load, change, save). One row per reaction:
+
+| Field | Size | Meaning |
+|---|---|---|
+| `num_rxns`, `format_version` | scalar | |
+| `rxn_names`, `rxn_category`, `notes` | N×1 cell | label; 'SRH_e', 'SRH_h', 'band_to_band', 'interband', 'self_trapping', 'polaron_recombination', 'relaxation', 'complex', 'frenkel', 'user' |
+| `reactant_names`, `reactants`, `r_stoich` | N×k_r | species names (authoritative), their indices, stoichiometric coefficients |
+| `product_names`, `products`, `p_stoich` | N×k_p | same for products; k_p ≥ 1 so the SQ-draft N×1 layout still fits |
+| `rate_type` | N×1 cell | 'diffusion', 'SRH' or 'arrhenius' |
+| `k0`, `sigma`, `capture_radius`, `coulomb_flag`, `E_activation` | N×1 | rate-law parameters (NaN where unused) |
+| `kb_mode`, `kb_k0`, `delta_G` | N×1 | reverse-rate model |
+| `open_rxns`, `frozen_rxns` | N×1 logical | closed = not in the network; frozen = kept in the file with zero rate |
+| `defects_file`, `creation_date` | char | defect database the indices refer to |
+
+**Species identification.** Species are identified by name. The index arrays hold the chargestate index in the defect database named in `defects_file` (KROGER compatible). Electronic carrier k of `conditions.carrier_names` has code −k, and 0 marks an empty slot. On load:
+
+- If a file has names and indices that disagree, the names win (with a warning) and the indices are re-resolved against the current database.
+- A file with indices only (the SQ-draft `example_rxns.mat`) gets its names from the indices.
+- Missing fields get defaults: 'diffusion', 'DetailedBalance', open, not frozen.
+
+A reaction whose species are not simulated is left out with a warning; `kinetic_defect_list` selects a subset of defects. Unbalanced reactions (charge or atoms) are an error.
+
+## Numerical method (replacing the PVRD/ASU engine)
+
+- **Unknowns.** ψ/kT and w = ln(c + c₀) per species and node, node-major ordering (banded sparse Jacobian). The shifted log keeps c ≥ 0 and spans 40 decades. It stays well conditioned for negligible species, where plain ln c makes a species' balance degenerate into a spurious constraint on ψ.
+- **Coupling.** Fully coupled Newton on all equations including Poisson, using the analytic Jacobian (verified against finite differences, including mediated diffusion) and chord iterations that reuse the LU factorization while they contract.
+- **Time stepping.** Variable-step BDF2 with a predictor–corrector local error estimate on ln c (weighted by c/(c+atol)) and ψ/kT. BDF1 is used when BDF2 would demand negative concentrations (positivity check), after mesh changes, and after repeated failures. Outputs land exactly on `t_out`.
+- **Flux discretization.** Scharfetter–Gummel with a robust Bernoulli function; finite volumes give exact discrete conservation of every element.
+- **Mesh.** Geometric refinement at the surfaces (0.5 nm first spacing, which resolves the Debye length and depletion region) up to 5 µm in the interior; about 170 nodes for the 650 µm half-wafer.
+
+Issues fixed relative to the PVRD engine:
+
+- non-conservative e/h contact rows
+- penalty-type "Dirichlet" conditions
+- decoupled Gummel Poisson iteration
+- no positivity safeguard
+- first-order time stepping without error control
+- Kf and Kb entered independently, so detailed balance was not guaranteed
+
+## Defect database fields added to the KROGER format
+
+Per chargestate:
+
+- `cs_Do` (cm²/s) and `cs_Emigration` (eV)
+- `cs_diffusion_mediator_name`
+- `cs_is_placeholder`
+- `cs_source_names`
+
+Per defect:
+
+- `defect_is_complex`
+- `defect_constituents` {A, B}
+- `defect_relax_parent`
+- `defect_source_names` and `defect_notes`
+
+## Placeholders to replace
+
+| Item | Current value | Where |
+|---|---|---|
+| Sn_Ga⁰ | E_c − 0.05 eV, g = 2 | defect DB builder |
+| D₀ | 10⁻³ cm²/s for all mobile defects | defect DB builder |
+| E_m(V_Ga) | 1.0 eV (Frodason et al. PRB 107, 024109 (2023): 0.97 eV [001], 2.08 eV [100]/[010]; set by the wafer orientation) | defect DB builder |
+| E_m(Ga_i³⁺) | 0.8 eV (same paper: 0.72–1.02 eV) | defect DB builder |
+| E_m(V_O) | 2.0 eV | defect DB builder |
+| E_m(O_i) | 1.0 eV | defect DB builder |
+| E_m(Sn_Ga) | 3.2 eV | defect DB builder |
+| complexes | immobile | defect DB builder |
+| σ (SRH) | attractive 10⁻¹⁴, neutral 10⁻¹⁵, repulsive 10⁻¹⁷·100^−(\|q\|−1) cm². The attractive hole value exceeds the hole diffusion limit at 1000 °C (see above) | `rxns_default_sigma`, reaction DB builder |
+| V_Ga relaxation barrier | 0.5 eV | reaction DB builder |
+| r_c | 5 Å | reaction DB builder |
+| m*_th,h, μ_p | 3 m₀, 5 cm²/Vs | material conditions |
+
+## Outputs (`D3RP_sol`)
+
+- `prof(k)`: per output time, with `x_um`, `depth_um`, `C` (J × Ns), `psi`, `EC`, `EV`, `EFn`, `EFp` (first band electron and hole), `EF_carriers` (J × K, every carrier), `Cfam` (defect-family totals), `mu_O` and `mu_Ga`.
+- `areal_fam`: depth-integrated totals.
+- Charge: `Q_bulk`, `sigma_L/R`, `Q_total` and `vR`.
+- Conservation: `Sn_total`, `growth_L_nm`, `growth_R_nm`, `Ga_to_surface` and `Ga_balance_error`.
+- Initial state and surfaces: `E_ref`, `c_bulk_init`, `c_bulk_T_init`, `symmetric`, `EFs_left/right` and `mu_surface_left/right`.
+- Solver statistics: `nsteps`, `nrejected`, `nfailed`, `n_positivity_retries`, `n_factorizations`, `nodes_inserted/removed`, `step_stats` and `wall_time`.
+
+The species order of `C` and the family order of `Cfam` are those of `kinetic_species(defects, conditions, conditions.T_anneal)` (`names`, `fam_names`).
+
+## Validation performed (GNU Octave 8, this release)
+
+- After the reaction layer moved to `core` (generic names, current database field names) and precipitate support was added, the full 1 h Ga₂O₃ anneal is bit-identical to the previous release (517 steps, growth 1.38743904 nm), as are the rate constants and the QFL tests.
+
+- **Shared carrier layer.** The rxns-driven model with the carrier list reproduces the previous network exactly: same 205 reactions, identical kf and kb.
+  - Over the 1 h anneal the results agree within the time-integration tolerance: growth 1.387439 vs 1.387430 nm, identical bulk E_F, concentrations within 1.4e-3.
+  - The difference starts from the lattice-gas STH statistics (STH fill 1.2e-5 of the O sites at 1800 °C).
+  - Late in the anneal the step controller took a different path: 517 steps, 52 Newton failures, 2223 LU factorizations and 282 s, against 460, 26, 1463 and 195 s. Runs diverge like this after any small perturbation (full FD vs hybrid did the same). The late-time step control deserves a closer look.
+- **Several carriers.** Test list: two CB valleys, one hole band, an STH and an STE with g = 2.
+  - The generator builds the expected network: SRH capture for both valleys, two band-to-band paths, intervalley transfer, three self-trapping and three polaron-recombination reactions.
+  - With strong degeneracy (δ = 0.27 for electrons, 0.64 for STH, 0.87 for STE) the analytic Jacobian matches finite differences to 9e-7 of the row maximum.
+- **Regression.** With the generated `rxns` database, the rxns-driven model reproduces the previous automatic network exactly: 205 reactions, identical kf and kb at 1000 °C and 1800 °C. The full 1 h anneal is bit-identical: profiles, 460 steps, 1.387430 nm growth.
+- **Analytic Jacobian.** Matches central finite differences for the symmetric and floating configurations, with and without mediated diffusion (mediated Sn, mediated Ga_i, mediated diffusion-limited reactions). The remaining differences are FD roundoff at ~1e-9 of the row maximum.
+- **Mediated diffusion.** A 2 µm slab with Sn mediated by V_Ga2 gives very different Sn surface accumulation at early times (5×10¹⁸ cm⁻³ with mediation vs 6×10²⁰ cm⁻³ without, at 1 µs) and the same equilibrium at long times. Sn is conserved to 3e-15.
+- **SQ-draft rxns file.** `SQ_rxns_development/example_rxns.mat` loads (names from indices, defaults filled, stored ΔG flagged as unused).
+- **Inputs untouched.** `conditions`, `defects` and `rxns` are unchanged by a run (`isequaln`).
+- **Equilibrium limit.** A 0.4 µm slab annealed for 10⁸ s relaxes to thermodynamic equilibrium with the surfaces: flat E_F, uniform μ_Sn (to 1e-5 eV), and every mobile native defect at η = dm·μ_s − qE_F. The exceptions are V_O1 and the V_Ga1,ib–V_O1 divacancy, which stay trapped by the ~4 eV binding energy (trap-limited, physical).
+- **650 µm Sn-doped (1e18) wafer, 1000 °C, 1 atm O₂, 1 h.** Start: full quench from 1800 °C at pO₂ = 0.02.
+  - The deep bulk reaches E_C − E_F = 1.2198 eV, the same as the separate 0D KROGER-type equilibrium (1.2193 eV).
+  - Sn conserved to 9e-16; wafer charge neutral; Ga balance closes to ~1e-5 of the Ga moved.
+  - The front surface advances 1.39 nm as V_Ga are injected.
+  - Run time: 460 steps, 188 s in Octave (MATLAB is typically faster).
+  - With the placeholder E_m(V_Ga) = 1.0 eV the V_Ga front crosses the half wafer in ~10³ s. With the [010] barrier of 2.08 eV it would move far more slowly.
+- **Asymmetric faces** (pO₂ = 1 vs 1e-6 atm, different E_F pinning). The floating potential difference stays ~1e-5 V (conductive wafer). One face grows and the other recedes by ~0.55 nm, with Ga conserved.
+
+## Performance notes
+
+- Each Newton iteration: assembly ~0.03 s plus a banded LU without column permutation (~0.1–0.2 s for 173 nodes × 67 unknowns).
+- Chord iterations reuse the factorization, and it is carried across time steps while a0/dt changes by less than `jac_reuse_ratio`.
+- The 4-output (column-permuted) LU and backslash were 20× slower at late times. Keep the node-major ordering.
+- Conservation is limited by roundoff of the fastest reactions (~eps·rate·t). It is negligible below ~1e5 s of anneal time. `conservation_fixer` keeps Sn exact for longer times.
+
+## Coding conventions
+
+- One statement per line, no commas on the first line of blocks, Windows CRLF line endings.
+- Function files only (no classdef), so the code also runs in GNU Octave (that is how it was tested).
+- Each input quantity has one home (`conditions`, `defects` or `rxns`), is read from there, and is never copied into another struct. Large structs are not nested inside each other, and run-time values are never written into the input structs.

@@ -7,6 +7,13 @@
 
 function[modified_SQ_dark_sol] = modify_SQ_by_defect_removal(input_SQ_dark_sol, dummy_conditions, dummy_defects,dummy_modification)
 
+% fraction of the quantum vibrational entropy (conditions.vibent_f_S): 0 = none,
+% 1 = the full 'Quantum' formula (default when the field is absent)
+vibent_f_S = 1;
+if isfield(dummy_conditions, 'vibent_f_S')
+    vibent_f_S = dummy_conditions.vibent_f_S;
+end
+
 % dummy_modification.which_defects = vector list of which ones
 % dummy_modification.new_value = vector list of new values
 
@@ -30,11 +37,11 @@ clear input_SQ_dark_sol.Na input_SQ_dark_sol.Nd
 num_chardist = numel(input_SQ_dark_sol.SQ_chardists);
 num_Trates = numel(input_SQ_dark_sol.SQ_Trates);
 num_defects = size(input_SQ_dark_sol.defects,4);
-num_chargestates = size(input_SQ_dark_sol.chargestates,4);
+num_cs = size(input_SQ_dark_sol.cs,4);
 num_mods = numel(dummy_modification.which_defects);
 
 defects_holder = zeros(num_chardist,num_Trates,num_defects);
-chargestates_holder = zeros(num_chardist,num_Trates,num_chargestates);
+cs_holder = zeros(num_chardist,num_Trates,num_cs);
 modified_SQ_dark_sol.n = zeros(num_chardist,num_Trates);
 modified_SQ_dark_sol.p = zeros(num_chardist,num_Trates);
 modified_SQ_dark_sol.sth1 = zeros(num_chardist,num_Trates);
@@ -50,7 +57,7 @@ num_tempcalcs = size(input_SQ_dark_sol.defects,3);   %size of defects along 3rd 
 old_defects = input_SQ_dark_sol.defects;
 input_SQ_dark_sol.defects = zeros(1,num_defects);
 modified_SQ_dark_sol.defects = defects_holder;
-modified_SQ_dark_sol.chargestates = chargestates_holder;
+modified_SQ_dark_sol.cs = cs_holder;
 
 
 for m = 1:num_mods
@@ -70,7 +77,7 @@ for i_1 = 1:num_chardist      %loop over chardist
         EF_out = fzero(@FQ_charge_bal, EF_out);  %restart just in case
         modified_SQ_dark_sol.EF(i_1,j) = EF_out;
         [modified_SQ_dark_sol.n(i_1,j), modified_SQ_dark_sol.p(i_1,j), modified_SQ_dark_sol.sth1(i_1,j), modified_SQ_dark_sol.sth2(i_1,j)] = FQ_carrier_concentrations(EF_out);
-        modified_SQ_dark_sol.chargestates(i_1,j,:) = FQ_chargestate_concentrations(EF_out);  % compute the defect and carrier concentrations from the EF
+        modified_SQ_dark_sol.cs(i_1,j,:) = FQ_chargestate_concentrations(EF_out);  % compute the defect and carrier concentrations from the EF
         modified_SQ_dark_sol.charge_bal_err(i_1,j) = FQ_charge_bal(EF_out);
     end
 end
@@ -116,23 +123,23 @@ end
     function [charge_bal] = FQ_charge_bal(EF_dummy)
         %%%% function that computes the net charge
         [n, p, sth1, sth2] = FQ_carrier_concentrations(EF_dummy);
-        [N_chargestates_FQ] = FQ_chargestate_concentrations(EF_dummy);
-        charge_bal = sum(dummy_defects.cs_q .* N_chargestates_FQ') + p + sth1 + sth2 - n + dummy_conditions.Nd - dummy_conditions.Na ;
+        [N_cs_FQ] = FQ_chargestate_concentrations(EF_dummy);
+        charge_bal = sum(dummy_defects.cs_q .* N_cs_FQ') + p + sth1 + sth2 - n + dummy_conditions.Nd - dummy_conditions.Na ;
     end  % charge_bal
 
 
 
-    function [N_chargestates_FQ] = FQ_chargestate_concentrations(EF_dummy)
+    function [N_cs_FQ] = FQ_chargestate_concentrations(EF_dummy)
         %% Given EF and total number of each defect type, figure out the number of each charge state.
 
-        N_chargestates_FQ = zeros(1,dummy_defects.num_chargestates);% set up arrays
+        N_cs_FQ = zeros(1,dummy_defects.num_cs);% set up arrays
         Z = zeros(1,dummy_defects.num_defects);
-        [dG_cs_rel] = dG_chargestates_rel(EF_dummy);
+        [dG_cs_rel] = calc_dG_cs_rel(EF_dummy);
         Boltz_facs = exp(-dG_cs_rel/dummy_conditions.kBT_fullquench);
         for i = 1:dummy_defects.num_defects  % loop over defects (defect.cs_ID) - not over charge states
             indices = dummy_defects.cs_ID == i;  % find the indices of the charge states of the ith defect
             Z(i) = sum(Boltz_facs(indices)); % matrix with Z value for each defect (computed from Boltz factors for each charge state in that defect
-            N_chargestates_FQ(indices) = Boltz_facs(indices)/Z(i) * input_SQ_dark_sol.defects(i);     % equilib_dark_sol.defects(i) is a scalar, Z(i) is a scalar
+            N_cs_FQ(indices) = Boltz_facs(indices)/Z(i) * input_SQ_dark_sol.defects(i);     % equilib_dark_sol.defects(i) is a scalar, Z(i) is a scalar
         end
     end  %%%% end chargestate concentrations
 
@@ -148,12 +155,12 @@ end
     end
 
 
-    function [dG_cs_rel] = dG_chargestates_rel(EF_dummy)
+    function [dG_cs_rel] = calc_dG_cs_rel(EF_dummy)
         dG_cs_rel = dummy_defects.cs_Eform + dummy_defects.cs_q * EF_dummy;  % compute the part without mu and without vibent
         if strcmp(dummy_conditions.vib_ent_flag,'3kB')
             dG_cs_rel = dG_cs_rel - 3*dummy_conditions.kBT_fullquench * sum(dummy_defects.cs_dm,2);  % last term is -TdS.  A vacacny has sum(cs_dm)=-1, and interstitial has +1.  dSvib = 3*kB*sum(cs_dm)*f(T) where f(T) is the classical or quantum function (positive numbers).  dG=dH-TdS = dH - 3kBT*f(T)*sum(dm).
         elseif strcmp(dummy_conditions.vib_ent_flag,'Quantum')
-            dG_cs_rel = dG_cs_rel - 3*dummy_conditions.kBT_fullquench * dSvib_quantum_per_mode(dummy_conditions.T_fullquench, dummy_conditions.vibent_T0) * sum(dummy_defects.cs_dm,2);
+            dG_cs_rel = dG_cs_rel - vibent_f_S*3*dummy_conditions.kBT_fullquench * dSvib_quantum_per_mode(dummy_conditions.T_fullquench, dummy_conditions.vibent_T0) * sum(dummy_defects.cs_dm,2);
         elseif strcmp(dummy_conditions.vib_ent_flag,'Off')
             % do nothing here - ignoring dSvib
         else
