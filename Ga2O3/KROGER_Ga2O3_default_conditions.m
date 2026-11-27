@@ -1,4 +1,4 @@
-function [conditions, defects] = KROGER_Ga2O3_default_conditions(T_list)
+function [conditions, defects] = KROGER_Ga2O3_default_conditions(T_list, database_file)
 % A complete, non-interactive KROGER problem for beta-Ga2O3 (Varley Gen-2
 % database), for scripts and tests that need a standard Ga2O3 calculation:
 %   - bands, densities of states, site densities and phonon temperature from
@@ -7,13 +7,18 @@ function [conditions, defects] = KROGER_Ga2O3_default_conditions(T_list)
 %     needs the G thermochemistry functions); every impurity absent (mu = -30 eV)
 %   - Fermi-Dirac carriers with self-trapped holes, quantum vibrational
 %     entropy, no fixed defects or elements, full quench to 300 K
+% database_file: defect database (.mat with the struct defects); a bare
+% file name is looked up in this folder; default Ga2O3_Varley_all_defects_new_092724.mat.
 % T_list: equilibrium temperatures (K); default 2100:-200:500.
 if nargin < 1
     T_list = 2100:-200:500;
 end
+if nargin < 2 || isempty(database_file)
+    database_file = 'Ga2O3_Varley_all_defects_new_092724.mat';
+end
 here = fileparts(mfilename('fullpath'));
 conditions = KROGER_physical_constants();
-S = load(fullfile(here, 'Ga2O3_Varley_all_defects_new_092724.mat'));
+S = load(local_path(here, database_file));
 defects = S.defects;
 
 %% temperatures and calculation settings
@@ -63,4 +68,14 @@ conditions.fixed_conc_flag = zeros(1, defects.num_elements);
 conditions.fixed_conc_values = zeros(1, defects.num_elements);
 conditions.num_fixed_elements = 0;
 conditions.indices_of_fixed_elements = [];
+end
+
+
+function path = local_path(here, database_file)
+% a bare file name is taken from this material's folder
+path = database_file;
+hasFolder = ~isempty(fileparts(database_file));
+if ~hasFolder
+    path = fullfile(here, database_file);
+end
 end

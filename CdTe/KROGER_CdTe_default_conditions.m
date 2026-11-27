@@ -1,4 +1,4 @@
-function [conditions, defects] = KROGER_CdTe_default_conditions(T_list)
+function [conditions, defects] = KROGER_CdTe_default_conditions(T_list, database_file)
 % A complete, non-interactive KROGER problem for CdTe with the Intuon native
 % defects (CdTe_Intuon_natives.mat), for scripts and tests that need a
 % standard CdTe calculation:
@@ -8,13 +8,18 @@ function [conditions, defects] = KROGER_CdTe_default_conditions(T_list)
 %     mu_Cd = mu_CdTe = -1.39 eV; Cd_Te_CdTe_chem_potentials_from_conditions)
 %   - Fermi-Dirac carriers, no self-trapped holes, quantum vibrational
 %     entropy, no doping, fixed defects or fixed elements, full quench to 300 K
+% database_file: defect database (.mat with the struct defects); a bare
+% file name is looked up in this folder; default CdTe_Intuon_natives.mat.
 % T_list: equilibrium temperatures (K); default 1173.
 if nargin < 1
     T_list = 1173;
 end
+if nargin < 2 || isempty(database_file)
+    database_file = 'CdTe_Intuon_natives.mat';
+end
 here = fileparts(mfilename('fullpath'));
 conditions = KROGER_physical_constants();
-S = load(fullfile(here, 'CdTe_Intuon_natives.mat'));
+S = load(local_path(here, database_file));
 defects = S.defects;
 
 %% temperatures and calculation settings
@@ -61,4 +66,14 @@ conditions.fixed_conc_flag = zeros(1, defects.num_elements);
 conditions.fixed_conc_values = zeros(1, defects.num_elements);
 conditions.num_fixed_elements = 0;
 conditions.indices_of_fixed_elements = [];
+end
+
+
+function path = local_path(here, database_file)
+% a bare file name is taken from this material's folder
+path = database_file;
+hasFolder = ~isempty(fileparts(database_file));
+if ~hasFolder
+    path = fullfile(here, database_file);
+end
 end

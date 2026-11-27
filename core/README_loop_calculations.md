@@ -60,3 +60,14 @@ Run `KROGER_loop_viewer` (or `KROGER_loop_viewer('results.mat')`), then:
 
 - `examples/E13_loop_Ga2O3_pO2_and_Sn.m`: β-Ga₂O₃ at 1500–1000 K over pO₂ and the Sn total, with the V_Ga, V_Ga–V_O and V_O groups.
 - `examples/E14_loop_CdTe_stoichiometry.m`: CdTe at 1173 and 1073 K over [Te]/([Te]+[Cd]), with the composition fixed by the fixed-composition Newton solver.
+
+## Separate curves and the GUI
+
+`KROGER_loop_extract(results, stage, table, items, axis_dimensions, fixed_indices, combine)` takes a seventh argument:
+
+- `'sum'` (the default) adds the items into one data set;
+- `'separate'` keeps one curve or surface per item, with `extracted.separate_items = true`.
+
+`KROGER_loop_viewer` plots each selected item as its own line or surface unless *sum selected items* is ticked. The text export (`KROGER_loop_export`) then writes one column per item, or one matrix per item for surfaces.
+
+Sweeps can be set up and run without a script in `KROGER_gui_sweep`, which is launched from the KROGER main window (`KROGER_gui`; see `core/README_gui.md`).

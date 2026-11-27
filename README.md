@@ -15,9 +15,12 @@ Welcome to KROGER2 in Matlab.  The purpose is extended calculations of defect co
 - **Negative-U centers**: `defects_db_insert_intermediates` adds the metastable middle charge state for one-carrier-at-a-time kinetics.
 - **D3RP** (`D3RP/`): 1D drift-diffusion-reaction-Poisson simulation of defects, carriers and self-trapped holes in a wafer during an anneal, with optional precipitates.
 - **Loops over input variables** (`core/README_loop_calculations.md`): `KROGER_loop_calculation` sweeps a complete problem over any number of variables (e.g. pO₂ and Sn total, or composition) and saves [T × items × X × Y …] arrays; `KROGER_loop_viewer` is a window for plotting and saving curves and surfaces from them.
+- **The KROGER window** (`core/README_gui.md`): `KROGER_gui` opens one main window for the material, defect database, temperatures and the defects to include, and launches the calculation windows: full equilibrium, full quench, constrained equilibrium, variable sweeps, continuous cooling with precipitates, and D3RP profiles vs depth. Each window runs its calculation and analyzes, plots and saves the results.
 - **Examples** (`examples/`): scripts that check the solvers and kinetic models against known limits (`run_all_examples`).
 
 The thermochemistry G functions are not distributed with this repository (copyright). Put your own copies on the MATLAB path where a calculation needs T-dependent chemical potentials.
+
+To start: add the `core` folder to the MATLAB path and type `KROGER_gui`.
 
 We are currently working on pythonation of KROGER - the python version is hosted here: https://github.com/mikescarpulla/pyKROGER/
 

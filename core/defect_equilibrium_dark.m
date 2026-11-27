@@ -1124,7 +1124,7 @@ equilib_dark_sol.newton_fallbacks = newton_fallbacks_out;     % 1 where the comp
                 idx_fd = dummy_defects.cs_indices_lo(k_fd):dummy_defects.cs_indices_hi(k_fd);
                 q_fd = dummy_defects.cs_q(idx_fd);
                 N_fd = N_now(idx_fd);
-                q_mean = sum(q_fd.*N_fd)/sum(N_fd);
+                q_mean = sum(q_fd.*N_fd)/max(sum(N_fd), realmin);   % a defect fixed at zero has no chargestate derivative
                 dNdx(idx_fd,:) = 0;
                 dNdx(idx_fd,1) = -(N_fd/kT).*(q_fd - q_mean);
             end

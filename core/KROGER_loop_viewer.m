@@ -3,12 +3,15 @@ function figure_handle = KROGER_loop_viewer(results_file)
 % extracting lower-dimensional data sets from them.
 %   KROGER_loop_viewer                 opens the window; use "Load results"
 %   KROGER_loop_viewer(results_file)   opens it with a results .mat file
+%   KROGER_loop_viewer(results)        opens it with a results struct
 % Steps in the window:
 %   1. Load a results file.  The viewer lists its dimensions: temperature
 %      (when the run had more than one T) and every looped variable.
 %   2. Choose the stage (equilibrium or full quench), the table
 %      (chargestates, defects, groups, carriers, elements) and one or more
-%      items (several items are summed, e.g. all V_Ga chargestates).
+%      items.  Each selected item is plotted as its own curve (or surface);
+%      tick "sum selected items" to plot their sum instead (e.g. all V_Ga
+%      chargestates).
 %   3. For every dimension choose its role: x axis, y axis, or held at one
 %      of its values.  One axis plots a curve, two axes a surface.
 %   4. Plot, then save the data set as .mat or as an ASCII text file, or
@@ -27,7 +30,8 @@ uicontrol(figure_handle, 'Style', 'text', 'String', 'Stage', 'HorizontalAlignmen
 stage_menu = uicontrol(figure_handle, 'Style', 'popupmenu', 'String', {'equilibrium'}, 'Units', 'normalized', 'Position', [0.09 0.89 0.22 0.035], 'Callback', @on_table_change);
 uicontrol(figure_handle, 'Style', 'text', 'String', 'Table', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.01 0.85 0.08 0.03]);
 table_menu = uicontrol(figure_handle, 'Style', 'popupmenu', 'String', {'cs'}, 'Units', 'normalized', 'Position', [0.09 0.85 0.22 0.035], 'Callback', @on_table_change);
-uicontrol(figure_handle, 'Style', 'text', 'String', 'Items (several are summed)', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.01 0.81 0.30 0.03]);
+uicontrol(figure_handle, 'Style', 'text', 'String', 'Items (one curve each)', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.01 0.81 0.17 0.03]);
+sum_items_box = uicontrol(figure_handle, 'Style', 'checkbox', 'String', 'sum selected items', 'Value', 0, 'Units', 'normalized', 'Position', [0.18 0.81 0.13 0.03]);
 item_list = uicontrol(figure_handle, 'Style', 'listbox', 'String', {}, 'Max', 2, 'Min', 0, 'Units', 'normalized', 'Position', [0.01 0.52 0.30 0.29]);
 uicontrol(figure_handle, 'Style', 'text', 'String', 'Dimensions: role and held value', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.01 0.48 0.30 0.03]);
 
@@ -55,7 +59,12 @@ end
 
 
     function load_results(results_file)
-        loaded = load(results_file);
+        if isstruct(results_file)
+            loaded.results = results_file;
+            results_file = 'results from the workspace';
+        else
+            loaded = load(results_file);
+        end
         if ~isfield(loaded, 'results')
             errordlg('This file has no variable "results" from KROGER_loop_calculation.', 'KROGER loop viewer');
             return
@@ -159,35 +168,15 @@ end
             y_dimension = [];
         end
         axis_dimensions = [x_dimension y_dimension];
-        extracted = KROGER_loop_extract(results, stage, table, items, axis_dimensions, fixed_indices);
-        draw(extracted);
-    end
-
-
-    function draw(data_set)
-        cla(plot_axes, 'reset');
-        num_axes = numel(data_set.axis_names);
-        held_text = local_held_text(data_set);
-        if num_axes == 0
-            text(0.5, 0.5, sprintf('%s = %.6g %s', data_set.label, data_set.data, data_set.units), 'Parent', plot_axes, 'HorizontalAlignment', 'center');
-            axis(plot_axes, 'off');
-        elseif num_axes == 1
-            plot(plot_axes, data_set.axis_values{1}, data_set.data, 'o-', 'LineWidth', 1.5);
-            xlabel(plot_axes, local_axis_label(data_set, 1));
-            ylabel(plot_axes, sprintf('%s (%s)', data_set.label, data_set.units), 'Interpreter', 'none');
-            set(plot_axes, 'XScale', local_scale(log_x_box), 'YScale', local_scale(log_data_box));
-            grid(plot_axes, 'on');
-        else
-            [x_grid, y_grid] = ndgrid(data_set.axis_values{1}, data_set.axis_values{2});
-            surf(plot_axes, x_grid, y_grid, data_set.data);
-            xlabel(plot_axes, local_axis_label(data_set, 1));
-            ylabel(plot_axes, local_axis_label(data_set, 2));
-            zlabel(plot_axes, sprintf('%s (%s)', data_set.label, data_set.units), 'Interpreter', 'none');
-            set(plot_axes, 'XScale', local_scale(log_x_box), 'YScale', local_scale(log_y_box), 'ZScale', local_scale(log_data_box));
-            colorbar(plot_axes);
-            grid(plot_axes, 'on');
+        combine = 'separate';
+        if get(sum_items_box, 'Value') == 1
+            combine = 'sum';
         end
-        title(plot_axes, {data_set.label, held_text}, 'Interpreter', 'none');
+        extracted = KROGER_loop_extract(results, stage, table, items, axis_dimensions, fixed_indices, combine);
+        scales.log_x = get(log_x_box, 'Value') == 1;
+        scales.log_y = get(log_y_box, 'Value') == 1;
+        scales.log_data = get(log_data_box, 'Value') == 1;
+        KROGER_plot_extracted(plot_axes, extracted, scales);
     end
 
 
@@ -235,30 +224,5 @@ for dimension = 1:numel(names)
     if ~isempty(units{dimension})
         labels{dimension} = sprintf('%s (%s)', names{dimension}, units{dimension});
     end
-end
-end
-
-
-function label = local_axis_label(data_set, axis_index)
-label = data_set.axis_names{axis_index};
-if ~isempty(data_set.axis_units{axis_index})
-    label = sprintf('%s (%s)', data_set.axis_names{axis_index}, data_set.axis_units{axis_index});
-end
-end
-
-
-function held = local_held_text(data_set)
-parts = cell(1, numel(data_set.fixed_names));
-for held_index = 1:numel(data_set.fixed_names)
-    parts{held_index} = sprintf('%s = %.4g', data_set.fixed_names{held_index}, data_set.fixed_values{held_index});
-end
-held = strjoin(parts, ', ');
-end
-
-
-function scale = local_scale(check_box)
-scale = 'linear';
-if get(check_box, 'Value') == 1
-    scale = 'log';
 end
 end

@@ -16,6 +16,12 @@ function out = D3RP_postprocess(sol, model, conditions, defects)
 %                     each element (vacancies, interstitials: concentration-
 %                     weighted averages of mu_el = (eta_i + q_i*EFn)/dm_i);
 %                     NaN for elements without such defects
+%   prof(k).precips_number, precips_units, precips_mean_radius_nm
+%                     J x num_types, with precipitates
+% Labels: names (columns of prof.C), fam_names (columns of prof.Cfam);
+% with precipitates also precips_index (columns of prof.C holding the size
+% cells) and precips_size_grid (core/precips_size_grid.m) for size
+% distributions (core/precips_size_distribution.m).
 % Time series (1 x nt unless noted):
 %   areal_fam (nfam x nt) depth-integrated family totals over the simulated
 %                     domain (cm^-2; the half wafer when symmetric)
@@ -48,6 +54,16 @@ ih = model.ih;
 icar = model.icar;
 hasRight = ~sol.mesh_final.symmetric;
 out.t = sol.t;
+% labels of the columns of prof(k).C and prof(k).Cfam (species and defect
+% families of the model, which can differ from the database: kinetic_defect_list)
+out.names = model.names;
+out.fam_names = model.fam_names;
+if isfield(model, 'precips_index')
+    % precipitate size cells: the cell populations at node j are
+    % prof(k).C(j, precips_index(size_grid(p).variable_index))
+    out.precips_index = model.precips_index;
+    out.precips_size_grid = precips_size_grid(model.precips_cells, [model.precips_data.r1]);
+end
 out.areal_fam = zeros(nfam, nt);
 out.Q_bulk = zeros(1, nt);
 out.sigma_L = zeros(1, nt);

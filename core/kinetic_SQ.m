@@ -38,6 +38,12 @@ function sol = kinetic_SQ(conditions, defects, rxns, precips)
 %   n steps, 0 = quiet), kSQ_equilibrium_flag
 %   ('On': also the equilibrium state at every output T, for comparison)
 % precips: precipitate definitions (struct array of precips_new), or [] for none.
+% Output sol: t, T, EF, c (species x times), Cfam (defect families),
+%   element_totals_defects, c_equilibrium/EF_equilibrium (kSQ_equilibrium_flag)
+%   and, with precipitates, z (cell number densities, cm^-3), precips_number,
+%   precips_units, precips_mean_size, precips_mean_radius_nm (types x times)
+%   and precips_size_grid (cell sizes and radii, precips_size_grid) for
+%   size distributions (precips_size_distribution(sol.precips_size_grid, sol.z(:, k), p)).
 if nargin < 4
     precips = [];
 end
@@ -198,6 +204,7 @@ sol.c = C_out;
 sol.EF = EF_out;
 sol.k_sink = k_out;
 sol.fam_names = model.fam_names;
+sol.fam_members = model.fam_members;        % rows of c in each family
 Cfam = zeros(numel(model.fam_names), nout);
 for f = 1:numel(model.fam_names)
     Cfam(f, :) = sum(C_out(model.fam_members{f}, :), 1);
@@ -226,6 +233,12 @@ if hasP
         el_precips = el_precips + precips_cells(p).u'*units;
     end
     sol.element_totals_precips = el_precips;
+    % size cells of every type, for size distributions (precips_size_distribution)
+    unit_radius_cm = zeros(1, numel(precips_cells));
+    for p = 1:numel(precips_cells)
+        unit_radius_cm(p) = (3*precips(p).Omega/(4*pi))^(1/3);
+    end
+    sol.precips_size_grid = precips_size_grid(precips_cells, unit_radius_cm);
 end
 if strcmp(opt.eqflag, 'On')
     sol.c_equilibrium = zeros(Ns, nout);

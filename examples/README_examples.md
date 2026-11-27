@@ -3,8 +3,8 @@
 Each `E##_*.m` script sets up one problem, runs it and prints `[PASS]`/`[FAIL]` lines with the measured error and its tolerance. Together they test the new solvers and the kinetic models against limits whose answer is known. Run one from the `examples` folder (each script adds the folders it needs, e.g. `..\core`, to the path), or run them all:
 
 ```matlab
-run_all_examples        % E01-E10, E13, E14: about 4 min
-run_all_examples(1:14)  % adds the two D3RP runs, about 13 min more
+run_all_examples        % E01-E10, E13-E15: about 5 min
+run_all_examples(1:15)  % adds the two D3RP runs, about 13 min more
 ```
 
 The times below are for Octave 8 on one core; MATLAB is usually 2–5× faster.
@@ -44,6 +44,7 @@ The Ga2O3 chemical potentials need the thermochemistry G functions (G0_O2_gv, G0
 | 12 | `E12_D3RP_CdTe_denuded_zone` | D3RP with precipitates: a 200 µm CdTe wafer at 900 K for 1000 s with seed precipitates | see the section below | ~10 min |
 | 13 | `E13_loop_Ga2O3_pO2_and_Sn` | `KROGER_loop_calculation` over pO₂ (5 values) and the Sn total (3) at 1500–1000 K, with V_Ga, V_Ga–V_O and V_O groups; extraction and export | Arrays [6, num_items, 5, 3]; a loop point equals a direct solve exactly; Sn totals held to 9e-11; V_Ga vs pO₂ and V_Ga(pO₂, T) extracted and exported (text and .mat). Open `KROGER_loop_Ga2O3_pO2_Sn.mat` (in `tempdir`) with `KROGER_loop_viewer` | 20 s |
 | 14 | `E14_loop_CdTe_stoichiometry` | `KROGER_loop_calculation` over [Te]/([Te]+[Cd]) = ½ ± 2e-5 at 1173 and 1073 K (fixed-composition Newton) | All points solve; composition held to 8e-10, which is the first-order accuracy of the constraint. V_Cd rises and V_Te falls with x; the Te-rich composition (x − ½ = 1.0e-5 at 1173 K) lies inside the sweep | 3 s |
+| 15 | `E15_precipitate_size_distribution` | Continuous cooling of CdTe with 1e10 cm⁻³ Te seed precipitates (1173 → 900 K at 10 K/s, 2 mm wafer); size distribution from `precips_size_distribution(sol.precips_size_grid, sol.z(:, k))`, exported as a histogram | The histogram sums to the number density and the atoms in precipitates of `kinetic_SQ` (exact); number per nm of radius integrates back to the number density; all bins exported | 35 s |
 
 ## E11: D3RP at long times against KROGER equilibrium
 
