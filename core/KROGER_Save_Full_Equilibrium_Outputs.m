@@ -15,12 +15,7 @@ if strcmp(conditions.defect_group_flag,'On')
     conditions.group_together_columns = temp.group_together_columns;
     conditions.group_names = temp.group_names;
     conditions.num_groups = temp.num_groups;
-    grouped_defects = zeros(numel(equilib_dark_sol.T_equilibrium), conditions.num_groups);
-
-    for index = 1:conditions.num_groups
-        cols_to_sum = conditions.group_together_columns(index, conditions.group_together_columns(index, :) > 0);
-        grouped_defects(:, index) = sum(equilib_dark_sol.defects(:, cols_to_sum), 2);
-    end
+    grouped_defects = group_defects(equilib_dark_sol.defects, temp);   % core/group_defects.m
 
     equilib_grouped_STH = equilib_dark_sol.sth1 + equilib_dark_sol.sth2;
     quenched_grouped_STH = fullquench_dark_sol.sth1 + fullquench_dark_sol.sth2;

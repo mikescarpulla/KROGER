@@ -2,9 +2,9 @@ function run_all_examples(which)
 % Runs the examples (from the examples folder, which they expect as the
 % current folder) and prints one summary line per example with its
 % PASS/FAIL count.  which = list of numbers (default: all except the long
-% ones, 11 and 12), e.g. run_all_examples(1:12).
+% ones, 11 and 12), e.g. run_all_examples(1:14).
 if nargin < 1
-    which = 1:10;
+    which = [1:10 13 14];
 end
 here = fileparts(mfilename('fullpath'));
 start_folder = pwd;
