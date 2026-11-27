@@ -3,7 +3,7 @@
 This folder holds example scripts for two new parts of the KROGER core:
 
 - **`core/kinetic_SQ.m`**: sequential quenching (SQ) computed from local reactions only. It integrates every carrier and defect chargestate through a temperature history T(t).
-- **`core/ppt_*.m`**: precipitates (defect clusters). Each has a size distribution with its own nucleation, attachment and detachment kinetics. They are used by the kinetic SQ and by the 1D model `D3RP`.
+- **`core/precips_*.m`**: precipitates (defect clusters). Each has a size distribution with its own nucleation, attachment and detachment kinetics. They are used by the kinetic SQ and by the 1D model `D3RP`.
 
 The reaction layer that both codes share now lives in `core`:
 
@@ -29,14 +29,14 @@ The SQ idea is that each defect freezes when diffusion to the sinks stops keepin
 
   The forward rate is D_X·k²·c_X, and the reverse rate follows by detailed balance with the ambient μ. The sinks therefore also emit. The crystal follows the ambient while D·k²·t ≫ 1 and freezes defect by defect as D·k²·t falls below 1. The criterion ∫D(T(t))·k²dt ≈ 1 generalizes D·t/L². Sink strengths are k² = π²/L² for a slab of thickness L (`kSQ_slab_thickness`; the slowest diffusion mode) plus `kSQ_k2_extra` (e.g. dislocations). Elements given as NaN in `kSQ_mu` (e.g. Sn) cannot leave, and their totals are fixed for the initial equilibrium.
 - **Charge conservation.** Every reaction conserves charge, the sink reactions included. Neutrality therefore holds without a separate condition, and E_F follows from the electrons.
-- **Time integration.** Backward Euler in log variables with Newton iterations. Residuals are scaled by each variable's turnover, and a backtracking line search is used. The step is adaptive: |Δln c| ≤ `kSQ_dlnc_max` for relevant variables and |ΔT| ≤ `kSQ_dT_max` per step. Variables below `kSQ_c_floor` (species) or below `kSQ_ppt_rel_floor` × the total units (precipitate cells) do not control the step.
+- **Time integration.** Backward Euler in log variables with Newton iterations. Residuals are scaled by each variable's turnover, and a backtracking line search is used. The step is adaptive: |Δln c| ≤ `kSQ_dlnc_max` for relevant variables and |ΔT| ≤ `kSQ_dT_max` per step. Variables below `kSQ_c_floor` (species) or below `kSQ_precips_rel_floor` × the total units (precipitate cells) do not control the step.
 
 **Inputs** (fields of `conditions`):
 
 - `kSQ_time`, `kSQ_T`: the temperature history, piecewise linear.
 - `kSQ_mu_T`, `kSQ_mu`: the ambient μ vs T.
 - `kSQ_slab_thickness`, `kSQ_k2_extra`: the sinks.
-- `kSQ_init`: `'equilibrium'` at T(1) (default) or `'user'` with `kSQ_init_c`; `kSQ_init_ppt` for initial precipitate cells.
+- `kSQ_init`: `'equilibrium'` at T(1) (default) or `'user'` with `kSQ_init_c`; `kSQ_init_precips` for initial precipitate cells.
 - `kSQ_t_out`.
 - Step and Newton controls (see the header of `kinetic_SQ.m`).
 
@@ -44,13 +44,13 @@ The SQ idea is that each defect freezes when diffusion to the sinks stops keepin
 
 - `sol.c`, `sol.Cfam`, `sol.EF` and the element totals at the output times;
 - `sol.c_equilibrium` and `sol.EF_equilibrium`, the equilibrium with the ambient at each output T, for comparison;
-- with precipitates: `sol.z` (cells), `sol.ppt_number`, `sol.ppt_units`, `sol.ppt_mean_size`, `sol.ppt_mean_radius_nm`.
+- with precipitates: `sol.z` (cells), `sol.precips_number`, `sol.precips_units`, `sol.precips_mean_size`, `sol.precips_mean_radius_nm`.
 
 Background doping (N_d, N_a) is not included; dopants are explicit defects.
 
 ## 2. Precipitates
 
-A precipitate type is defined with `ppts = ppt_new(name)` and its fields. Several types form a struct array `ppts(1..P)`; each entry is a definition only.
+A precipitate type is defined with `precips = precips_new(name)` and its fields. Several types form a struct array `precips(1..P)`; each entry is a definition only.
 
 | Field | Meaning |
 |---|---|
@@ -74,12 +74,12 @@ A precipitate type is defined with `ppts = ppt_new(name)` and its fields. Severa
 **Kinetics.**
 
 - **Capture.** A monomer of species i is captured by one precipitate at the rate 4πρ_N·D_i·(1 + ρ_N·k)·e^(−Ea/kT), with ρ_N = (3ΩN/4π)^(1/3) + r₀. This is the Brailsford–Bullough sink strength in the effective medium of all sinks.
-  - Here k² = Σ 4πρ_N·C_N·(1 + ρ_N·k) + k²_other, solved as a quadratic (`ppt_sink_strength`).
+  - Here k² = Σ 4πρ_N·C_N·(1 + ρ_N·k) + k²_other, solved as a quadratic (`precips_sink_strength`).
   - Sparse precipitates give the diffusion-limited 4πρ·D. Dense ones approach the travel-distance limit you proposed, D/(L/2)² with L = C^(−1/3).
   - k is lagged in the 0D integrator: it is evaluated at the start of each step. In 1D it is evaluated at the current state, with its derivative left out of the Jacobian.
 - **Emission.** Detachment follows by detailed balance with G(N), the monomer's energy and the carriers.
 - **Charge.** Precipitates are neutral. The monomer's charge is released as band carriers on attachment (holes for q > 0, electrons for q < 0) and taken back on emission, so charge and atoms are conserved.
-- **Nucleation.** Two growth monomers form a dimer. The rate is 4πr_nuc(D_a + D_b)·f_C(q_a, q_b), where the Debye–Smoluchowski factor f_C suppresses like-charged pairs. The reverse rate follows by detailed balance with G(2). Heterogeneous nucleation is represented by seed populations (`kSQ_init_ppt`, `ppt_init_cells`).
+- **Nucleation.** Two growth monomers form a dimer. The rate is 4πr_nuc(D_a + D_b)·f_C(q_a, q_b), where the Debye–Smoluchowski factor f_C suppresses like-charged pairs. The reverse rate follows by detailed balance with G(2). Heterogeneous nucleation is represented by seed populations (`kSQ_init_precips`, `precips_init_cells`).
 
 **Size grid and fluxes.** Sizes 2..`N_explicit` are cells of width 1. Above them, cell widths grow as (`bin_ratio` − 1)·N up to `N_max`. Each cell has one variable, its number density C_k, represented at its centre size. Between cells k and k+1 (spacing h, per-step attachment A and detachment B summed over monomers), the flux of the size-space Fokker–Planck equation is the exponential-fitting (Scharfetter–Gummel) form used for carriers:
 
@@ -98,10 +98,10 @@ Each monomer's share of U and D is its share of A or B.
 
 **Grid design change.** Before building this I proposed a two-moment grouping (number and units per bin) with a linear profile inside each bin, the Golubov scheme. Building it showed that the linear profile goes negative for the steep distributions of the nucleation regime, and those negative values broke convergence. A positive (exponential) two-moment profile was then ill-conditioned for bins that the growth front is just entering. The one-variable cells with the flux above are robust. The trade-off: the mean size inside a wide cell is fixed at its centre, and accuracy is controlled by `bin_ratio`. Unit cells are exact. Wide faces are within about 2 % of detailed balance where the equilibrium distribution changes by a few decades across a cell. Where it falls by tens of decades across one wide cell (an undersaturated crystal, populations below 1e-140 cm^-3), the relative error is of order 1, but those fluxes are negligible.
 
-**Placement.** Precipitates are added to a network with `ppt_setup` (structure), `ppt_at_T` (tables at T) and `ppt_rates` (rates and analytic Jacobian blocks).
+**Placement.** Precipitates are added to a network with `precips_setup` (structure), `precips_at_T` (tables at T) and `precips_rates` (rates and analytic Jacobian blocks).
 
 - The kinetic SQ appends the cell variables to its state.
-- `D3RP_run_anneal(conditions, defects, rxns, ppts)` appends them as immobile, neutral pseudo-species at every node (`ppt_attach`). They are solved fully coupled with transport and Poisson.
+- `D3RP_run_anneal(conditions, defects, rxns, precips)` appends them as immobile, neutral pseudo-species at every node (`precips_attach`). They are solved fully coupled with transport and Poisson.
 
 ## 3. Validation (GNU Octave 8)
 
@@ -123,7 +123,7 @@ Each monomer's share of U and D is its share of A or B.
 - **0D sinks.** These use the slowest diffusion mode of a slab (π²/L²), so the 0D model assumes uniform depletion. Near-surface profiles need the 1D model.
 - **Homogeneous nucleation** with database-consistent energetics is very slow at moderate supersaturation. The barrier is about 5 eV at 900 K for S ≈ 270. Real precipitation in CdTe is likely heterogeneous: use seeds, or give known small-cluster energies in `E_extra`.
 - **Not included:** coalescence of precipitates, precipitate charge and image forces, strain energy, and composition changes other than ±1 unit (e.g. Te_Cd attaching to a Te precipitate releases a Cd and is not allowed).
-- **1D cost.** The precipitate rates are evaluated node by node, so a 1D run with about 50 cells per node is roughly 5× slower than without precipitates. Vectorizing `ppt_rates` over nodes is the obvious next optimization.
+- **1D cost.** The precipitate rates are evaluated node by node, so a 1D run with about 50 cells per node is roughly 5× slower than without precipitates. Vectorizing `precips_rates` over nodes is the obvious next optimization.
 - **Placeholders.** All reaction parameters in the examples, the CdTe band parameters, μ_Cd(Te-rich) = −0.9 eV and g_unit = 0 are placeholders. Replace them with the thermochemistry G functions (via `g_unit_function`) and measured or computed values.
 - **CdTe databases.** Te_Cd had dm = [0 1] instead of [−1 1] in `CdTe_Intuon_natives.mat`, `CdTe_defects_Intuon_10062025.mat`, `CdTe_defects_database_with_renames.mat`, `CdTe_defects_with_Cl_Intuon_Orellana_10062025.mat` and `Intuon_CdTe_09232024.mat`. This is now fixed in the files (the 12192025 files were already right). The 10062025 Cl file also gives P_AX, As_AX and Sb_AX no Te vacancy (dm lacks the −1 Te that P_Te has). The 12192025 files have [0 −1 … 1] for these AX centers.
 

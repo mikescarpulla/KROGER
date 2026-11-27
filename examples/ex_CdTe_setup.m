@@ -1,4 +1,4 @@
-function [conditions, defects, rxns, ppts] = ex_CdTe_setup(negU)
+function [conditions, defects, rxns, precips] = ex_CdTe_setup(negU)
 % CdTe problem used by the precipitate and negative-U examples: native
 % defects (CdTe_Intuon_natives.mat), placeholder band and transport
 % parameters, the standard reaction network (rxns_generate), Te-rich
@@ -62,15 +62,15 @@ gen.polaron_E_trap = [NaN NaN];
 gen.polaron_sigma = [NaN NaN];
 rl = rxns_generate(defects, conditions, gen);
 rxns = rxns_finalize(rl, defects, conditions, 'CdTe_Intuon_natives.mat');
-ppts = ppt_new('Te_ppt');
-ppts.unit_element_names = {'Te'};
-ppts.unit_element_counts = 1;
-ppts.Omega = 3.40e-23;
-ppts.gamma = [];
-ppts.g_unit_T = 300;
-ppts.g_unit = 0;
-ppts.attach_names = {'Te_{I,split}'};
-ppts.N_explicit = 50;
-ppts.N_max = 1e9;
-ppts.bin_ratio = 1.25;
+precips = precips_new('Te_precips');
+precips.unit_element_names = {'Te'};
+precips.unit_element_counts = 1;
+precips.Omega = 3.40e-23;
+precips.gamma = [];
+precips.g_unit_T = 300;
+precips.g_unit = 0;
+precips.attach_names = {'Te_{I,split}'};
+precips.N_explicit = 50;
+precips.N_max = 1e9;
+precips.bin_ratio = 1.25;
 end

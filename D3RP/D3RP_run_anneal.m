@@ -1,4 +1,4 @@
-function D3RP_sol = D3RP_run_anneal(conditions, defects, rxns, ppts)
+function D3RP_sol = D3RP_run_anneal(conditions, defects, rxns, precips)
 % Runs one isothermal anneal of a wafer:
 %   1) builds the model (species + reaction network from rxns) at T_anneal
 %   2) sets the initial bulk state (conditions.init_mode):
@@ -12,9 +12,9 @@ function D3RP_sol = D3RP_run_anneal(conditions, defects, rxns, ppts)
 %   3) meshes the wafer, sets the surface conditions and the initial
 %      quasi-equilibrium band bending
 %   4) integrates in time and post-processes
-% ppts (optional): precipitate definitions (core/ppt_new.m).  Their size
-% distributions are solved at every node (core/ppt_rates.m); initial cell
-% populations from conditions.ppt_init_cells (nz x 1, uniform; default 0).
+% precips (optional): precipitate definitions (core/precips_new.m).  Their size
+% distributions are solved at every node (core/precips_rates.m); initial cell
+% populations from conditions.precips_init_cells (nz x 1, uniform; default 0).
 %
 % The inputs conditions, defects and rxns are not modified and are not
 % copied into the result.  D3RP_sol holds computed results only;
@@ -29,22 +29,22 @@ fprintf('D3RP model at %.1f K: %d species, %d reactions (rxns database: %d close
 fprintf('Initial bulk: EF = %.4f eV (Ec - EF = %.4f eV), n = %.3e cm-3\n', E_ref, model.bands.Ec - E_ref, cbulk(model.ie));
 
 % precipitates: immobile pseudo-species appended to the species list
-hasPpt = nargin > 3 && ~isempty(ppts);
+hasPrecips = nargin > 3 && ~isempty(precips);
 z0 = zeros(0, 1);
-if hasPpt
-    pz = ppt_setup(ppts, model, defects);
-    pT = ppt_at_T(pz, ppts, model, conditions, T);
-    model = ppt_attach(model, pz, pT);
-    z0 = zeros(numel(model.ppt_index), 1);
-    hasInit = isfield(conditions, 'ppt_init_cells');
+if hasPrecips
+    precips_cells = precips_setup(precips, model, defects);
+    precips_data = precips_at_T(precips_cells, precips, model, conditions, T);
+    model = precips_attach(model, precips_cells, precips_data);
+    z0 = zeros(numel(model.precips_index), 1);
+    hasInit = isfield(conditions, 'precips_init_cells');
     if hasInit
-        hasInit = ~isempty(conditions.ppt_init_cells);
+        hasInit = ~isempty(conditions.precips_init_cells);
     end
     if hasInit
-        z0 = conditions.ppt_init_cells(:);
+        z0 = conditions.precips_init_cells(:);
     end
     cbulk = [cbulk; z0];
-    fprintf('Precipitates: %d size cells per node (%s)\n', numel(z0), strjoin({pz.name}, ', '));
+    fprintf('Precipitates: %d size cells per node (%s)\n', numel(z0), strjoin({precips_cells.name}, ', '));
 end
 
 % symmetry of the two faces
@@ -62,8 +62,8 @@ else
     bcR = D3RP_surface_bc(model, conditions, defects, 'right', E_ref);
 end
 [Y0, info0] = D3RP_initial_profile(model, conditions, mesh, cbulk, E_ref, bcL, bcR);
-if hasPpt
-    Y0(1 + model.ppt_index, :) = repmat(log(z0 + conditions.solver.c_shift), 1, mesh.J);
+if hasPrecips
+    Y0(1 + model.precips_index, :) = repmat(log(z0 + conditions.solver.c_shift), 1, mesh.J);
 end
 fprintf('Initial band bending solved (%d Newton iterations); surface psi = %.3f V\n', info0.qe_iterations, Y0(1, 1)*conditions.kB*T);
 

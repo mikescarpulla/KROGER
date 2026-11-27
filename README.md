@@ -10,7 +10,7 @@ Welcome to KROGER2 in Matlab.  The purpose is extended calculations of defect co
 
 - **Solvers** (`core/README_fixed_composition.md`): the Fermi level at fixed chemical potentials is found by a bracketed, safeguarded Newton iteration (`EF_solver_flag = 'bracketed_newton'`, default). Fixed element totals and fixed host composition are solved by a Newton iteration on a convex potential (`search_method_flag = 'Newton'`), with a nested-bisection fallback and a linear-programming check that a solution exists.
 - **Vibrational entropy**: `vibent_f_S` scales the quantum vibrational entropy from 0 (none) to 1 (full).
-- **Reaction kinetics in core**: defect and reaction databases (`defects_db_*`, `rxns_*`), the kinetic network (`kinetic_*`), and precipitates / defect clusters with size distributions (`ppt_*`).
+- **Reaction kinetics in core**: defect and reaction databases (`defects_db_*`, `rxns_*`), the kinetic network (`kinetic_*`), and precipitates / defect clusters with size distributions (`precips_*`).
 - **Kinetic sequential quenching** (`kinetic_SQ/`): a cooling crystal with diffusion to sinks written as reactions, with precipitation.
 - **Negative-U centers**: `defects_db_insert_intermediates` adds the metastable middle charge state for one-carrier-at-a-time kinetics.
 - **D3RP** (`D3RP/`): 1D drift-diffusion-reaction-Poisson simulation of defects, carriers and self-trapped holes in a wafer during an anneal, with optional precipitates.

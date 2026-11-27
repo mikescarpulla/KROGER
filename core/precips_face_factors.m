@@ -1,4 +1,4 @@
-function [g1, g2, dl1, dl2] = ppt_face_factors(s, h)
+function [g1, g2, dl1, dl2] = precips_face_factors(s, h)
 % Exponential-fitting (Scharfetter-Gummel) factors of the size-space flux
 % across a face of spacing h between two cells, for per-step attachment
 % and detachment frequencies A and B (s = ln(B/A)):

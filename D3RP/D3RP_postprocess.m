@@ -94,19 +94,19 @@ for k = 1:nt
     for iel = 1:nel
         P.mu(:, iel) = local_mu(eta, c, nat{iel}, model, iel, EFn)';
     end
-    hasPpt = isfield(model, 'ppt_index');
-    if hasPpt
+    hasPrecips = isfield(model, 'precips_index');
+    if hasPrecips
         % precipitates of each type: number density, units held, mean radius
-        np = numel(model.pz);
-        P.ppt_number = zeros(J, np);
-        P.ppt_units = zeros(J, np);
-        P.ppt_mean_radius_nm = zeros(J, np);
+        np = numel(model.precips_cells);
+        P.precips_number = zeros(J, np);
+        P.precips_units = zeros(J, np);
+        P.precips_mean_radius_nm = zeros(J, np);
         for p = 1:np
-            ipp = model.ppt_index(model.pz(p).off + (1:model.pz(p).nz));
-            P.ppt_number(:, p) = sum(c(ipp, :), 1)';
-            P.ppt_units(:, p) = (model.pz(p).units'*c(ipp, :))';
-            nbar = P.ppt_units(:, p)./max(P.ppt_number(:, p), 1e-300);
-            P.ppt_mean_radius_nm(:, p) = 1e7*model.pT(p).r1*nbar.^(1/3);
+            ipp = model.precips_index(model.precips_cells(p).off + (1:model.precips_cells(p).nz));
+            P.precips_number(:, p) = sum(c(ipp, :), 1)';
+            P.precips_units(:, p) = (model.precips_cells(p).units'*c(ipp, :))';
+            nbar = P.precips_units(:, p)./max(P.precips_number(:, p), 1e-300);
+            P.precips_mean_radius_nm(:, p) = 1e7*model.precips_data(p).r1*nbar.^(1/3);
         end
     end
     out.prof(k) = P;

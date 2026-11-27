@@ -10,7 +10,7 @@
 
 clear
 clc
-[conditions, defects, rxns, ppts] = ex_CdTe_setup(false);
+[conditions, defects, rxns, precips] = ex_CdTe_setup(false);
 D3RP_Set_Solver_Defaults
 conditions.thickness_um = 200;
 conditions.mesh_h0_nm = 1;
@@ -34,17 +34,17 @@ conditions.init_mode = 'fullquench';
 conditions.T_init = 1173;
 conditions.fixed_element_names = {};
 conditions.fixed_element_concs = [];
-ppts.N_explicit = 20;
-ppts.N_max = 1e7;
-ppts.bin_ratio = 1.5;
+precips.N_explicit = 20;
+precips.N_max = 1e7;
+precips.bin_ratio = 1.5;
 m0 = kinetic_network(defects, conditions, 900, rxns);
-pz0 = ppt_setup(ppts, m0, defects);
-seed = zeros(pz0.nz, 1);
-k = find(pz0.cell_a <= 1000 & pz0.cell_b >= 1000);
+precips_cells0 = precips_setup(precips, m0, defects);
+seed = zeros(precips_cells0.nz, 1);
+k = find(precips_cells0.cell_a <= 1000 & precips_cells0.cell_b >= 1000);
 seed(k) = 1e12;
-conditions.ppt_init_cells = seed;
+conditions.precips_init_cells = seed;
 tic;
-sol = D3RP_run_anneal(conditions, defects, rxns, ppts);
+sol = D3RP_run_anneal(conditions, defects, rxns, precips);
 fprintf('1D CdTe at 900 K with Te precipitates: %.0f s, %d steps\n', toc, sol.nsteps);
 P = sol.prof(end);
 iTi = find(strcmp(m0.fam_names, 'Te_{I,split}'));
@@ -52,9 +52,9 @@ d = P.depth_um;
 depth_list = [0 1 5 10 20 40 60 100];
 for xq = depth_list
     [~, j] = min(abs(d - xq));
-    fprintf('  depth %6.2f um: Te_i %.3e  precipitates %.3e cm^-3  <r> %.2f nm  Te in precipitates %.3e\n', d(j), P.Cfam(j, iTi), P.ppt_number(j), P.ppt_mean_radius_nm(j), P.ppt_units(j));
+    fprintf('  depth %6.2f um: Te_i %.3e  precipitates %.3e cm^-3  <r> %.2f nm  Te in precipitates %.3e\n', d(j), P.Cfam(j, iTi), P.precips_number(j), P.precips_mean_radius_nm(j), P.precips_units(j));
 end
 [~, js] = min(abs(d - 0));
 [~, jc] = min(abs(d - 100));
-ex_check('denuded: Te in ppt at the surface / at the centre', P.ppt_units(js)/P.ppt_units(jc), 1e-2);
-ex_check('interior keeps precipitates: |ln(N_ppt(centre)/1e12)| < ln 10', abs(log(P.ppt_number(jc)/1e12)), log(10));
+ex_check('denuded: Te in precipitate at the surface / at the centre', P.precips_units(js)/P.precips_units(jc), 1e-2);
+ex_check('interior keeps precipitates: |ln(N_precips(centre)/1e12)| < ln 10', abs(log(P.precips_number(jc)/1e12)), log(10));

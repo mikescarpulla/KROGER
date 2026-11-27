@@ -74,7 +74,7 @@ CdTe case: `D3RP_CdTe_Te_precipitates_example.m` (Te precipitates; placeholder p
 | KROGER `core`: `rxns_new/_add/_finalize/_find/_print/_code/_reserved/_energetics/_load/_generate/_default_sigma.m` | the reaction database (shared with the 0D kinetic SQ) |
 | KROGER `core`: `kinetic_species.m`, `kinetic_network.m`, `kinetic_network_at_T.m`, `kinetic_band_params.m`, `kinetic_mediated_reactions.m`, `kinetic_reaction_rates.m`, `kinetic_reaction_jacobian.m`, `kinetic_bernoulli.m` | species at T, reaction network and rate constants at T (and its fast re-evaluation at another T), mass-action rates and their Jacobian |
 | KROGER `core`: `kinetic_equilibrium.m`, `kinetic_fullquench.m`, `kinetic_qe_concentrations.m` | KROGER-type bulk equilibrium (fixed totals allowed), full quench, electronic quasi-equilibrium on the network species |
-| KROGER `core`: `ppt_new/_setup/_at_T/_rates/_sink_strength/_attach/_initial/_face_factors.m` | precipitates (clusters) with size-resolved nucleation, growth and dissolution (see below) |
+| KROGER `core`: `precips_new/_setup/_at_T/_rates/_sink_strength/_attach/_initial/_face_factors.m` | precipitates (clusters) with size-resolved nucleation, growth and dissolution (see below) |
 
 ## Physics
 
@@ -300,14 +300,14 @@ Charge neutrality is not imposed, because the quasi-Fermi levels are inputs.
 
 ## Precipitates (clusters) in the 1D model
 
-`D3RP_run_anneal(conditions, defects, rxns, ppts)` takes an optional struct array of precipitate definitions (`core/ppt_new.m`). The size distribution of each type is appended at every node as immobile, neutral pseudo-species (`core/ppt_attach.m`). These pseudo-species are solved fully coupled with transport, reactions and Poisson. Nucleation, growth and dissolution (`core/ppt_rates.m`) use the local monomer and carrier concentrations.
+`D3RP_run_anneal(conditions, defects, rxns, precips)` takes an optional struct array of precipitate definitions (`core/precips_new.m`). The size distribution of each type is appended at every node as immobile, neutral pseudo-species (`core/precips_attach.m`). These pseudo-species are solved fully coupled with transport, reactions and Poisson. Nucleation, growth and dissolution (`core/precips_rates.m`) use the local monomer and carrier concentrations.
 
 Near a surface, monomers escape to the surface, so the precipitates there dissolve and a denuded zone forms. Deeper in the wafer they absorb the supersaturated monomers. Two optional inputs:
 
-- `conditions.ppt_init_cells` (nz × 1) gives uniform initial cell populations, e.g. seeds for heterogeneous nucleation;
-- `conditions.ppt_k2_other` adds the sink strength of other sinks (dislocations, cm⁻²) to the Brailsford–Bullough factor.
+- `conditions.precips_init_cells` (nz × 1) gives uniform initial cell populations, e.g. seeds for heterogeneous nucleation;
+- `conditions.precips_k2_other` adds the sink strength of other sinks (dislocations, cm⁻²) to the Brailsford–Bullough factor.
 
-The profiles gain the fields `ppt_number`, `ppt_units` and `ppt_mean_radius_nm`. The model is described in `../kinetic_SQ/README_kinetic_SQ.md`. `D3RP_CdTe_Te_precipitates_example.m` runs Te precipitates in CdTe.
+The profiles gain the fields `precips_number`, `precips_units` and `precips_mean_radius_nm`. The model is described in `../kinetic_SQ/README_kinetic_SQ.md`. `D3RP_CdTe_Te_precipitates_example.m` runs Te precipitates in CdTe.
 
 **Other materials.** Give `ambient_mu_function` (e.g. `D3RP_constant_ambient_mu` with the μ vectors as `ambient_left`, `ambient_right`, `ambient_init`), leave out `growth_element` unless the surface grows, and run `D3RP_Set_Solver_Defaults`. `D3RP_CdTe_Te_precipitates_example.m` shows this.
 

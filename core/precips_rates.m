@@ -1,19 +1,19 @@
-function [Fc, Fz, Jcc, Jcz, Jzc, Jzz, aux, Gc, Gz] = ppt_rates(pz, pT, model, lnc, delcar, ddelcar, z, kbb, needJac)
+function [Fc, Fz, Jcc, Jcz, Jzc, Jzz, aux, Gc, Gz] = precips_rates(precips_cells, precips_data, model, lnc, delcar, ddelcar, z, kbb, needJac)
 % Production rates from precipitate nucleation, growth and dissolution at
-% one point (see ppt_new for the model and ppt_setup for the size cells).
+% one point (see precips_new for the model and precips_setup for the size cells).
 %   lnc      : Ns x 1 log concentrations of the network species
 %   delcar   : K x 1 degeneracy corrections of the carriers; a direction
 %              that produces carriers is reduced by exp(-nu*delta)
 %   ddelcar  : K x 1 d(delta)/d(ln c) of the carriers
 %   z        : nz x 1 precipitate cell populations C_k of all types (> 0)
 %   kbb      : total sink strength k (cm^-1) of the Brailsford-Bullough
-%              factor (1 + rho*k) (ppt_sink_strength)
+%              factor (1 + rho*k) (precips_sink_strength)
 % At every face between cells k and k+1 (spacing h), with per-step
 % attachment A = sum over monomers of a_m and detachment B = sum of b_m,
 %   a_m = phi_m*h(rho)  (capture of a growth monomer, or emission of a
 %                        shrink monomer: both grow the precipitate)
 %   b_m = (emission of a growth monomer, or capture of a shrink monomer)
-% the up- and down-fluxes of monomer m are (ppt_face_factors)
+% the up- and down-fluxes of monomer m are (precips_face_factors)
 %   U_m = g1(s)*a_m*f_k,  D_m = g2(s)*b_m*f_k+1,  s = ln(B/A),  f = C/W
 % and C_k loses, C_k+1 gains sum(U_m - D_m)/h precipitates per time.
 % Returns dc/dt of the species (Fc) and dz/dt (Fz), the Jacobian blocks
@@ -39,9 +39,9 @@ zcv = [];
 zzi = [];
 zzj = [];
 zzv = [];
-for p = 1:numel(pz)
-    e = pz(p);
-    t = pT(p);
+for p = 1:numel(precips_cells)
+    e = precips_cells(p);
+    t = precips_data(p);
     iz = e.off + (1:e.nz)';
     zp = z(iz);
     nf = e.nf;
@@ -107,7 +107,7 @@ for p = 1:numel(pz)
     Ap = max(A, 1e-300);
     Bp = max(B, 1e-300);
     s = log(Bp) - log(Ap);
-    [g1, g2, dl1, dl2] = ppt_face_factors(s, hh);
+    [g1, g2, dl1, dl2] = precips_face_factors(s, hh);
     Um = (g1.*fl).*am;          % nf x nm, events per time
     Dm = (g2.*fu).*bm;
     U = sum(Um, 2);

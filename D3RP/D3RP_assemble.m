@@ -83,25 +83,25 @@ rx = model.rx;
 hasMedR = rx.nmed > 0;
 [Ef, Eb, rate, Rp, gross, sR] = kinetic_reaction_rates(rx, c, lnc, del(icar, :));
 
-%% precipitates (core/ppt_rates.m, model from core/ppt_attach.m), node by node:
+%% precipitates (core/precips_rates.m, model from core/precips_attach.m), node by node:
 %% nucleation, growth and dissolution with the local monomers and carriers;
 %% the sink strength of the Brailsford-Bullough factor is evaluated at the
 %% current state (its derivative is left out of the Jacobian)
-hasPpt = isfield(model, 'ppt_index');
+hasPrecips = isfield(model, 'precips_index');
 pI = [];
 pJ = [];
 pV = [];
-if hasPpt
-    ip = model.ppt_index;
+if hasPrecips
+    ip = model.precips_index;
     Ns0 = model.Ns_network;
     k2o = 0;
-    if isfield(conditions, 'ppt_k2_other')
-        k2o = conditions.ppt_k2_other;
+    if isfield(conditions, 'precips_k2_other')
+        k2o = conditions.precips_k2_other;
     end
     for j = 1:J
         zj = c(ip, j);
-        kbb = ppt_sink_strength(model.pz, model.pT, zj, k2o);
-        [Fc_p, Fz_p, Jcc_p, Jcz_p, Jzc_p, Jzz_p, ~, Gc_p, Gz_p] = ppt_rates(model.pz, model.pT, model, lnc(1:Ns0, j), del(icar, j), ddel(icar, j), zj, kbb, needJac);
+        kbb = precips_sink_strength(model.precips_cells, model.precips_data, zj, k2o);
+        [Fc_p, Fz_p, Jcc_p, Jcz_p, Jzc_p, Jzz_p, ~, Gc_p, Gz_p] = precips_rates(model.precips_cells, model.precips_data, model, lnc(1:Ns0, j), del(icar, j), ddel(icar, j), zj, kbb, needJac);
         Rp(1:Ns0, j) = Rp(1:Ns0, j) + Fc_p;
         Rp(ip, j) = Rp(ip, j) + Fz_p;
         gross(1:Ns0, j) = gross(1:Ns0, j) + Gc_p;

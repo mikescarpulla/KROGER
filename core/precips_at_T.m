@@ -1,5 +1,5 @@
-function pT = ppt_at_T(pz, ppts, model, conditions, T)
-% Temperature-dependent tables of the precipitate kinetics (see ppt_new for
+function precips_data = precips_at_T(precips_cells, precips, model, conditions, T)
+% Temperature-dependent tables of the precipitate kinetics (see precips_new for
 % the model): size functions of the capture and emission rates at every
 % face between size cells, the precipitate radii for the sink strength, and the log rate
 % constants of every attaching monomer and nucleation pair, for the species
@@ -11,14 +11,14 @@ function pT = ppt_at_T(pz, ppts, model, conditions, T)
 %   tau 3: shrink capture on f_N+1      rho_N+1^p
 %   tau 4: shrink emission from f_N     rho_N+1^p*exp(-dGs_N/kBT)
 % dGs_N = size-dependent part of G(N+1) - G(N) (interface + E_extra),
-% evaluated at the representative transition of each face (ppt_setup).
+% evaluated at the representative transition of each face (precips_setup).
 kT = conditions.kB*T;
 eV_per_J_m2 = 6.241509074e18/1e4;      % J/m^2 -> eV/cm^2
 e2_4pieps0 = 1.439964548e-7;            % e^2/(4 pi eps0) in eV*cm
-pT = struct([]);
-for p = 1:numel(pz)
-    e = pz(p);
-    d = ppts(p);
+precips_data = struct([]);
+for p = 1:numel(precips_cells)
+    e = precips_cells(p);
+    d = precips(p);
     t = struct();
     % chemical potential of one unit in the precipitate phase
     hasFn = ~isempty(d.g_unit_function);
@@ -45,7 +45,7 @@ for p = 1:numel(pz)
     t.A1g = A1g;
     nX = numel(d.E_extra);
     if nX > e.N_explicit - 1
-        error('ppt_at_T: E_extra of %s may cover only the explicit sizes 2..N_explicit', d.name)
+        error('precips_at_T: E_extra of %s may cover only the explicit sizes 2..N_explicit', d.name)
     end
     Ex = zeros(e.N_explicit + 1, 1);       % Ex(N), 0 above N_explicit
     Ex(2:nX+1) = d.E_extra(:);
@@ -131,10 +131,10 @@ for p = 1:numel(pz)
         t.lK(x) = lK;
         t.lKb(x) = lK + model.lnN(ja) + model.lnN(jb) - log(Np) - nu*lNc + (G2 + nu*gc - model.g(ja) - model.g(jb))/kT;
     end
-    if isempty(pT)
-        pT = t;
+    if isempty(precips_data)
+        precips_data = t;
     else
-        pT(p) = t;
+        precips_data(p) = t;
     end
 end
 end

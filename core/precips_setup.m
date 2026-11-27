@@ -1,8 +1,8 @@
-function pz = ppt_setup(ppts, model, defects)
+function precips_cells = precips_setup(precips, model, defects)
 % Structure (temperature independent) of the precipitate size distributions
 % for the species list of a kinetic network (kinetic_network).  Returns one
 % entry per precipitate type with the size cells, the faces between them
-% and the attaching monomers.  Derived data only: the definitions stay in ppts.
+% and the attaching monomers.  Derived data only: the definitions stay in precips.
 %
 % Size space is divided into cells: sizes 2..N_explicit are cells of width
 % 1 (exact discrete master equation); above, cell widths grow as
@@ -13,29 +13,29 @@ function pz = ppt_setup(ppts, model, defects)
 % exponential-fitting flux of the size-space Fokker-Planck equation, which
 % preserves detailed balance exactly, keeps C_k > 0, and reduces to the
 % discrete master equation (A_N*f_N - B_N+1*f_N+1) for unit-width cells
-% (ppt_rates).
-P = numel(ppts);
-pz = struct([]);
+% (precips_rates).
+P = numel(precips);
+precips_cells = struct([]);
 off = 0;
 for p = 1:P
-    d = ppts(p);
+    d = precips(p);
     e = struct();
     e.name = d.name;
     u = zeros(1, defects.num_elements);
     for k = 1:numel(d.unit_element_names)
         ie = find(strcmp(defects.element_names, d.unit_element_names{k}));
         if isempty(ie)
-            error('ppt_setup: element %s of precipitate %s is not in the database', d.unit_element_names{k}, d.name)
+            error('precips_setup: element %s of precipitate %s is not in the database', d.unit_element_names{k}, d.name)
         end
         u(ie) = d.unit_element_counts(k);
     end
     e.u = u;
     if isempty(d.Omega) || ~(d.Omega > 0)
-        error('ppt_setup: precipitate %s needs Omega (cm^3 per unit)', d.name)
+        error('precips_setup: precipitate %s needs Omega (cm^3 per unit)', d.name)
     end
     Ne = d.N_explicit;
     if Ne < 2
-        error('ppt_setup: N_explicit must be at least 2')
+        error('precips_setup: N_explicit must be at least 2')
     end
     a = (2:Ne)';
     b = (2:Ne)';
@@ -89,7 +89,7 @@ for p = 1:P
         if isempty(js)
             f = find(strcmp(model.fam_names, nmk));
             if isempty(f)
-                error('ppt_setup: %s (attaching to %s) is not a simulated defect or chargestate', nmk, d.name)
+                error('precips_setup: %s (attaching to %s) is not a simulated defect or chargestate', nmk, d.name)
             end
             js = model.fam_members{f(1)};
         end
@@ -100,7 +100,7 @@ for p = 1:P
             elseif max(abs(dmj + u)) < 1e-12
                 sg = -1;
             else
-                error('ppt_setup: %s does not add or remove exactly one unit of %s', model.names{j}, d.name)
+                error('precips_setup: %s does not add or remove exactly one unit of %s', model.names{j}, d.name)
             end
             sIdx(end+1, 1) = j;
             sSgn(end+1, 1) = sg;
@@ -108,7 +108,7 @@ for p = 1:P
         end
     end
     if ~any(sSgn > 0)
-        error('ppt_setup: precipitate %s needs at least one growth monomer (dm = +unit)', d.name)
+        error('precips_setup: precipitate %s needs at least one growth monomer (dm = +unit)', d.name)
     end
     e.mono = sIdx;
     e.mono_sgn = sSgn;
@@ -137,10 +137,10 @@ for p = 1:P
     e.pair_car(Qp > 0) = model.ih;
     e.pair_car(Qp < 0) = model.ie;
     e.pair_same = pa == pb;
-    if isempty(pz)
-        pz = e;
+    if isempty(precips_cells)
+        precips_cells = e;
     else
-        pz(p) = e;
+        precips_cells(p) = e;
     end
 end
 end

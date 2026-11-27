@@ -1,8 +1,8 @@
-function p = ppt_new(name)
+function p = precips_new(name)
 % Definition of one precipitate (cluster) type with default values.  A
 % precipitate of size N holds N units of composition unit_element_names /
 % unit_element_counts (e.g. N Te atoms for elemental Te precipitates in
-% CdTe).  Several types are held as a struct array ppts(1..P); each entry
+% CdTe).  Several types are held as a struct array precips(1..P); each entry
 % is one definition and nothing calculated is stored in it.
 %
 % Free energy of a size-N precipitate in the KROGER energy reference
@@ -35,9 +35,9 @@ function p = ppt_new(name)
 % Detachment (emission) rates follow from detailed balance with G(N).
 % Sizes 2..N_explicit are explicit; larger sizes up to N_max are grouped
 % in cells of width ~(bin_ratio - 1)*N, one variable per cell, coupled by
-% an exponential-fitting (Scharfetter-Gummel) flux (ppt_setup, ppt_rates).
+% an exponential-fitting (Scharfetter-Gummel) flux (precips_setup, precips_rates).
 if nargin < 1
-    name = 'ppt';
+    name = 'precipitate';
 end
 p = struct();
 p.name = name;

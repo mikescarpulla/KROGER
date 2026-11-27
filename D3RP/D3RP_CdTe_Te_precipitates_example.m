@@ -1,6 +1,6 @@
 %% D3RP_CdTe_Te_precipitates_example.m
 % 1D isothermal anneal of a CdTe wafer with Te precipitates
-% (core/ppt_*.m solved at every node): the wafer is equilibrated at 1173 K
+% (core/precips_*.m solved at every node): the wafer is equilibrated at 1173 K
 % (Te-rich), quenched to 900 K (defect totals frozen) and annealed with
 % Te-rich surfaces.  Te interstitials near the surfaces escape to them and
 % the precipitates there dissolve (denuded zone); deeper in the wafer the
@@ -107,42 +107,42 @@ rl = rxns_generate(defects, conditions, gen);
 rxns = rxns_finalize(rl, defects, conditions, 'CdTe_Intuon_natives.mat');
 
 %% Te precipitates (a coarser size grid than the 0D example keeps the 1D run fast)
-ppts = ppt_new('Te_ppt');
-ppts.unit_element_names = {'Te'};
-ppts.unit_element_counts = 1;
-ppts.Omega = 3.40e-23;
-ppts.gamma = [];
-ppts.g_unit_T = 300;
-ppts.g_unit = 0;
-ppts.attach_names = {'Te_{I,split}'};
-ppts.N_explicit = 20;
-ppts.N_max = 1e7;
-ppts.bin_ratio = 1.5;
+precips = precips_new('Te_precips');
+precips.unit_element_names = {'Te'};
+precips.unit_element_counts = 1;
+precips.Omega = 3.40e-23;
+precips.gamma = [];
+precips.g_unit_T = 300;
+precips.g_unit = 0;
+precips.attach_names = {'Te_{I,split}'};
+precips.N_explicit = 20;
+precips.N_max = 1e7;
+precips.bin_ratio = 1.5;
 m0 = kinetic_network(defects, conditions, conditions.T_anneal, rxns);
-pz0 = ppt_setup(ppts, m0, defects);
-seed = zeros(pz0.nz, 1);
-kseed = find(pz0.cell_a <= 1000 & pz0.cell_b >= 1000);
+precips_cells0 = precips_setup(precips, m0, defects);
+seed = zeros(precips_cells0.nz, 1);
+kseed = find(precips_cells0.cell_a <= 1000 & precips_cells0.cell_b >= 1000);
 seed(kseed) = 1e12;
-conditions.ppt_init_cells = seed;
-conditions.ppt_k2_other = 0;              % other sinks (dislocations), cm^-2
+conditions.precips_init_cells = seed;
+conditions.precips_k2_other = 0;              % other sinks (dislocations), cm^-2
 
 %% run
-D3RP_sol = D3RP_run_anneal(conditions, defects, rxns, ppts);
+D3RP_sol = D3RP_run_anneal(conditions, defects, rxns, precips);
 P = D3RP_sol.prof(end);
 iTi = find(strcmp(m0.fam_names, 'Te_{I,split}'));
 for xq = [0 1 5 10 20 40 100]
     [~, j] = min(abs(P.depth_um - xq));
-    fprintf('depth %6.2f um: Te_i %.3e  precipitates %.3e cm^-3  <r> %.2f nm  Te in precipitates %.3e cm^-3\n', P.depth_um(j), P.Cfam(j, iTi), P.ppt_number(j), P.ppt_mean_radius_nm(j), P.ppt_units(j));
+    fprintf('depth %6.2f um: Te_i %.3e  precipitates %.3e cm^-3  <r> %.2f nm  Te in precipitates %.3e cm^-3\n', P.depth_um(j), P.Cfam(j, iTi), P.precips_number(j), P.precips_mean_radius_nm(j), P.precips_units(j));
 end
 
 figure(1)
 clf
 semilogy(P.depth_um, P.Cfam(:, iTi), 'LineWidth', 1.5)
 hold on
-semilogy(P.depth_um, max(P.ppt_units, 1), '--', 'LineWidth', 1.5)
-semilogy(P.depth_um, max(P.ppt_number, 1), ':', 'LineWidth', 1.5)
+semilogy(P.depth_um, max(P.precips_units, 1), '--', 'LineWidth', 1.5)
+semilogy(P.depth_um, max(P.precips_number, 1), ':', 'LineWidth', 1.5)
 xlabel('depth (\mum)')
 ylabel('cm^{-3}')
 legend('Te_i', 'Te in precipitates', 'precipitates', 'Location', 'southeast')
 title(sprintf('CdTe, %g s at %g K after a quench from %g K', conditions.t_out(end), conditions.T_anneal, conditions.T_init))
-save('D3RP_CdTe_Te_precipitates_result.mat', 'D3RP_sol', 'conditions', 'defects', 'rxns', 'ppts');
+save('D3RP_CdTe_Te_precipitates_result.mat', 'D3RP_sol', 'conditions', 'defects', 'rxns', 'precips');

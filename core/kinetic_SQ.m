@@ -1,4 +1,4 @@
-function sol = kinetic_SQ(conditions, defects, rxns, ppts)
+function sol = kinetic_SQ(conditions, defects, rxns, precips)
 % Kinetic sequential quenching (0D): integrates the concentrations of all
 % carriers, defect chargestates and (optionally) precipitate size
 % distributions through a temperature history T(t), using only local
@@ -10,7 +10,7 @@ function sol = kinetic_SQ(conditions, defects, rxns, ppts)
 %     rate = D_X*k2*c_X, reverse by detailed balance, so the sinks also emit
 %     and the crystal follows the ambient while D*k2*t >> 1 and freezes
 %     defect by defect as it falls below 1 (the SQ criterion integrated in time),
-%   - nucleation, growth and dissolution of precipitates (ppts, ppt_new).
+%   - nucleation, growth and dissolution of precipitates (precips, precips_new).
 % Charge is conserved by every reaction, so the Fermi level follows from the
 % carriers without a separate neutrality condition.  Background doping is
 % not included: dopants are explicit defects.
@@ -27,19 +27,19 @@ function sol = kinetic_SQ(conditions, defects, rxns, ppts)
 %   kSQ_k2_extra           other fixed sink strength (cm^-2), default 0
 %   kSQ_init               'equilibrium' (default, at T(1) and the ambient)
 %                          or 'user' (kSQ_init_c, Ns x 1)
-%   kSQ_init_ppt           optional initial precipitate cell populations
+%   kSQ_init_precips           optional initial precipitate cell populations
 %                          (nz x 1, e.g. seeds; default: the embryo
 %                          distribution in equilibrium with the monomers)
 %   kSQ_t_out              output times (s), default 300 points
 %   kSQ_dT_max (2 K), kSQ_dlnc_max (1), kSQ_c_floor (1e-10 cm^-3; species
-%   below it do not limit the step), kSQ_ppt_rel_floor (1e-14; the same for
+%   below it do not limit the step), kSQ_precips_rel_floor (1e-14; the same for
 %   precipitate variables, relative to the units in monomers + precipitates),
 %   kSQ_newton_tol (1e-10), kSQ_dt0 (1e-12 s), kSQ_verbose (print every
 %   n steps, 0 = quiet), kSQ_equilibrium_flag
 %   ('On': also the equilibrium state at every output T, for comparison)
-% ppts: precipitate definitions (struct array of ppt_new), or [] for none.
+% precips: precipitate definitions (struct array of precips_new), or [] for none.
 if nargin < 4
-    ppts = [];
+    precips = [];
 end
 opt = local_options(conditions);
 t0 = conditions.kSQ_time(1);
@@ -49,12 +49,12 @@ model = kinetic_network(defects, conditions, T0, rxns);
 Ns = model.Ns;
 K = model.ncar;
 icar = model.icar;
-hasP = ~isempty(ppts);
+hasP = ~isempty(precips);
 if hasP
-    pz = ppt_setup(ppts, model, defects);
-    nz = sum([pz.nz]);
+    precips_cells = precips_setup(precips, model, defects);
+    nz = sum([precips_cells.nz]);
 else
-    pz = struct([]);
+    precips_cells = struct([]);
     nz = 0;
 end
 
@@ -75,23 +75,23 @@ end
 c = max(c, 1e-300);
 z = zeros(nz, 1);
 if hasP
-    z = ppt_initial(pz, ppts, model, conditions, T0, c);
-    if isfield(conditions, 'kSQ_init_ppt') && ~isempty(conditions.kSQ_init_ppt)
-        z = max(z, conditions.kSQ_init_ppt(:));
+    z = precips_initial(precips_cells, precips, model, conditions, T0, c);
+    if isfield(conditions, 'kSQ_init_precips') && ~isempty(conditions.kSQ_init_precips)
+        z = max(z, conditions.kSQ_init_precips(:));
     end
 end
 y = [c; z];
 w = log(y);
 % relevance of each variable for step control and convergence: species
-% above c_floor; precipitate variables whose units exceed ppt_rel_floor
+% above c_floor; precipitate variables whose units exceed precips_rel_floor
 % times the units held by monomers and precipitates
 rel_w = ones(Ns + nz, 1);
 is_z = false(Ns + nz, 1);
 mono_all = [];
-for p = 1:numel(pz)
-    rel_w(Ns + pz(p).off + (1:pz(p).nz)') = pz(p).units;
-    is_z(Ns + pz(p).off + (1:pz(p).nz)') = true;
-    mono_all = [mono_all; pz(p).mono];
+for p = 1:numel(precips_cells)
+    rel_w(Ns + precips_cells(p).off + (1:precips_cells(p).nz)') = precips_cells(p).units;
+    is_z(Ns + precips_cells(p).off + (1:precips_cells(p).nz)') = true;
+    mono_all = [mono_all; precips_cells(p).mono];
 end
 mono_all = unique(mono_all);
 
@@ -104,12 +104,12 @@ T_out = zeros(1, nout);
 EF_out = zeros(1, nout);
 k_out = zeros(1, nout);
 io = 1;
-pT = [];
+precips_data = [];
 if hasP
-    pT = ppt_at_T(pz, ppts, model, conditions, T0);
+    precips_data = precips_at_T(precips_cells, precips, model, conditions, T0);
 end
 while io <= nout && t_out(io) <= t0
-    [C_out(:, io), Z_out(:, io), T_out(io), EF_out(io), k_out(io)] = local_record(y, Ns, model, conditions, T0, pz, k2_other, hasP, pT);
+    [C_out(:, io), Z_out(:, io), T_out(io), EF_out(io), k_out(io)] = local_record(y, Ns, model, conditions, T0, precips_cells, k2_other, hasP, precips_data);
     io = io + 1;
 end
 
@@ -135,22 +135,22 @@ while t < t_end*(1 - 1e-14)
         model = kinetic_network_at_T(model, defects, conditions, T_new);
         Tm = T_new;
         if hasP
-            pT = ppt_at_T(pz, ppts, model, conditions, Tm);
+            precips_data = precips_at_T(precips_cells, precips, model, conditions, Tm);
         end
     end
     mu = local_mu(conditions, T_new);
     skT = local_sinks_at_T(sk, model, conditions, T_new, mu, k2_other);
     kbb = 0;
     if hasP
-        kbb = ppt_sink_strength(pz, pT, exp(w(Ns+1:end)), k2_other);
+        kbb = precips_sink_strength(precips_cells, precips_data, exp(w(Ns+1:end)), k2_other);
     end
     y_old = exp(w);
     floor_v = opt.c_floor*ones(Ns + nz, 1);
     if hasP
         U_ref = sum(y_old(mono_all)) + sum(rel_w(is_z).*y_old(is_z));
-        floor_v(is_z) = opt.ppt_rel_floor*U_ref./rel_w(is_z);
+        floor_v(is_z) = opt.precips_rel_floor*U_ref./rel_w(is_z);
     end
-    [w_new, ok, nit] = local_newton(w, y_old, dt, model, conditions, skT, pz, pT, kbb, opt, Ns, K, icar, floor_v);
+    [w_new, ok, nit] = local_newton(w, y_old, dt, model, conditions, skT, precips_cells, precips_data, kbb, opt, Ns, K, icar, floor_v);
     if ok
         dw = abs(w_new - w);
         relevant = exp(max(w_new, w)) > floor_v;
@@ -179,7 +179,7 @@ while t < t_end*(1 - 1e-14)
     end
     y = exp(w);
     while io <= nout && t_out(io) <= t*(1 + 1e-12)
-        [C_out(:, io), Z_out(:, io), T_out(io), EF_out(io), k_out(io)] = local_record(y, Ns, model, conditions, T_new, pz, k2_other, hasP, pT);
+        [C_out(:, io), Z_out(:, io), T_out(io), EF_out(io), k_out(io)] = local_record(y, Ns, model, conditions, T_new, precips_cells, k2_other, hasP, precips_data);
         io = io + 1;
     end
     grow = min(2, 0.7*opt.dlnc_max/max(big, 1e-6));
@@ -209,23 +209,23 @@ sol.element_totals_defects = el_def;
 sol.nsteps = nsteps;
 sol.nrejected = nrej;
 if hasP
-    sol.ppt_names = {pz.name};
-    sol.z_names = vertcat(pz.var_names);
+    sol.precips_names = {precips_cells.name};
+    sol.z_names = vertcat(precips_cells.var_names);
     sol.z = Z_out;
-    el_ppt = zeros(defects.num_elements, nout);
-    sol.ppt_number = zeros(numel(pz), nout);
-    sol.ppt_units = zeros(numel(pz), nout);
-    for p = 1:numel(pz)
-        iz = pz(p).off + (1:pz(p).nz)';
-        units = pz(p).units'*Z_out(iz, :);
+    el_precips = zeros(defects.num_elements, nout);
+    sol.precips_number = zeros(numel(precips_cells), nout);
+    sol.precips_units = zeros(numel(precips_cells), nout);
+    for p = 1:numel(precips_cells)
+        iz = precips_cells(p).off + (1:precips_cells(p).nz)';
+        units = precips_cells(p).units'*Z_out(iz, :);
         nums = sum(Z_out(iz, :), 1);
-        sol.ppt_number(p, :) = nums;
-        sol.ppt_units(p, :) = units;
-        sol.ppt_mean_size(p, :) = units./max(nums, 1e-300);
-        sol.ppt_mean_radius_nm(p, :) = 1e7*(3*ppts(p).Omega*sol.ppt_mean_size(p, :)/(4*pi)).^(1/3);
-        el_ppt = el_ppt + pz(p).u'*units;
+        sol.precips_number(p, :) = nums;
+        sol.precips_units(p, :) = units;
+        sol.precips_mean_size(p, :) = units./max(nums, 1e-300);
+        sol.precips_mean_radius_nm(p, :) = 1e7*(3*precips(p).Omega*sol.precips_mean_size(p, :)/(4*pi)).^(1/3);
+        el_precips = el_precips + precips_cells(p).u'*units;
     end
-    sol.element_totals_ppt = el_ppt;
+    sol.element_totals_precips = el_precips;
 end
 if strcmp(opt.eqflag, 'On')
     sol.c_equilibrium = zeros(Ns, nout);
@@ -240,13 +240,13 @@ end
 end
 
 
-function [w, ok, it] = local_newton(w, y_old, dt, model, conditions, skT, pz, pT, kbb, opt, Ns, K, icar, floor_v)
+function [w, ok, it] = local_newton(w, y_old, dt, model, conditions, skT, precips_cells, precips_data, kbb, opt, Ns, K, icar, floor_v)
 % backward Euler step: y(w) - y_old - dt*F(y(w)) = 0, Newton in w = ln y,
 % residual scaled by the turnover of each variable, backtracking line search
 % on the scaled residual of the relevant variables
 ok = false;
 n = numel(w);
-[F, Jw, gross] = local_rhs(w, model, conditions, skT, pz, pT, kbb, Ns, K, icar, true);
+[F, Jw, gross] = local_rhs(w, model, conditions, skT, precips_cells, precips_data, kbb, Ns, K, icar, true);
 [r, sc, merit] = local_res(w, y_old, dt, F, gross, floor_v);
 for it = 1:opt.maxit
     y = exp(w);
@@ -267,7 +267,7 @@ for it = 1:opt.maxit
     lam = 1;
     for ib = 1:8
         w_try = max(w + lam*dw, -650);
-        [F, Jw_try, gross] = local_rhs(w_try, model, conditions, skT, pz, pT, kbb, Ns, K, icar, true);
+        [F, Jw_try, gross] = local_rhs(w_try, model, conditions, skT, precips_cells, precips_data, kbb, Ns, K, icar, true);
         [r_try, sc_try, merit_try] = local_res(w_try, y_old, dt, F, gross, floor_v);
         if merit_try < merit || merit_try < opt.tol^2
             break
@@ -327,7 +327,7 @@ merit = sum(r(relevant).^2);
 end
 
 
-function [F, Jw, gross] = local_rhs(w, model, conditions, skT, pz, pT, kbb, Ns, K, icar, needJac)
+function [F, Jw, gross] = local_rhs(w, model, conditions, skT, precips_cells, precips_data, kbb, Ns, K, icar, needJac)
 % dy/dt and its Jacobian w.r.t. w = ln y (y = [species; precipitate variables])
 n = numel(w);
 y = exp(w);
@@ -350,10 +350,10 @@ hasCar = skT.car > 0;
 F(1:Ns) = F(1:Ns) + accumarray(skT.car(hasCar), skT.nu(hasCar).*sr(hasCar), [Ns 1]);
 gross(1:Ns) = gross(1:Ns) + accumarray(skT.car(hasCar), skT.nu(hasCar).*(sf(hasCar) + sb(hasCar)), [Ns 1]);
 % precipitates
-hasP = ~isempty(pz);
+hasP = ~isempty(precips_cells);
 if hasP
     z = y(Ns+1:end);
-    [Fc, Fz, Jcc, Jcz, Jzc, Jzz, ~, Gc, Gz] = ppt_rates(pz, pT, model, lnc, del, ddel, z, kbb, needJac);
+    [Fc, Fz, Jcc, Jcz, Jzc, Jzz, ~, Gc, Gz] = precips_rates(precips_cells, precips_data, model, lnc, del, ddel, z, kbb, needJac);
     F(1:Ns) = F(1:Ns) + Fc;
     F(Ns+1:end) = Fz;
     gross(1:Ns) = gross(1:Ns) + Gc;
@@ -425,7 +425,7 @@ skT.lkb = skT.lkf + model.lnN(sk.sp) - sk.nu.*lNc + dG/kT;
 end
 
 
-function [cv, zv, T, EF, kbb] = local_record(y, Ns, model, conditions, T, pz, k2, hasP, pT)
+function [cv, zv, T, EF, kbb] = local_record(y, Ns, model, conditions, T, precips_cells, k2, hasP, precips_data)
 cv = y(1:Ns);
 zv = y(Ns+1:end);
 kT = conditions.kB*T;
@@ -435,7 +435,7 @@ x = log(cv(ie)) - model.lnN(ie);
 EF = model.car_E(ie) + kT*(x + del);
 kbb = sqrt(k2);
 if hasP
-    kbb = ppt_sink_strength(pz, pT, zv, k2);
+    kbb = precips_sink_strength(precips_cells, precips_data, zv, k2);
 end
 end
 
@@ -495,7 +495,7 @@ opt.t_out = local_get(conditions, 'kSQ_t_out', linspace(t0, t1, 300));
 opt.dT_max = local_get(conditions, 'kSQ_dT_max', 2);
 opt.dlnc_max = local_get(conditions, 'kSQ_dlnc_max', 1);
 opt.c_floor = local_get(conditions, 'kSQ_c_floor', 1e-10);
-opt.ppt_rel_floor = local_get(conditions, 'kSQ_ppt_rel_floor', 1e-14);
+opt.precips_rel_floor = local_get(conditions, 'kSQ_precips_rel_floor', 1e-14);
 opt.tol = local_get(conditions, 'kSQ_newton_tol', 1e-10);
 opt.dt0 = local_get(conditions, 'kSQ_dt0', 1e-12);
 opt.maxit = local_get(conditions, 'kSQ_newton_maxit', 25);

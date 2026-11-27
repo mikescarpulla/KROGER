@@ -1,4 +1,4 @@
-function z = ppt_initial(pz, ppts, model, conditions, T, c)
+function z = precips_initial(precips_cells, precips, model, conditions, T, c)
 % Initial precipitate cell populations: the (constrained) equilibrium
 % embryo distribution f_N = N_P*exp(-(G(N) - N*mu_u)/kBT) for the unit
 % chemical potential mu_u of the monomers in c (Ns x 1, network species),
@@ -10,24 +10,24 @@ ie = model.ie;
 x = log(c(ie)) - model.lnN(ie);
 [del, ~] = carrier_degeneracy(x, true, 1, conditions);
 EF = model.car_E(ie) + kT*(x + del);
-pT = ppt_at_T(pz, ppts, model, conditions, T);
-nz = sum([pz.nz]);
+precips_data = precips_at_T(precips_cells, precips, model, conditions, T);
+nz = sum([precips_cells.nz]);
 z = zeros(nz, 1);
-for p = 1:numel(pz)
-    e = pz(p);
-    d = ppts(p);
+for p = 1:numel(precips_cells)
+    e = precips_cells(p);
+    d = precips(p);
     gm = find(e.mono_sgn > 0);
     [~, ibest] = max(c(e.mono(gm)));
     j = e.mono(gm(ibest));
     mu_u = model.g(j) + model.q(j)*EF + kT*log(c(j)/exp(model.lnN(j)));
-    A1g = pT(p).A1g;
+    A1g = precips_data(p).A1g;
     Np = d.N_sites;
     if isempty(Np)
         Np = 1/d.Omega;
     end
     Ex = zeros(e.N_explicit + 1, 1);
     Ex(2:numel(d.E_extra)+1) = d.E_extra(:);
-    lf = @(N) log(Np) - (N*pT(p).g_unit + A1g*N.^(2/3) - N*mu_u)/kT;
+    lf = @(N) log(Np) - (N*precips_data(p).g_unit + A1g*N.^(2/3) - N*mu_u)/kT;
     zp = zeros(e.nz, 1);
     for k = 1:e.ncell
         a = e.cell_a(k);
