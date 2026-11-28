@@ -24,7 +24,7 @@ The examples have no helpers of their own; they use the same functions as the re
 | `D3RP/D3RP_Ga2O3_setup.m` | the D3RP β-Ga2O3 problem: databases and the `D3RP_Ga2O3_Set_*` scripts (also used by `D3RP_Ga2O3_Master_Script`) |
 | `CdTe/CdTe_kinetic_setup.m` | the CdTe problem for the kinetic codes: native defects (optionally with the negative-U intermediates), placeholder band and transport parameters, standard reaction network, Te precipitate definition (also used by the CdTe kinetic-SQ script and the D3RP CdTe example) |
 
-The Ga2O3 chemical potentials need the thermochemistry G functions (G0_O2_gv, G0_Ga2O3_ls, G0_Ga_ls) on the path. They are not distributed with the repository, so the Ga2O3 examples (E01–E06, E11) need them added first.
+The Ga2O3 chemical potentials need the thermochemistry G functions (G_O2_gv, G_Ga2O3_ls, G_Ga_ls) on the path. They are not distributed with the repository, so the Ga2O3 examples (E01–E06, E11) need them added first.
 
 ## The examples
 

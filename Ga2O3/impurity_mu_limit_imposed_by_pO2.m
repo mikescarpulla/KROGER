@@ -33,11 +33,11 @@ function [impurity_mu_lim_out] = impurity_mu_limit_imposed_by_pO2(T, P_tot, P_un
 
 %% Si oxides   %%%%%%%%%%%%%%%%%%%
 % SiO2
-G0_SiO2 = G0_SiO2_ls(T, P_tot, 1, P_units);
+G0_SiO2 = G_SiO2_ls(T, P_tot, 1, P_units);
 Si_mu_lim_SiO2 = G0_SiO2 - 2*mu_O;
 
 % SiO
-G0_SiO = G0_SiO_gv(T, P_tot, 1, P_units);
+G0_SiO = G_SiO_gv(T, P_tot, 1, P_units);
 Si_mu_lim_SiO = G0_SiO - mu_O;
 
 Si_mu_lim = min([Si_mu_lim_SiO2 Si_mu_lim_SiO],[],2);
@@ -45,15 +45,15 @@ Si_mu_lim = min([Si_mu_lim_SiO2 Si_mu_lim_SiO],[],2);
 
 
 %% dihydrogen oxide (water)    %%%%%%%%%%%%%%%%%%%
-G0_H2O = min([G0_H2O_ls(T, P_tot, 1, P_units) G0_H2O_gv(T, P_tot, 1, P_units)],[],2);  % take min of G0 2 phases of same substance first.  Then min of mu limits from substaces next. 
+G0_H2O = min([G_H2O_ls(T, P_tot, 1, P_units) G_H2O_gv(T, P_tot, 1, P_units)],[],2);  % take min of G0 2 phases of same substance first.  Then min of mu limits from substaces next. 
 H_mu_lim = (G0_H2O - mu_O)/2;
 
 
 
 %% Fe oxides %%%%%%%%%%%%%%%%%%%
-G0_FeO = G0_FeO_ls(T, P_tot, 1, P_units);
-G0_Fe2O3 = G0_Fe2O3_ls(T, P_tot, 1, P_units);
-G0_Fe3O4 = G0_Fe3O4_ls(T, P_tot, 1, P_units);
+G0_FeO = G_FeO_ls(T, P_tot, 1, P_units);
+G0_Fe2O3 = G_Fe2O3_ls(T, P_tot, 1, P_units);
+G0_Fe3O4 = G_Fe3O4_ls(T, P_tot, 1, P_units);
 
 Fe_mu_limit_FeO = G0_FeO - mu_O;
 Fe_mu_limit_Fe2O3 = (G0_Fe2O3 - 3*mu_O)/2;
@@ -64,11 +64,11 @@ Fe_mu_lim = min([Fe_mu_limit_FeO Fe_mu_limit_Fe2O3 Fe_mu_limit_Fe3O4 ],[],2);  %
 
 %% Sn compounds with O.  List the constraints on Sn_mu from all competing reactions, then take the min allowable chemical potential across all of them.  
 % SnO2 limit
-G0_SnO2 = G0_SnO2_ls(T, P_tot, 1, P_units);
+G0_SnO2 = G_SnO2_ls(T, P_tot, 1, P_units);
 Sn_mu_lim_SnO2 = G0_SnO2 - 2*mu_O;
 
 % SnO limit
-G0_SnO = G0_SnO_ls(T, P_tot, 1, P_units);
+G0_SnO = G_SnO_ls(T, P_tot, 1, P_units);
 Sn_mu_lim_SnO = G0_SnO - mu_O;
 
 Sn_mu_lim = min([Sn_mu_lim_SnO2 Sn_mu_lim_SnO],[],2);
@@ -76,16 +76,16 @@ Sn_mu_lim = min([Sn_mu_lim_SnO2 Sn_mu_lim_SnO],[],2);
 
 
 %% Chromium
-G0_CrO = G0_CrO_ls(T, P_tot, 1, P_units);
+G0_CrO = G_CrO_ls(T, P_tot, 1, P_units);
 Cr_mu_limit_CrO = G0_CrO - mu_O;
 
-G0_CrO2 = G0_CrO2_ls(T, P_tot, 1, P_units);
+G0_CrO2 = G_CrO2_ls(T, P_tot, 1, P_units);
 Cr_mu_limit_CrO2 = G0_CrO2 - 2*mu_O;
 
-G0_Cr2O3 = G0_Cr2O3_ls(T, P_tot, 1, P_units);
+G0_Cr2O3 = G_Cr2O3_ls(T, P_tot, 1, P_units);
 Cr_mu_limit_Cr2O3 = (G0_Cr2O3 - 3*mu_O)/2;
 
-G0_Cr3O4 = G0_Cr3O4_ls(T, P_tot, 1, P_units);
+G0_Cr3O4 = G_Cr3O4_ls(T, P_tot, 1, P_units);
 Cr_mu_limit_Cr3O4 = (G0_Cr3O4 - 4*mu_O)/3;
 
 Cr_mu_lim = min([Cr_mu_limit_CrO Cr_mu_limit_CrO2 Cr_mu_limit_Cr2O3 Cr_mu_limit_Cr3O4],[],2);
@@ -93,13 +93,13 @@ Cr_mu_lim = min([Cr_mu_limit_CrO Cr_mu_limit_CrO2 Cr_mu_limit_Cr2O3 Cr_mu_limit_
 
 
 %% Titanium
-G0_TiO = G0_TiO_ls(T, P_tot, 1, P_units);
+G0_TiO = G_TiO_ls(T, P_tot, 1, P_units);
 Ti_mu_limit_TiO = G0_TiO - mu_O;
 
-G0_TiO2 = G0_TiO2_ls(T, P_tot, 1, P_units);
+G0_TiO2 = G_TiO2_ls(T, P_tot, 1, P_units);
 Ti_mu_limit_TiO2 = G0_TiO2 - 2*mu_O;
 
-G0_Ti2O3 = G0_Ti2O3_ls(T, P_tot, 1, P_units);
+G0_Ti2O3 = G_Ti2O3_ls(T, P_tot, 1, P_units);
 Ti_mu_limit_Ti2O3 = (G0_Ti2O3 - 3*mu_O)/2;
 
 Ti_mu_lim = min([Ti_mu_limit_TiO Ti_mu_limit_TiO2 Ti_mu_limit_Ti2O3],[],2);
@@ -107,8 +107,8 @@ Ti_mu_lim = min([Ti_mu_limit_TiO Ti_mu_limit_TiO2 Ti_mu_limit_Ti2O3],[],2);
 
 
 % %% Iridium oxides %%%%%%%%%%%%%%%%%%%
-G0_IrO2 = min([G0_IrO2_ls(T, P_tot, 1, P_units) G0_IrO2_gv(T, P_tot, 1, P_units)],[],2);
-G0_IrO3 = G0_IrO3_gv(T, P_tot, 1, P_units);
+G0_IrO2 = min([G_IrO2_ls(T, P_tot, 1, P_units) G_IrO2_gv(T, P_tot, 1, P_units)],[],2);
+G0_IrO3 = G_IrO3_gv(T, P_tot, 1, P_units);
 
 Ir_mu_lim_IrO2 = G0_IrO2 - 2*mu_O;
 Ir_mu_lim_IrO3 = G0_IrO3 - 3*mu_O;
@@ -118,12 +118,12 @@ Ir_mu_lim = min([Ir_mu_lim_IrO2 Ir_mu_lim_IrO3],[],2);
 
 
 %% MgO   %%%%%%%%%%%%%%%%%%%
-G0_MgO = min([G0_MgO_ls(T, P_tot, 1, P_units) G0_MgO_gv(T, P_tot, 1, P_units)],[],2);
+G0_MgO = min([G_MgO_ls(T, P_tot, 1, P_units) G_MgO_gv(T, P_tot, 1, P_units)],[],2);
 Mg_mu_lim = G0_MgO - mu_O;
 
 
 %% CaO  %%%%%%%%%%%%%%%%%%%
-G0_CaO = min([G0_CaO_ls(T, P_tot, 1, P_units) G0_CaO_gv(T, P_tot, 1, P_units)],[],2);
+G0_CaO = min([G_CaO_ls(T, P_tot, 1, P_units) G_CaO_gv(T, P_tot, 1, P_units)],[],2);
 Ca_mu_lim = G0_CaO - mu_O;
 
 
@@ -136,12 +136,12 @@ Co_mu_lim = -30*ones(numel(T),1);
 
 
 %% ZrO2   %%%%%%%%%%%%%%%%%%%
-G0_ZrO2 = min([G0_ZrO2_ls(T, P_tot, 1, P_units) G0_ZrO2_gv(T, P_tot, 1, P_units)],[],2);
+G0_ZrO2 = min([G_ZrO2_ls(T, P_tot, 1, P_units) G_ZrO2_gv(T, P_tot, 1, P_units)],[],2);
 Zr_mu_lim = G0_ZrO2 - 2*mu_O;
 
 
 %% HfO2   %%%%%%%%%%%%%%%%%%%
-G0_HfO2 = G0_HfO2_ls(T, P_tot, 1, P_units);
+G0_HfO2 = G_HfO2_ls(T, P_tot, 1, P_units);
 Hf_mu_lim = G0_HfO2 - 2*mu_O;
 
 

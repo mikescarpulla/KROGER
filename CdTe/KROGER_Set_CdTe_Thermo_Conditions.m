@@ -125,8 +125,8 @@ conditions.muT_equilibrium(:,2) = mu_Te;
 % Ga can exclude other ranges for some elements, ..)
 % [impurity_mu_boundary_limits] = impurity_mu_limit_imposed_by_pO2(conditions.T_equilibrium, conditions.P_tot, conditions.P_units, mu_Te);  % note this function's output first column is the first impurity element
 
-G0_Cd3As2 = G0_Cd3As2_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);
-% G0_As2Te3 = G0_As2Te3_ls(conditions.num_T_equilibrium, conditions.P_tot, 1, conditions.P_units);
+G0_Cd3As2 = G_Cd3As2_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);
+% G0_As2Te3 = G_As2Te3_ls(conditions.num_T_equilibrium, conditions.P_tot, 1, conditions.P_units);
 
 
 As_mu_limit_Cd3As2 = (G0_Cd3As2 - 3*mu_Cd)/2;

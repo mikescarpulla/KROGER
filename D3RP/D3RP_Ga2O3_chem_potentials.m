@@ -9,7 +9,7 @@ function [mu_Ga, mu_O, info] = D3RP_Ga2O3_chem_potentials(T, pO2, conditions)
 % by the formation reaction (KROGER's 'Ga_ls-rich' limit).
 %
 % The Gibbs energies come from KROGER's G thermochemistry functions
-% G0_O2_gv.m, G0_Ga2O3_ls.m and G0_Ga_ls.m (or the G_*.m file names), which
+% G_O2_gv.m, G_Ga2O3_ls.m and G_Ga_ls.m (or the G_*.m file names), which
 % are not distributed with the repository: put them on the MATLAB path, or
 % use conditions.T_dep_matrix_mu_flag = 'Off' (below).
 %
@@ -47,11 +47,11 @@ function G = local_call_G(which, T, P_tot, X_i, P_units)
 isO2 = strcmp(which, 'O2');
 isGa2O3 = strcmp(which, 'Ga2O3');
 if isO2
-    names = {'G0_O2_gv', 'G_O2_gv'};
+    names = {'G_O2_gv', 'G_O2_gv'};
 elseif isGa2O3
-    names = {'G0_Ga2O3_ls', 'G_Ga2O3_ls'};
+    names = {'G_Ga2O3_ls', 'G_Ga2O3_ls'};
 else
-    names = {'G0_Ga_ls', 'G_Ga_ls'};
+    names = {'G_Ga_ls', 'G_Ga_ls'};
 end
 for k = 1:numel(names)
     onPath = exist(names{k}, 'file') == 2;

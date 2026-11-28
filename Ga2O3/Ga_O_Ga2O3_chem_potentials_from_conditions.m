@@ -36,8 +36,8 @@ elseif strcmp(conditions.T_dep_matrix_mu_flag,'On')   %% T dependent chemical po
         conditions.pO2 = 1;
         conditions.P_tot = 1;   % this overrides the total pressure if it is not 1
         conditions.P_units = 'atm';  % this scenario overrides any earlier setting of pressure units
-        [G0_Ga2O3] = G0_Ga2O3_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);   % in these ones the pressure does nothing except sizing the output array (it is still needed though)
-        [G0_O2] = G0_O2_gv(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);
+        [G0_Ga2O3] = G_Ga2O3_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);   % in these ones the pressure does nothing except sizing the output array (it is still needed though)
+        [G0_O2] = G_O2_gv(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);
         mu_O = G0_O2/2;
         mu_Ga = (G0_Ga2O3 - 3*mu_O)/2;
 
@@ -49,10 +49,10 @@ elseif strcmp(conditions.T_dep_matrix_mu_flag,'On')   %% T dependent chemical po
         conditions.pN2 = 0.8;
         conditions.P_tot = 1;   % this overrides the total pressure if it is not 1
         conditions.P_units = 'atm';  % this scenario overrides any earlier setting of pressure units.
-        [G0_Ga2O3] = G0_Ga2O3_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);   % in these ones the pressure does nothing except sizing the output array (it is still needed though)
+        [G0_Ga2O3] = G_Ga2O3_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);   % in these ones the pressure does nothing except sizing the output array (it is still needed though)
         X_O2 = conditions.pO2/conditions.P_tot;
         X_N2 = conditions.pN2/conditions.P_tot;
-        [G0_O2] = G0_O2_gv(conditions.T_equilibrium, conditions.P_tot, X_O2, conditions.P_units);
+        [G0_O2] = G_O2_gv(conditions.T_equilibrium, conditions.P_tot, X_O2, conditions.P_units);
         mu_O = G0_O2/2;
         mu_Ga = (G0_Ga2O3 - 3*mu_O)/2;
 
@@ -65,9 +65,9 @@ elseif strcmp(conditions.T_dep_matrix_mu_flag,'On')   %% T dependent chemical po
         elseif isempty(conditions.P_units)
             error('if using conditions.mu_conditions_flag = pO2-variable, user must specify P units')
         end
-        [G0_Ga2O3] = G0_Ga2O3_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);
+        [G0_Ga2O3] = G_Ga2O3_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);
         X_O2 = conditions.pO2/conditions.P_tot;
-        [G0_O2] = G0_O2_gv(conditions.T_equilibrium, conditions.P_tot, X_O2, conditions.P_units);  % this allows for variable pO2
+        [G0_O2] = G_O2_gv(conditions.T_equilibrium, conditions.P_tot, X_O2, conditions.P_units);  % this allows for variable pO2
         mu_O = G0_O2/2;
         mu_Ga = (G0_Ga2O3 - 3*mu_O)/2;
 
@@ -80,7 +80,7 @@ elseif strcmp(conditions.T_dep_matrix_mu_flag,'On')   %% T dependent chemical po
         end
         conditions.pGaO_vap = 0;
         conditions.pGa2O_vap = 0;
-        [G0_Ga2O3] = G0_Ga2O3_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);
+        [G0_Ga2O3] = G_Ga2O3_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);
         X_Ga_vap = conditions.pGa_vap/conditions.P_tot;
         mu_Ga = G0_Ga_vap(conditions.T_equilibrium, conditions.P_tot, X_Ga_vap, conditions.P_units);
         mu_O = (G0_Ga2O3 - 2*mu_Ga)/3;
@@ -99,8 +99,8 @@ elseif strcmp(conditions.T_dep_matrix_mu_flag,'On')   %% T dependent chemical po
         conditions.pGa2O_vap = 0;
         conditions.pGaO_vap = 0;
         conditions.pO2 = 0;
-        [G0_Ga2O3] = G0_Ga2O3_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);   % pure condensed phases have X_i=1
-        mu_Ga = G0_Ga_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);
+        [G0_Ga2O3] = G_Ga2O3_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);   % pure condensed phases have X_i=1
+        mu_Ga = G_Ga_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);
         mu_O = (G0_Ga2O3 - 2*mu_Ga)/3;
 
     % elseif strcmp(conditions.mu_conditions_flag,'pGa2O_vap-variable')   % equilibrium of Ga2O3 in contact with a specified p_Ga2O
@@ -168,7 +168,7 @@ end   % end main function
 %     % work on this one - right now it doesnt actually compute the
 %     % mu_Ga only the Ga vapor pressure
 % elseif strcmp(conditions.mu_conditions_flag,'Ga_equilib_vap_pressure')
-%     [G0_Ga2O3] = G0_Ga2O3_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);
+%     [G0_Ga2O3] = G_Ga2O3_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);
 %     conditions.pGa_vap = Ga_equilib_vap_pres(conditions.T_equilibrium, conditions.P_units);
 %     [G0_Ga_vapor] = G0_Ga_vap(conditions.T_equilibrium, conditions.P_tot, X_Ga_vap, conditions.P_units);
 %
@@ -177,30 +177,30 @@ end   % end main function
 %     mu_O = (G0_Ga2O3 - 2*mu_Ga)/3;
 %
 % elseif strcmp(conditions.mu_conditions_flag,'pGa2O_vap-variable')
-%     [G0_Ga2O3] = G0_Ga2O3_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);
+%     [G0_Ga2O3] = G_Ga2O3_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);
 %     X_Ga2O = conditions.pGa2O_vap/conditions.P_tot;
-%     [G0_Ga2O] = G0_Ga2O_gv(conditions.T_equilibrium, conditions.P_tot, X_Ga2O, conditions.P_units);
+%     [G0_Ga2O] = G_Ga2O_gv(conditions.T_equilibrium, conditions.P_tot, X_Ga2O, conditions.P_units);
 %     mu_Ga = (3*G0_Ga2O - G0_Ga2O3)/4;
 %     mu_O = (G0_Ga2O3 - G0_Ga2O)/2;
 %
 % elseif strcmp(conditions.mu_conditions_flag,'pGaO_vap-variable')
-%     [G0_Ga2O3] = G0_Ga2O3_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);
+%     [G0_Ga2O3] = G_Ga2O3_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);
 %     X_GaO = conditions.pGaO_vap/conditions.P_tot;
-%     [G0_GaO] = G0_GaO_gv(conditions.T_equilibrium, conditions.P_tot, X_GaO, conditions.P_units);
+%     [G0_GaO] = G_GaO_gv(conditions.T_equilibrium, conditions.P_tot, X_GaO, conditions.P_units);
 %     mu_Ga = (3*G0_GaO - G0_Ga2O3);
 %     mu_O = (G0_Ga2O3 - 2*G0_GaO);
 
 %% these ones need some more thought and careful treatment becasue we need to be careful to use the stable phase of Ga2O or GaO for each T, and these could be s, l, or vap depending on T and P
 %% this could also be approached by calculating for the reaction of 4Ga + 2Ga2O3 = 4Ga2O + O2 instead.
 % % elseif strcmp(conditions.mu_conditions_flag,'Ga2O_vap-O2_g-Ga2O3_s-3phase')
-% %     [G0_Ga2O3] = G0_Ga2O3_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);
-% %     [G0_Ga2O] = G0_Ga2O_gv(conditions.T_equilibrium, conditions.P_tot, ??, conditions.P_units);
+% %     [G0_Ga2O3] = G_Ga2O3_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);
+% %     [G0_Ga2O] = G_Ga2O_gv(conditions.T_equilibrium, conditions.P_tot, ??, conditions.P_units);
 % %     mu_Ga = 2*G0_Ga2O3 - 3*G0_Ga2O;
 % %     mu_O = 2*G0_Ga2O - G0_Ga2O3;
 % %
 % % elseif strcmp(conditions.mu_conditions_flag,'GaO_vap-O2_g-Ga2O3_s-3phase')
-% %     [G0_Ga2O3] = G0_Ga2O3_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);
-% %     [G0_GaO] = G0_GaO_gv(conditions.T_equilibrium, conditions.P_tot, ??, conditions.P_units);
+% %     [G0_Ga2O3] = G_Ga2O3_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);
+% %     [G0_GaO] = G_GaO_gv(conditions.T_equilibrium, conditions.P_tot, ??, conditions.P_units);
 % %     mu_Ga = (3*G0_GaO - G0_Ga2O3);
 % %     mu_O = (G0_Ga2O3 - 2*G0_GaO);
 
@@ -234,9 +234,9 @@ end   % end main function
 %
 %     % compute the pressure-independent difference in G0 between the vapor and
 %     % condensed phases.
-%     [G0_Ga_ls] = G0_Ga_ls(T, P_ref, 1, P_units);
-%     [G0_Ga_gv] = G0_Ga_gv(T, P_ref, 1, P_units);
-%    Ga_equilib_vap_pres = P_ref*exp(-(G0_Ga_gv-G0_Ga_ls)./(kB_eV*T));
+%     [G_Ga_ls] = G_Ga_ls(T, P_ref, 1, P_units);
+%     [G_Ga_gv] = G_Ga_gv(T, P_ref, 1, P_units);
+%    Ga_equilib_vap_pres = P_ref*exp(-(G_Ga_gv-G_Ga_ls)./(kB_eV*T));
 %
 % mu_Ga =
 % end

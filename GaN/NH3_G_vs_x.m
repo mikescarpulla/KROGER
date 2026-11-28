@@ -7,9 +7,9 @@ n0N2 = 1.5;
 n0H2 = 5;
 n0NH3 = 0;
 
-GNH3 = G0_NH3_gv(T, P_tot, 1, 'atm');
-GN2 = G0_N2_gv(T, P_tot, 1, 'atm');
-GH2 = G0_H2_gv(T, P_tot, 1, 'atm');
+GNH3 = G_NH3_gv(T, P_tot, 1, 'atm');
+GN2 = G_N2_gv(T, P_tot, 1, 'atm');
+GH2 = G_H2_gv(T, P_tot, 1, 'atm');
 deltaG = GN2 + 3*GH2 - 2*GNH3
 Keq = exp(-deltaG/(8.617e-5*T))
 

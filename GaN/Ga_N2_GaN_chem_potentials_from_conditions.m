@@ -35,8 +35,8 @@ elseif strcmp(conditions.T_dep_matrix_mu_flag,'On')   %% T dependent chemical po
     disp('using T-dependent chemical potentials')
 
     if strcmp(conditions.mu_conditions_flag, 'GaN_touching_Ga(l,s)')
-        mu_Ga = G0_Ga_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);
-        mu_N = G0_GaN_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units) - mu_Ga;
+        mu_Ga = G_Ga_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);
+        mu_N = G_GaN_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units) - mu_Ga;
         conditions.pN2 = 0;
         conditions.pH2 = 0;
         conditions.pNH3 = 0;
@@ -44,8 +44,8 @@ elseif strcmp(conditions.T_dep_matrix_mu_flag,'On')   %% T dependent chemical po
     
     elseif strcmp(conditions.mu_conditions_flag, 'Ga_equilibrium_vapor_pressure_over_Ga_at_T')
 
-        mu_Ga = G0_Ga_ls(conditions.T_equilibrium, conditions.P_tot, conditions.X_Ga, conditions.P_units);
-        mu_N = G0_GaN_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units) - mu_Ga;
+        mu_Ga = G_Ga_ls(conditions.T_equilibrium, conditions.P_tot, conditions.X_Ga, conditions.P_units);
+        mu_N = G_GaN_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units) - mu_Ga;
         
         conditions.pGa_vap = Ga_equilib_vap_pres(conditions.T_equilibrium, conditions.P_units);
         conditions.pN2 = 0;
@@ -59,8 +59,8 @@ elseif strcmp(conditions.T_dep_matrix_mu_flag,'On')   %% T dependent chemical po
             error('if using conditions.mu_conditions_flag = pN2-variable, user must specify P units')
         end
         X_N2 = conditions.pN2/conditions.P_tot;
-        mu_N = (G0_N2_gv(conditions.T_equilibrium, conditions.P_tot, X_N2, conditions.P_units)/2);
-        mu_Ga = G0_GaN_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units) - mu_N;
+        mu_N = (G_N2_gv(conditions.T_equilibrium, conditions.P_tot, X_N2, conditions.P_units)/2);
+        mu_Ga = G_GaN_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units) - mu_N;
         conditions.pH2 = 0;
         conditions.pNH3 = 0;
         conditions.pGa_vap = 0;
@@ -70,8 +70,8 @@ elseif strcmp(conditions.T_dep_matrix_mu_flag,'On')   %% T dependent chemical po
         conditions.P_tot = 1;
         conditions.X_N2 = conditions.pN2/conditions.P_tot;
 
-        mu_N = (G0_N2_gv(conditions.T_equilibrium, conditions.P_tot, conditions.X_N2, conditions.P_units)/2);
-        mu_Ga = G0_GaN_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units) - mu_N;
+        mu_N = (G_N2_gv(conditions.T_equilibrium, conditions.P_tot, conditions.X_N2, conditions.P_units)/2);
+        mu_Ga = G_GaN_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units) - mu_N;
         conditions.pH2 = 0;
         conditions.pNH3 = 0;
         conditions.pGa_vap = 0;
@@ -80,8 +80,8 @@ elseif strcmp(conditions.T_dep_matrix_mu_flag,'On')   %% T dependent chemical po
         conditions.pN2 = 0.8;
         conditions.P_tot = 1;
         X_N2 = conditions.pN2/conditions.P_tot;
-        mu_N = (G0_N2_gv(conditions.T_equilibrium, conditions.P_tot, X_N2, conditions.P_units)/2);
-        mu_Ga = G0_GaN_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units) - mu_N;
+        mu_N = (G_N2_gv(conditions.T_equilibrium, conditions.P_tot, X_N2, conditions.P_units)/2);
+        mu_Ga = G_GaN_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units) - mu_N;
         conditions.pH2 = 0;
         conditions.pNH3 = 0;
         conditions.pGa_vap = 0;
@@ -94,9 +94,9 @@ elseif strcmp(conditions.T_dep_matrix_mu_flag,'On')   %% T dependent chemical po
         T_column = conditions.T_equilibrium';
         kBT = kB_eV*T_column;
         
-        mu_N = 0.5*((2*G0_NH3_gv(conditions.T_equilibrium, conditions.P_tot, X_NH3, conditions.P_units)) - (3*G0_H2_gv(conditions.T_equilibrium, conditions.P_tot, X_H2, conditions.P_units)));
+        mu_N = 0.5*((2*G_NH3_gv(conditions.T_equilibrium, conditions.P_tot, X_NH3, conditions.P_units)) - (3*G_H2_gv(conditions.T_equilibrium, conditions.P_tot, X_H2, conditions.P_units)));
         conditions.pN2 = conditions.P_tot * exp((-2*mu_N)./kBT);
-        mu_Ga = G0_GaN_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units) - mu_N;
+        mu_Ga = G_GaN_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units) - mu_N;
         conditions.pGa_vap = conditions.P_tot * exp(-mu_Ga./kBT);
 
     

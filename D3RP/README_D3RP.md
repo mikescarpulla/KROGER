@@ -234,7 +234,7 @@ The Einstein relation used for D is the nondegenerate one. For degenerate carrie
 - Mobile species whose elements all have a finite surface μ are held at surface equilibrium ('Dirichlet') or exchange with velocity v ('Robin').
 - Species of elements the ambient does not set (Sn in Ga₂O₃), STH and immobile species have no-flux conditions, so Sn never leaves.
 - `conditions.mu_surface_extra` (optional; NaN = keep) overrides individual entries.
-- The T-dependent chemical potentials need KROGER's G thermochemistry functions G0_O2_gv / G0_Ga2O3_ls / G0_Ga_ls (or G_*) on the path. They are not distributed with the repository; without them, use `T_dep_matrix_mu_flag = 'Off'` with `mu_O_fixed` and `mu_Ga2O3`.
+- The T-dependent chemical potentials need KROGER's G thermochemistry functions G_O2_gv / G_Ga2O3_ls / G_Ga_ls (or G_*) on the path. They are not distributed with the repository; without them, use `T_dep_matrix_mu_flag = 'Off'` with `mu_O_fixed` and `mu_Ga2O3`.
 
 **Floating wafer, no bias, no current.** The electron electrochemical potential is the same at both faces initially. With identical faces the half wafer is simulated with a mirror plane, and zero total current is exact by symmetry. With different faces, the potential difference V_R between the faces is an extra unknown, fixed by zero total (conduction + ionic + displacement) current. The wafer (semiconductor space charge plus surface-state charge) is neutral by Gauss's law; `Q_total` in the output checks this.
 
