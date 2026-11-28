@@ -84,7 +84,7 @@ For dilute (Boltzmann) defects, N_i ∝ exp(−(E_i + q_iE_F − dm_i·μ)/kT), 
 You may suspect non-uniqueness when several defects shift the composition in linearly dependent ways. The answer is no in equilibrium. Linear dependence among the defects' dm vectors does not create multiple solutions. It only means that their concentrations are tied together by one chemical potential. What can fail:
 
 - **Rank-deficient constraints.** Two constraint rows that are linearly dependent, or a row that no chargestate can change. The solver checks the rank, and stops with an error if a constraint has no contributions with the needed sign.
-- **Host constraints that count perfect formula units** (a·ν ≠ 0 for host formula ν). Moving μ along such a direction would leave the host-phase line. Give `fixed_composition_host_coeffs` to have this checked.
+- **Host constraints that count perfect formula units** (a·ν ≠ 0 for host formula ν). Moving μ along such a direction would leave the host-phase line. Give `fixed_composition_host_coeffs` to have this checked. One exception is an exact atomic fraction away from the stoichiometric point. For example, x = [Te]/([Te]+[Cd]) is the row (1 − x)·[Te] − x·[Cd] = (2x − 1)·N_FU on the defect totals, whose a·ν = 1 − 2x is not zero. That row is well posed, so leave out the host coefficients for it (`KROGER_CdTe_set_stoichiometry` does this).
 - **Directions that change nothing.** For example, the full μ vector shifted along ν changes no defect. These are excluded by construction.
 
 Multiple solutions are possible only out of equilibrium, for example in kinetic models with frozen subsets or non-convex rate laws. They do not occur in this equilibrium problem.

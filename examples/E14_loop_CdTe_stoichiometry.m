@@ -3,8 +3,9 @@
 % 1173 and 1073 K swept over the composition x = [Te]/([Te] + [Cd]) around
 % 1/2, with the composition fixed by the fixed-composition Newton solver
 % (KROGER_CdTe_set_stoichiometry).  Checks:
-%   (1) every point solves and holds its target composition (to first order
-%       in the defect density, see KROGER_CdTe_set_stoichiometry)
+%   (1) every point solves and holds its target composition (the constraint
+%       is exact, KROGER_CdTe_set_stoichiometry, so the error is the solver's
+%       relative tolerance on the totals at any width of the sweep)
 %   (2) the Te-excess side has more Cd vacancies and the Cd-excess side more
 %       Te vacancies, and the Fermi level is lower on the Te-excess side
 %   (3) the Te-rich ambient point (the starting mu) is inside the sweep:
@@ -37,7 +38,7 @@ Cd_total = squeeze(results.equilibrium.elements(:, iCd, :));
 Te_total = squeeze(results.equilibrium.elements(:, iTe, :));
 x_result = Te_total./(Te_total + Cd_total);
 x_target = repmat(loop_variables(1).values, numel(results.T), 1);
-report_check('max |x - x_target| (first order in the defect density)', max(abs(x_result(:) - x_target(:))), 2e-9);
+report_check('max |x - x_target|', max(abs(x_result(:) - x_target(:))), 1e-12);
 
 %% (2) trends
 V_Cd = KROGER_loop_extract(results, 'equilibrium', 'defects', 'V_{Cd}', 2, [1 1]);
