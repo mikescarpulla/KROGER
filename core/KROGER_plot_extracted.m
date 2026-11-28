@@ -42,8 +42,28 @@ elseif isHistogram
     grid(axes_handle, 'on');
 elseif num_axes == 1
     data = reshape(extracted.data, [], num_items);
+    % an item named '<name> (equilibrium)' is drawn dashed in the colour of <name>
+    colors = lines(max(num_items, 1));
+    color_index = 0;
+    item_colors = zeros(num_items, 3);
+    isEquilibrium = false(1, num_items);
     for item_index = 1:num_items
-        plot(axes_handle, extracted.axis_values{1}, data(:, item_index), 'o-', 'LineWidth', 1.5, 'MarkerSize', 4);
+        base_name = regexprep(item_labels{item_index}, ' \(equilibrium\)$', '');
+        isEquilibrium(item_index) = ~strcmp(base_name, item_labels{item_index});
+        partner = find(strcmp(item_labels(1:item_index-1), base_name), 1);
+        if isEquilibrium(item_index) && ~isempty(partner)
+            item_colors(item_index, :) = item_colors(partner, :);
+        else
+            color_index = color_index + 1;
+            item_colors(item_index, :) = colors(color_index, :);
+        end
+    end
+    for item_index = 1:num_items
+        if isEquilibrium(item_index)
+            plot(axes_handle, extracted.axis_values{1}, data(:, item_index), '--', 'Color', item_colors(item_index, :), 'LineWidth', 1.5);
+        else
+            plot(axes_handle, extracted.axis_values{1}, data(:, item_index), 'o-', 'Color', item_colors(item_index, :), 'LineWidth', 1.5, 'MarkerSize', 4);
+        end
     end
     xlabel(axes_handle, local_axis_label(extracted, 1), 'Interpreter', 'none');
     ylabel(axes_handle, data_label, 'Interpreter', 'none');
