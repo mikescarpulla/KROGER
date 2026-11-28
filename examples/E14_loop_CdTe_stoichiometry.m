@@ -20,7 +20,7 @@ addpath(fullfile('..', 'CdTe'))
 [conditions, defects] = KROGER_CdTe_default_conditions([1173 1073]);
 loop_variables(1).name = 'x_Te';
 loop_variables(1).units = '[Te]/([Te]+[Cd])';
-loop_variables(1).values = 0.5 + linspace(-2e-5, 2e-5, 9);
+loop_variables(1).values = 0.5 + linspace(-0.2e-4, 2e-4, 23);
 loop_variables(1).apply = @KROGER_CdTe_set_stoichiometry;
 options.fullquench_flag = 'On';
 options.save_file = fullfile(tempdir, 'KROGER_loop_CdTe_stoichiometry.mat');
