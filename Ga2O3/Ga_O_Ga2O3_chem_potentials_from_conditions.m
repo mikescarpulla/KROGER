@@ -82,7 +82,7 @@ elseif strcmp(conditions.T_dep_matrix_mu_flag,'On')   %% T dependent chemical po
         conditions.pGa2O_vap = 0;
         [G0_Ga2O3] = G_Ga2O3_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);
         X_Ga_vap = conditions.pGa_vap/conditions.P_tot;
-        mu_Ga = G0_Ga_vap(conditions.T_equilibrium, conditions.P_tot, X_Ga_vap, conditions.P_units);
+        mu_Ga = G_Ga_gv(conditions.T_equilibrium, conditions.P_tot, X_Ga_vap, conditions.P_units);
         mu_O = (G0_Ga2O3 - 2*mu_Ga)/3;
 
     % elseif strcmp(conditions.mu_conditions_flag,'Ga_equilib_vap_pressure')   % equilibrium vapor pressure of Ga ovr Ga
@@ -170,7 +170,7 @@ end   % end main function
 % elseif strcmp(conditions.mu_conditions_flag,'Ga_equilib_vap_pressure')
 %     [G0_Ga2O3] = G_Ga2O3_ls(conditions.T_equilibrium, conditions.P_tot, 1, conditions.P_units);
 %     conditions.pGa_vap = Ga_equilib_vap_pres(conditions.T_equilibrium, conditions.P_units);
-%     [G0_Ga_vapor] = G0_Ga_vap(conditions.T_equilibrium, conditions.P_tot, X_Ga_vap, conditions.P_units);
+%     [G0_Ga_vapor] = G_Ga_gv(conditions.T_equilibrium, conditions.P_tot, X_Ga_vap, conditions.P_units);
 %
 %
 %     mu_Ga = conditions.pGa_vap;
