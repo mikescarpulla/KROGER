@@ -1,6 +1,6 @@
 function distribution = precips_size_distribution(size_grid, cell_concentrations, type_index)
 % Size distribution (histogram) of one precipitate type from the cell
-% populations of kinetic_SQ (sol.z(:, k)) or D3RP (a node of prof(k).C).
+% populations of KROGER.DK (sol.z(:, k)) or D3RP (a node of prof(k).C).
 %   size_grid            from precips_size_grid (sol.precips_size_grid)
 %   cell_concentrations  number density of precipitates in every cell
 %                        (cm^-3), all precipitate variables or only the

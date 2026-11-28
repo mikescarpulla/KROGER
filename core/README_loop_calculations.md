@@ -4,7 +4,7 @@
 
 ## Running a loop
 
-1. Set up a complete KROGER problem (`conditions`, `defects`), as for `defect_equilibrium_dark`. Its temperature vector `conditions.T_equilibrium` becomes the first dimension of every result.
+1. Set up a complete KROGER problem (`conditions`, `defects`), as for `KROGER.EQ`. Its temperature vector `conditions.T_equilibrium` becomes the first dimension of every result.
 2. Describe each looped variable X, Y, Z, … (outermost first) in a struct array:
 
 | field | meaning |

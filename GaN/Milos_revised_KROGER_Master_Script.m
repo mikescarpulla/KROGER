@@ -54,10 +54,10 @@ end
 %%%%%%%%%%%%% Subroutines %%%%%%%%%%%%%%%
 
 function calc_single(conditions, defects, masters)
-[equilib_dark_sol] = defect_equilibrium_dark(conditions, defects);
+[equilib_dark_sol] = KROGER.EQ(conditions, defects);
     KROGER_Save_Full_Equilibrium_Outputs
 
-    [fullquench_dark_sol] = defect_fullquench_dark(equilib_dark_sol, conditions, defects);
+    [fullquench_dark_sol] = KROGER.FQ(equilib_dark_sol, conditions, defects);
     KROGER_Save_Full_Quench_Outputs
 
     KROGER_Plot_Outputs
@@ -80,10 +80,10 @@ for abc = 1:masters.num_N_sweep
         error('when doing Na/Nd sweep you must flag either Na or Nd')
     end
 
-    [equilib_dark_sol] = defect_equilibrium_dark(conditions, defects);
+    [equilib_dark_sol] = KROGER.EQ(conditions, defects);
     KROGER_Save_Full_Equilibrium_Outputs
 
-    [fullquench_dark_sol] = defect_fullquench_dark(equilib_dark_sol, conditions, defects);
+    [fullquench_dark_sol] = KROGER.FQ(equilib_dark_sol, conditions, defects);
     KROGER_Save_Full_Quench_Outputs
 
     KROGER_Plot_Outputs
@@ -104,10 +104,10 @@ for abc = 1:masters.num_dopant_sweep
 
     conditions.fixed_conc_values(masters.dopant_to_sweep_number) = masters.dopant_sweep(abc);
 
-    [equilib_dark_sol] = defect_equilibrium_dark(conditions, defects);
+    [equilib_dark_sol] = KROGER.EQ(conditions, defects);
     KROGER_Save_Full_Equilibrium_Outputs
 
-    [fullquench_dark_sol] = defect_fullquench_dark(equilib_dark_sol, conditions, defects);
+    [fullquench_dark_sol] = KROGER.FQ(equilib_dark_sol, conditions, defects);
     KROGER_Save_Full_Quench_Outputs
 
     KROGER_Plot_Outputs

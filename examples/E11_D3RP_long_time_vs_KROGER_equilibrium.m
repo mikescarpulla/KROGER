@@ -6,12 +6,12 @@
 %   (a) the centre has stopped changing;
 %   (b) full equilibrium with the ambient (mu_Ga, mu_O of the surfaces,
 %       the local Sn total fixed), from kinetic_equilibrium and from
-%       defect_equilibrium_dark (Newton, Sn fixed): every family matches
+%       KROGER.EQ (Newton, Sn fixed): every family matches
 %       except the O-vacancy families.  Those hold O vacancies quenched in
 %       from 2073 K, mostly bound in the immobile V_Ga1,ib-V_O1 complex,
 %       which relax on a 1e10-1e11 s time scale (dissociation of the
 %       complex and out-diffusion of the few free V_O).
-%   (c) local equilibrium at the local composition: defect_equilibrium_dark
+%   (c) local equilibrium at the local composition: KROGER.EQ
 %       with the Ga, O and Sn totals of the centre fixed (fixed-composition
 %       Newton).  Every species matches, including the O-vacancy families,
 %       except the O interstitials: fast diffusion (D = 1.1e-7 cm^2/s)
@@ -103,10 +103,10 @@ kc.Ef_mu_guesses_supplied_flag = 'Off';
 kc.site_blocking_flag = 'Off';
 kc.host_element_names = {'Ga', 'O'};
 kc.host_element_sites = {[1 2], [3 4 5]};
-eqK = defect_equilibrium_dark(kc, kdb);
+eqK = KROGER.EQ(kc, kdb);
 c_mid_cs = c_mid(model.cs_map(1:kdb.num_cs));
 bigK = c_mid_cs > 1e8;
-fprintf('\n(b) KROGER defect_equilibrium_dark (Newton, Sn fixed): %d iterations\n', eqK.newton_iterations);
+fprintf('\n(b) KROGER KROGER.EQ (Newton, Sn fixed): %d iterations\n', eqK.newton_iterations);
 fprintf('    Ec - EF: D3RP %.6f eV, KROGER %.6f eV\n', dEF_mid, model.bands.Ec - eqK.EFn);
 report_check('|Ec - EF| difference D3RP vs KROGER (eV)', abs(dEF_mid - (model.bands.Ec - eqK.EFn)), 1e-4);
 fastK = bigK & ~slow(model.cs_map(1:kdb.num_cs));
@@ -121,7 +121,7 @@ kl.fixed_conc_values = zeros(1, kdb.num_elements);
 kl.fixed_conc_values([iGa iO iSn]) = tot_mid([iGa iO iSn]);
 kl.num_fixed_elements = 3;
 kl.indices_of_fixed_elements = [iGa iO iSn];
-eqL = defect_equilibrium_dark(kl, kdb);
+eqL = KROGER.EQ(kl, kdb);
 fprintf('\n(c) KROGER with the centre Ga, O, Sn defect totals fixed (%.3e, %.3e, %.3e cm^-3): %d Newton iterations\n', tot_mid(iGa), tot_mid(iO), tot_mid(iSn), eqL.newton_iterations);
 fprintf('    mu_Ga, mu_O: local %.4f, %.4f eV; ambient %.4f, %.4f eV\n', eqL.mu(iGa), eqL.mu(iO), mu_Ga, mu_O);
 report_check('|Ec - EF| difference D3RP vs local equilibrium (eV)', abs(dEF_mid - (model.bands.Ec - eqL.EFn)), 1e-4);

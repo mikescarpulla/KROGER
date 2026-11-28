@@ -908,7 +908,7 @@ clear EF dH_EF0 i datacursormode f1line
 
 %% Task Trange 1: compute defect equilibrium for a vector of T values
 tic
-[equilib_dark_sol] = defect_equilibrium_dark(conditions, defects);
+[equilib_dark_sol] = KROGER.EQ(conditions, defects);
 toc
 
 
@@ -978,7 +978,7 @@ if strcmp(conditions.paraequilibrium_flag,1);    %this is specific for CdTe Intu
 end
 
 tic
-[fullquench_dark_sol] = defect_fullquench_dark(equilib_dark_sol, conditions, defects);
+[fullquench_dark_sol] = KROGER.FQ(equilib_dark_sol, conditions, defects);
 toc
 
 % these variables don't exist for quenching so set them to zero to keep the
@@ -1384,7 +1384,7 @@ clear all_chargestate_headers all_cs_cell sig_chargestate_headers sig_defect_hea
 % % end
 % %
 % % tic
-% % [quench_minus_interstitials_dark_sol] = defect_fullquench_dark(equilibrium_minus_interstitials_dark_sol, conditions, defects);
+% % [quench_minus_interstitials_dark_sol] = KROGER.FQ(equilibrium_minus_interstitials_dark_sol, conditions, defects);
 % % toc
 % %
 % % quench_minus_interstitials_dark_sol_out = cat(2,quench_minus_interstitials_dark_sol.T_equilibrium, quench_minus_interstitials_dark_sol.Nd, quench_minus_interstitials_dark_sol.Na, quench_minus_interstitials_dark_sol.EFn, quench_minus_interstitials_dark_sol.EFp, quench_minus_interstitials_dark_sol.n, quench_minus_interstitials_dark_sol.p, quench_minus_interstitials_dark_sol.defects);
@@ -1471,13 +1471,13 @@ clear all_chargestate_headers all_cs_cell sig_chargestate_headers sig_defect_hea
 % for i = 1:num_dope
 %     conditions.Nd = 10^log_doping(i);  %vary n-type shallow doping
 % %     conditions.Na = 10^log_doping(i);  %vary p-type shallow doping
-%     [equilib_dark_sol] = defect_equilibrium_dark(conditions, defects);
+%     [equilib_dark_sol] = KROGER.EQ(conditions, defects);
 %     defect_holder(i,:) = equilib_dark_sol.defects;
 % %     chargestate_holder(i,:) = equilib_dark_sol.defects;
 %     equilib_carrier_holder(i,1) = equilib_dark_sol.n;
 %     equilib_carrier_holder(i,2) = equilib_dark_sol.p;
 %     equilib_carrier_holder(i,3) = abs(equilib_dark_sol.Nd - equilib_dark_sol.Na);  %no need to duplicate this for quenching
-%     [fullquench_dark_sol] = defect_fullquench_dark(equilib_dark_sol, conditions, defects);
+%     [fullquench_dark_sol] = KROGER.FQ(equilib_dark_sol, conditions, defects);
 %     quench_carrier_holder(i,1) = fullquench_dark_sol.n;
 %     quench_carrier_holder(i,2) = fullquench_dark_sol.p;
 %     [Ga_O_stoich, atom_holder(i,1), atom_holder(i,2), atom_holder(i,3), atom_holder(i,4), atom_holder(i,5), atom_holder(i,6)] =  Ga2O3_stoich(equilib_dark_sol, conditions, defects);
@@ -1564,13 +1564,13 @@ clear all_chargestate_headers all_cs_cell sig_chargestate_headers sig_defect_hea
 %
 % for i = 1:num_mu_in_mu_vec
 %     conditions.muT_equilibrium(:,conditions.Task5_element_num_to_vary_mu) = mu_vec(i);   % assign the desired value of mu to the right element
-%     [equilib_dark_sol] = defect_equilibrium_dark(conditions, defects);  % run the calc
+%     [equilib_dark_sol] = KROGER.EQ(conditions, defects);  % run the calc
 %     defect_holder(i,:) = equilib_dark_sol.defects;
 % %     chargestate_holder(i,:) = equilib_dark_sol.defects;
 %     equilib_carrier_holder(i,1) = equilib_dark_sol.n;
 %     equilib_carrier_holder(i,2) = equilib_dark_sol.p;
 %     equilib_carrier_holder(i,3) = abs(equilib_dark_sol.Nd - equilib_dark_sol.Na);
-%     [fullquench_dark_sol] = defect_fullquench_dark(equilib_dark_sol, conditions, defects);
+%     [fullquench_dark_sol] = KROGER.FQ(equilib_dark_sol, conditions, defects);
 %     quench_carrier_holder(i,1) = fullquench_dark_sol.n;
 %     quench_carrier_holder(i,2) = fullquench_dark_sol.p;
 %     quench_carrier_holder(i,3) = abs(fullquench_dark_sol.Nd - fullquench_dark_sol.Na);

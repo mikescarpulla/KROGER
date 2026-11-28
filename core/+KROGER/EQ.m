@@ -16,7 +16,7 @@
 % supply a vector of initial guesses for Ef_mu_vec that will be helpful for
 % generalized quenching. 10-3-2025 - Aadi added output of formation
 % energies G for cs and defects, Mike cleaned it up some 10-6-25: renamed
-% as defect_equilibrium_dark.m (dropping the "with frozen" from the end)
+% as KROGER.EQ (core/+KROGER/EQ.m) (dropping the "with frozen" from the end)
 % Mike simplified N_chargestates, removing duplicate blocks from the
 % if/elseif options 10/10/25
 % improvements 10/11/2025 by MS: 
@@ -29,7 +29,7 @@
 % standardized variable names to dummy_X (and got rid of misspelled dumy_X)
 
 
-function [equilib_dark_sol] = defect_equilibrium_dark(dummy_conditions, dummy_defects)
+function [equilib_dark_sol] = EQ(dummy_conditions, dummy_defects)
 
 
 
@@ -335,7 +335,7 @@ for i1 = 1:Tloop_conditions.num_T_equilibrium
             newton_fallbacks_out(i1) = 1;
         end
         if newton_res > newton_tol
-            warning('defect_equilibrium_dark:Newton', 'composition solve at T = %g K stopped at residual %g', Tloop_conditions.T_equilibrium, newton_res);
+            warning('KROGER:EQ:Newton', 'composition solve at T = %g K stopped at residual %g', Tloop_conditions.T_equilibrium, newton_res);
         end
 
         EF_out(i1) = x_sol(1);
@@ -842,7 +842,7 @@ equilib_dark_sol.newton_fallbacks = newton_fallbacks_out;     % 1 where the comp
             hi = hi + 2;
         end
         if ~(r_lo(1) > 0 && r_hi(1) < 0)
-            error('defect_equilibrium_dark: the charge balance could not be bracketed at T = %g K', Tloop_conditions.T_equilibrium)
+            error('KROGER.EQ: the charge balance could not be bracketed at T = %g K', Tloop_conditions.T_equilibrium)
         end
         EF = min(max(EF, lo), hi);
         iters = 0;
@@ -906,7 +906,7 @@ equilib_dark_sol.newton_fallbacks = newton_fallbacks_out;     % 1 where the comp
             r_hi = Composition_Residual([hi; s_hi], mu0, b);
         end
         if ~(r_lo(1) > 0 && r_hi(1) < 0)
-            error('defect_equilibrium_dark: the reduced charge balance could not be bracketed at T = %g K', Tloop_conditions.T_equilibrium)
+            error('KROGER.EQ: the reduced charge balance could not be bracketed at T = %g K', Tloop_conditions.T_equilibrium)
         end
         s = s_lo;
         for i_bis = 1:80
@@ -1053,7 +1053,7 @@ equilib_dark_sol.newton_fallbacks = newton_fallbacks_out;     % 1 where the comp
         W = comp_A*dummy_defects.cs_dm(free,:)';
         W = W(:, any(W ~= 0, 1));
         if rank(W) < comp_m
-            error('defect_equilibrium_dark: a composition constraint cannot be changed by any free chargestate (constraint rows times dm have rank %d < %d)', rank(W), comp_m)
+            error('KROGER.EQ: a composition constraint cannot be changed by any free chargestate (constraint rows times dm have rank %d < %d)', rank(W), comp_m)
         end
         nt = norm(t);
         if nt > 0
@@ -1076,11 +1076,11 @@ equilib_dark_sol.newton_fallbacks = newton_fallbacks_out;     % 1 where the comp
             [z_lp, ~, errnum, extra] = glpk(f, Aeq, beq, lb, ub, ctype, vtype, 1);
             status_ok = errnum == 0 && extra.status == 5 && z_lp(end) > 0;
         else
-            warning('defect_equilibrium_dark:feasibility', 'no linear-programming solver (linprog or glpk) found: composition feasibility not checked')
+            warning('KROGER:EQ:feasibility', 'no linear-programming solver (linprog or glpk) found: composition feasibility not checked')
             return
         end
         if ~status_ok
-            error('defect_equilibrium_dark: the composition targets at T = %g K cannot be reached by any chemical potentials (they lie outside the cone of the defect composition vectors)', Tloop_conditions.T_equilibrium)
+            error('KROGER.EQ: the composition targets at T = %g K cannot be reached by any chemical potentials (they lie outside the cone of the defect composition vectors)', Tloop_conditions.T_equilibrium)
         end
     end
 

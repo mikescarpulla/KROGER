@@ -1,6 +1,6 @@
 function size_grid = precips_size_grid(precips_cells, unit_radius_cm)
 % Size cells of each precipitate type, for reporting the size distribution
-% (number density per cell) of the precipitate populations of kinetic_SQ and
+% (number density per cell) of the precipitate populations of KROGER.DK and
 % D3RP.  One entry per precipitate type:
 %   name           precipitate name
 %   size_lower     smallest size (units) in each cell

@@ -6,11 +6,11 @@ The charge balance Q(E_F) is strictly decreasing in E_F for every KROGER option 
 
 `EF_solver_flag = 'bracketed_newton'` (the default) solves r = ln(positive charge) − ln(negative charge) = 0 with Newton steps. Any step that leaves the current bracket is replaced by bisection, so convergence is guaranteed from any starting point. It takes 3–10 evaluations per temperature with no grid search. `'grid_fzero'` keeps the original grid search + `fzero`.
 
-The same solver is used in `defect_fullquench_dark.m`, where the grid was repeated at every temperature. On the Ga₂O₃ Varley database with 9 temperatures, the full quench drops from 35 s to 0.65 s. E_F agrees with the old solver to 10⁻¹⁴ eV and concentrations to 10⁻¹². For methods 1 and 2, E_F agrees to 3·10⁻¹² eV, including fixed defects with site blocking. The outputs `newton_iterations` (equilibrium) and `EF_iterations` (full quench) give the evaluations per T.
+The same solver is used in `KROGER.FQ (core/+KROGER/FQ.m)`, where the grid was repeated at every temperature. On the Ga₂O₃ Varley database with 9 temperatures, the full quench drops from 35 s to 0.65 s. E_F agrees with the old solver to 10⁻¹⁴ eV and concentrations to 10⁻¹². For methods 1 and 2, E_F agrees to 3·10⁻¹² eV, including fixed defects with site blocking. The outputs `newton_iterations` (equilibrium) and `EF_iterations` (full quench) give the evaluations per T.
 
 # Fixed-composition equilibrium (`search_method_flag = 'Newton'`, now the default)
 
-`defect_equilibrium_dark.m` can now solve problems in which the **composition** is specified instead of (some of) the chemical potentials, with a Newton method that converges in a few iterations per temperature. It covers both cases:
+`KROGER.EQ (core/+KROGER/EQ.m)` can now solve problems in which the **composition** is specified instead of (some of) the chemical potentials, with a Newton method that converges in a few iterations per temperature. It covers both cases:
 
 1. **Fixed element totals** (the existing `fixed_conc_flag` / `fixed_conc_values` inputs, methods 3 and 4). The old particle-swarm and `fminsearch` searches still work. `search_method_flag = 'Newton'` replaces them for these problems.
 2. **Host composition** (new). You give the deviation from stoichiometry as linear combinations of element totals, for example [O] − 1.5·[Ga] in Ga₂O₃ or [Te] − [Cd] in CdTe.

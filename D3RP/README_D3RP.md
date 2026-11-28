@@ -307,7 +307,7 @@ Near a surface, monomers escape to the surface, so the precipitates there dissol
 - `conditions.precips_init_cells` (nz × 1) gives uniform initial cell populations, e.g. seeds for heterogeneous nucleation;
 - `conditions.precips_k2_other` adds the sink strength of other sinks (dislocations, cm⁻²) to the Brailsford–Bullough factor.
 
-The profiles gain the fields `precips_number`, `precips_units` and `precips_mean_radius_nm`. The model is described in `../kinetic_SQ/README_kinetic_SQ.md`. `D3RP_CdTe_Te_precipitates_example.m` runs Te precipitates in CdTe.
+The profiles gain the fields `precips_number`, `precips_units` and `precips_mean_radius_nm`. The model is described in `../KROGER.DK/README_DK_SQ.md`. `D3RP_CdTe_Te_precipitates_example.m` runs Te precipitates in CdTe.
 
 **Other materials.** Give `ambient_mu_function` (e.g. `D3RP_constant_ambient_mu` with the μ vectors as `ambient_left`, `ambient_right`, `ambient_init`), leave out `growth_element` unless the surface grows, and run `D3RP_Set_Solver_Defaults`. `D3RP_CdTe_Te_precipitates_example.m` shows this.
 

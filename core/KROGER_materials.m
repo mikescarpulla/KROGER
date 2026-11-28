@@ -17,13 +17,15 @@ function materials = KROGER_materials()
 %                        conditions = f(conditions, defects, value)), default_value
 %                        and default_values (MATLAB expressions)
 %   kinetic_setup        function [conditions, defects, rxns(, precips)] = f()
-%                        for continuous cooling (kinetic_SQ) and D3RP; '' = none
+%                        for KROGER.SQ, KROGER.DK and D3RP; '' = none
 %   ambient_mu_function  ambient of the kinetic codes (D3RP_surface_bc);
 %                        '' = the one set by kinetic_setup
 %   ambient_description  what the ambient value is (shown in the GUI)
 %   default_ambient      default ambient value (a MATLAB expression)
 %   closed_element_names elements that cannot leave or enter through surfaces
 %                        in the kinetic codes, and closed_element_totals (cm^-3)
+%   dbt_params           function returning the dbt optics params of the
+%                        material (illumination in KROGER.DK); '' = none
 materials = struct([]);
 
 %% beta-Ga2O3
@@ -41,6 +43,7 @@ entry.ambient_description = 'pO2 of the ambient (atm)';
 entry.default_ambient = '1';
 entry.closed_element_names = {'Sn'};
 entry.closed_element_totals = 1e18;
+entry.dbt_params = '';
 materials = local_add(materials, entry);
 
 %% CdTe
@@ -58,6 +61,7 @@ entry.ambient_description = '[mu_Cd mu_Te] of the ambient (eV)';
 entry.default_ambient = '[-0.9 0]';
 entry.closed_element_names = {};
 entry.closed_element_totals = [];
+entry.dbt_params = 'CdTe_dbt_params';
 materials = local_add(materials, entry);
 end
 

@@ -5,7 +5,7 @@ function model = kinetic_network_at_T(model, defects, conditions, T)
 % backward rates) at a new temperature T, without rebuilding its structure.
 % The result equals kinetic_network(defects, conditions, T, rxns) for the
 % same species and reactions; it is used where T changes continuously
-% (kinetic_SQ cooling profiles).
+% (KROGER.DK cooling profiles).
 kT = conditions.kB*T;
 sp = kinetic_species(defects, conditions, T);
 if sp.Ns ~= model.Ns

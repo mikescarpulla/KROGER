@@ -3,7 +3,7 @@ function z = precips_initial(precips_cells, precips, model, conditions, T, c)
 % embryo distribution f_N = N_P*exp(-(G(N) - N*mu_u)/kBT) for the unit
 % chemical potential mu_u of the monomers in c (Ns x 1, network species),
 % summed over each cell and floored at 1e-250 cm^-3 (log variables).
-% Used as the default initial state by kinetic_SQ.
+% Used as the default initial state by KROGER.DK.
 kT = conditions.kB*T;
 eV_per_J_m2 = 6.241509074e18/1e4;
 ie = model.ie;

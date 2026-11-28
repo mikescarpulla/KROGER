@@ -5,7 +5,7 @@ addpath('C:\...\KROGER\core')
 KROGER_gui
 ```
 
-The main window defines the problem. Every calculation has its own window, launched from the main window, that runs the calculation and then shows, plots and saves the results. The calculation windows run the same core functions you would call from a script (`KROGER_loop_calculation`, `kinetic_SQ`, `D3RP_run_anneal`), so a run in the GUI and a run from a script give the same results files.
+The main window defines the problem. Every calculation has its own window, launched from the main window, that runs the calculation and then shows, plots and saves the results. The calculation windows run the same core functions you would call from a script (`KROGER_loop_calculation`, `KROGER.DK`, `D3RP_run_anneal`), so a run in the GUI and a run from a script give the same results files.
 
 The thermochemistry G functions are not in the repository. Put your copies on the path before you load a problem whose chemical potentials depend on temperature (Ga₂O₃ in O₂, for example).
 
@@ -27,11 +27,12 @@ The thermochemistry G functions are not in the repository. Put your copies on th
 
 | Button | Window | Calculation |
 |---|---|---|
-| Full equilibrium | `KROGER_gui_equilibrium(..., 'equilibrium')` | `defect_equilibrium_dark` at every temperature |
-| Full equilibrium + full quench | `KROGER_gui_equilibrium(..., 'fullquench')` | and `defect_fullquench_dark` to the quench temperature |
+| KROGER.EQ: full equilibrium | `KROGER_gui_equilibrium(..., 'equilibrium')` | `KROGER.EQ` at every temperature |
+| KROGER.FQ: equilibrium + full quench | `KROGER_gui_equilibrium(..., 'fullquench')` | and `KROGER.FQ` to the quench temperature |
 | Constrained equilibrium | `KROGER_gui_equilibrium(..., 'constrained')` | with fixed element totals, fixed defect concentrations and a material setting |
 | Variable sweep | `KROGER_gui_sweep` | `KROGER_loop_calculation` over one to three variables |
-| Continuous cooling | `KROGER_gui_continuous_cooling` | `kinetic_SQ` through T(t), with precipitates |
+| KROGER.SQ: continuous cooling | `KROGER_gui_DK(..., 'SQ')` | `KROGER.SQ` through T(t), with precipitates |
+| KROGER.DK: defect kinetics | `KROGER_gui_DK(..., 'DK')` | `KROGER.DK` with generation sources and light |
 | D3RP: profiles vs depth | `KROGER_gui_D3RP` (in `D3RP/`) | `D3RP_run_anneal` of a wafer |
 | Open results... | `KROGER_gui_open_results` | opens any saved results file in its window |
 
@@ -63,7 +64,7 @@ The settings panel applies to every point, and a loop variable overrides it. The
 3. For each dimension (T and each loop variable), choose x axis, y axis, or held at one value. One axis gives curves; two axes give surfaces.
 4. Save the plotted data as `.mat`, or as text with one column per item (one matrix per item for surfaces). You can also copy it to the workspace.
 
-### Continuous cooling
+### KROGER.SQ: continuous cooling
 
 These are the inputs:
 
@@ -84,6 +85,32 @@ The analysis plots each selected item as its own curve against temperature or ti
 - the **precipitate size distribution** at any output time, as a histogram against radius (nm) or size (atoms). The bars give the number per size cell, per unit of size, or per nm of radius.
 
 The held values under the plot give the time, T, the total density and the mean radius. Every plot is saved as `.mat` or text; a histogram's text file lists the bin centres, the lower and upper edges, and the counts.
+
+### KROGER.DK: defect kinetics
+
+The DK window has the SQ inputs, which set the temperature history (often isothermal), the ambient, the sinks, the precipitates and the defects. A middle column adds three groups of inputs.
+
+**Initial state.** Choose one:
+
+- `equilibrium` at T(1) with the ambient;
+- `fullquench`: equilibrium at T init (e.g. the growth temperature) with the ambient, then defect totals frozen and chargestates re-equilibrated at T(1).
+
+You can also choose log-spaced or linear output times.
+
+**Generation sources.** Each row of the table is one source: a name, the species separated by ` + ` (with spaces, e.g. `V_{Cd}^{-2} + Cd_{i,Te}^{+2}`), the coefficients (default all 1), the rate (events cm⁻³ s⁻¹) and the on/off times (equal times: always on). Each event must carry no net charge. Typical sources:
+
+- radiation damage as Frenkel pairs;
+- implanted atoms with their carriers;
+- electron-hole pairs `e^{-} + h^{+}`.
+
+**Light.** This needs the dbt optics package on the path. Its inputs are:
+
+- the material's dbt params function (`CdTe_dbt_params`), which holds the bands, a reference trap and the spectrum in `params.light`;
+- band-to-band generation on or off;
+- the trap photoionization transitions, each given as the occupied and the empty chargestate;
+- the light's on and off times.
+
+The analysis adds the generation rates and the light intensity to the quantities, and plots against time on a log axis by default. `examples/E16`–`E18` do the same from scripts.
 
 ### D3RP: profiles vs depth
 
@@ -128,10 +155,10 @@ Add an entry to `core/KROGER_materials.m`. All of its fields are names: folders,
 | `KROGER_loop_extract(..., combine)` | `'sum'` (default) or `'separate'`: one curve/surface per item |
 | `KROGER_loop_export` | text export: one column per item; histograms with bin edges |
 | `KROGER_plot_extracted(axes, extracted, scales)` | the plots of all windows |
-| `precips_size_grid`, `precips_size_distribution` | size cells (sizes, radii) and the histogram of a precipitate population; `sol.precips_size_grid` (kinetic_SQ) and `D3RP_sol.precips_size_grid` hold the grid |
+| `precips_size_grid`, `precips_size_distribution` | size cells (sizes, radii) and the histogram of a precipitate population; `sol.precips_size_grid` (KROGER.DK) and `D3RP_sol.precips_size_grid` hold the grid |
 
-`examples/E15_precipitate_size_distribution.m` shows the size distribution from a script.
+`examples/E15_precipitate_size_distribution.m` shows the size distribution from a script; `examples/E16`–`E18` show KROGER.DK with generation sources and light.
 
 ## Testing status
 
-Under GNU Octave 8, every window was exercised by running its callbacks: main window, equilibrium, constrained equilibrium, sweep, viewer, continuous cooling with precipitates, and D3RP with precipitates. The data behind each plot were checked against the saved results. Octave on the test machine cannot draw axes, so the drawing itself (`KROGER_plot_extracted`) was not exercised there; check it in MATLAB.
+Under GNU Octave 8, every window was exercised by running its callbacks: main window, equilibrium, constrained equilibrium, sweep, viewer, KROGER.SQ cooling with precipitates, KROGER.DK with Frenkel-pair generation and light, and D3RP with precipitates. The data behind each plot were checked against the saved results. Octave on the test machine cannot draw axes, so the drawing itself (`KROGER_plot_extracted`) was not exercised there; check it in MATLAB.

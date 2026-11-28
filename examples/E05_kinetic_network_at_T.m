@@ -1,6 +1,6 @@
 %% E05_kinetic_network_at_T.m
 % kinetic_network_at_T re-evaluates the temperature-dependent parts of a
-% reaction network without rebuilding it (used by kinetic_SQ at every
+% reaction network without rebuilding it (used by KROGER.DK at every
 % time step of a cooling profile).  It must equal a fresh build.
 
 clear

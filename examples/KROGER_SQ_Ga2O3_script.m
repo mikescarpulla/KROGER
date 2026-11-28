@@ -1,6 +1,6 @@
-%% KROGER_kinetic_SQ_Ga2O3_script.m
+%% KROGER_SQ_Ga2O3_script.m
 % Kinetic sequential quenching (0D) of a beta-Ga2O3 wafer cooled from the
-% anneal temperature, with local reactions only (core/kinetic_SQ.m):
+% anneal temperature, with local reactions only (core/+KROGER/DK.m):
 % capture/emission, complexes, Frenkel pairs, and diffusion of every mobile
 % chargestate to the wafer surfaces as a sink reaction with sink strength
 % pi^2/L^2.  Uses the defect and reaction databases of D3RP.
@@ -17,21 +17,21 @@ addpath(fullfile('..', 'D3RP'))
 [conditions, defects, rxns] = D3RP_Ga2O3_setup();
 
 %% temperature history: piecewise linear (s, K)
-conditions.kSQ_time = [0 1000];
-conditions.kSQ_T = [1273.15 400];
-conditions.kSQ_t_out = linspace(0, 1000, 101);
+conditions.SQ_time = [0 1000];
+conditions.SQ_T = [1273.15 400];
+conditions.SQ_t_out = linspace(0, 1000, 101);
 
 %% ambient: element chemical potentials vs T (O2 at 1 atm, D3RP_Ga2O3_ambient_mu); Sn cannot leave
-conditions.kSQ_mu_T = linspace(400, 1300, 46)';
-conditions.kSQ_mu = ambient_mu_table(conditions.kSQ_mu_T, 1, conditions, defects);
+conditions.SQ_mu_T = linspace(400, 1300, 46)';
+conditions.SQ_mu = ambient_mu_table(conditions.SQ_mu_T, 1, conditions, defects);
 
 %% sinks: both faces of a 650 um wafer (k2 = pi^2/L^2)
-conditions.kSQ_slab_thickness = 0.065;
-conditions.kSQ_k2_extra = 0;        % e.g. dislocations: ~ rho_dislocation (cm^-2)
-conditions.kSQ_verbose = 0;
+conditions.SQ_slab_thickness = 0.065;
+conditions.SQ_k2_extra = 0;        % e.g. dislocations: ~ rho_dislocation (cm^-2)
+conditions.DK_verbose = 0;
 
 %% run
-sol = kinetic_SQ(conditions, defects, rxns, []);
+sol = KROGER.SQ(conditions, defects, rxns, []);
 fprintf('kinetic SQ: %d steps (%d rejected)\n', sol.nsteps, sol.nrejected);
 
 %% families: start, end, and equilibrium at the final temperature
@@ -55,4 +55,4 @@ ylabel('family total (cm^{-3})')
 legend(sol.fam_names(big), 'Location', 'eastoutside')
 title('Kinetic SQ, 650 um wafer, 1273 K \rightarrow 400 K in 1000 s')
 
-save('KROGER_kinetic_SQ_Ga2O3_result.mat', 'sol', 'conditions', 'defects', 'rxns');
+save('KROGER_SQ_Ga2O3_result.mat', 'sol', 'conditions', 'defects', 'rxns');

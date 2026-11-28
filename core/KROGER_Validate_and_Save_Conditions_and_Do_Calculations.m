@@ -30,5 +30,5 @@ toc
 % Full Quenching Calculation
 tic
 disp('Starting full quench calculation')
-[fullquench_dark_sol] = defect_fullquench_dark(equilib_dark_sol, conditions, defects);
+[fullquench_dark_sol] = KROGER.FQ(equilib_dark_sol, conditions, defects);
 toc

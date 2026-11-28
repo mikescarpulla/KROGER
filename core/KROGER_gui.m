@@ -3,16 +3,20 @@ function figure_handle = KROGER_gui()
 % defect database, the temperatures and the defects to include.  From here
 % the calculation windows are launched, each of which runs its calculation
 % and then shows and saves the results:
-%   Full equilibrium / full quench   KROGER_gui_equilibrium (vs temperature)
+%   KROGER.EQ: full equilibrium      KROGER_gui_equilibrium (vs temperature)
+%   KROGER.FQ: full quench           KROGER_gui_equilibrium: equilibrium, then
+%                                    the full quench to the quench temperature
 %   Constrained equilibrium          KROGER_gui_equilibrium with fixed element
 %                                    totals, fixed defect concentrations and
 %                                    material settings (e.g. stoichiometry)
 %   Variable sweep                   KROGER_gui_sweep: loops over one to three
 %                                    input variables (KROGER_loop_calculation),
 %                                    results in KROGER_loop_viewer
-%   Continuous cooling               KROGER_gui_continuous_cooling: kinetic
-%                                    sequential quench through T(t), with
-%                                    precipitates (kinetic_SQ)
+%   KROGER.SQ: continuous cooling    KROGER_gui_DK(..., 'SQ'): sequential quenching
+%                                    through T(t), with precipitates
+%   KROGER.DK: defect kinetics       KROGER_gui_DK(..., 'DK'): time evolution with
+%                                    generation sources (radiation damage,
+%                                    implantation, e-h pairs) and illumination
 %   D3RP: profiles vs depth          KROGER_gui_D3RP: 1D drift-diffusion-
 %                                    reaction-Poisson anneal of a wafer
 %   Open results                     any saved results file, in its window
@@ -66,19 +70,20 @@ status_text = uicontrol(figure_handle, 'Style', 'text', 'String', 'Choose a mate
 
 %% right: the calculations
 uicontrol(figure_handle, 'Style', 'text', 'String', 'Calculations', 'FontWeight', 'bold', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.55 0.94 0.43 0.03]);
-calculation_names = {'Full equilibrium', 'Full equilibrium + full quench', 'Constrained equilibrium', 'Variable sweep', 'Continuous cooling', 'D3RP: profiles vs depth', 'Open results...'};
+calculation_names = {'KROGER.EQ: full equilibrium', 'KROGER.FQ: equilibrium + full quench', 'Constrained equilibrium (KROGER.EQ)', 'Variable sweep (KROGER.EQ, KROGER.FQ)', 'KROGER.SQ: continuous cooling', 'KROGER.DK: defect kinetics', 'D3RP: profiles vs depth', 'Open results...'};
 calculation_help = {
     'Every defect, carrier and element equilibrates with the chemical potentials at each temperature.'
     'Equilibrium at each temperature, then defect totals frozen and chargestates/carriers re-equilibrated at the quench T.'
     'Equilibrium with fixed element totals, fixed defect concentrations or a material setting (e.g. stoichiometry).'
     'Loops over one to three input variables (pO2, dopant totals, stoichiometry, ...), with the viewer for curves and surfaces.'
-    'Kinetic sequential quench through a temperature history: reactions, sinks and precipitates (densities and size distributions).'
+    'Sequential quenching: cooling from equilibrium through T(t) with reactions, sinks and precipitates (densities, size distributions).'
+    'Time evolution with generation sources (radiation damage, implantation, e-h pairs) and illumination (dbt optics), from any initial state.'
     '1D anneal of a wafer: defects, carriers, potential and precipitates as functions of depth and time.'
     'Opens a results file saved by any of these windows.'};
 for calculation_index = 1:numel(calculation_names)
-    button_bottom = 0.86 - (calculation_index - 1)*0.115;
+    button_bottom = 0.87 - (calculation_index - 1)*0.104;
     uicontrol(figure_handle, 'Style', 'pushbutton', 'String', calculation_names{calculation_index}, 'FontWeight', 'bold', 'Units', 'normalized', 'Position', [0.55 button_bottom 0.43 0.05], 'Callback', {@on_calculation, calculation_index});
-    uicontrol(figure_handle, 'Style', 'text', 'String', calculation_help{calculation_index}, 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.55 button_bottom-0.06 0.43 0.055]);
+    uicontrol(figure_handle, 'Style', 'text', 'String', calculation_help{calculation_index}, 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.55 button_bottom-0.052 0.43 0.05]);
 end
 
 on_material();
@@ -264,7 +269,7 @@ on_material();
 
 
     function on_calculation(~, ~, calculation_index)
-        if calculation_index == 7
+        if calculation_index == 8
             KROGER_gui_open_results();
             return
         end
@@ -292,7 +297,9 @@ on_material();
         elseif calculation_index == 4
             KROGER_gui_sweep(run_conditions, defects, settings);
         elseif calculation_index == 5
-            KROGER_gui_continuous_cooling(settings);
+            KROGER_gui_DK(settings, 'SQ');
+        elseif calculation_index == 6
+            KROGER_gui_DK(settings, 'DK');
         else
             addpath(fullfile(repo_root, 'D3RP'));
             KROGER_gui_D3RP(settings);

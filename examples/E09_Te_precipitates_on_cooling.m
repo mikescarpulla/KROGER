@@ -13,8 +13,8 @@ clc
 addpath(fullfile('..', 'core'))
 addpath(fullfile('..', 'CdTe'))
 [conditions, defects, rxns, precips] = CdTe_kinetic_setup(false);
-conditions.kSQ_mu_T = 300;
-conditions.kSQ_mu = [-0.9 0];             % Te-rich ambient [mu_Cd mu_Te] (placeholder)
+conditions.SQ_mu_T = 300;
+conditions.SQ_mu = [-0.9 0];             % Te-rich ambient [mu_Cd mu_Te] (placeholder)
 label = {'L = 2 um, precipitation on', 'L = 2 mm, precipitation on', 'L = 2 mm, precipitation off'};
 L_cm = [2e-4 0.2 0.2];
 with_precips = [true true false];
@@ -22,16 +22,16 @@ Te_i_end = zeros(1, 3);
 precips_units_end = zeros(1, 3);
 for ic = 1:3
     c = conditions;
-    c.kSQ_time = [0 873];
-    c.kSQ_T = [1173 300];
-    c.kSQ_slab_thickness = L_cm(ic);
-    c.kSQ_t_out = linspace(0, 873, 98);
-    c.kSQ_equilibrium_flag = 'On';
+    c.SQ_time = [0 873];
+    c.SQ_T = [1173 300];
+    c.SQ_slab_thickness = L_cm(ic);
+    c.SQ_t_out = linspace(0, 873, 98);
+    c.DK_equilibrium_flag = 'On';
     tic;
     if with_precips(ic)
-        s = kinetic_SQ(c, defects, rxns, precips);
+        s = KROGER.SQ(c, defects, rxns, precips);
     else
-        s = kinetic_SQ(c, defects, rxns, []);
+        s = KROGER.SQ(c, defects, rxns, []);
     end
     iTi = find(strcmp(s.fam_names, 'Te_{I,split}'));
     iVC = find(strcmp(s.fam_names, 'V_{Cd}'));

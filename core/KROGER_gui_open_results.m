@@ -3,7 +3,7 @@ function KROGER_gui_open_results(results_file)
 % analyzes it:
 %   variable results  (KROGER_loop_calculation: equilibrium, full quench,
 %                      constrained equilibrium, sweeps)  -> KROGER_loop_viewer
-%   variable sol      (kinetic_SQ: continuous cooling)    -> KROGER_gui_continuous_cooling
+%   variable sol      (KROGER.SQ, KROGER.DK)             -> KROGER_gui_DK
 %   variable D3RP_sol (D3RP_run_anneal)                   -> KROGER_gui_D3RP
 % Without an argument a file is chosen in a dialog.
 if nargin < 1
@@ -21,7 +21,12 @@ if any(strcmp(variable_names, 'results'))
 elseif any(strcmp(variable_names, 'D3RP_sol'))
     KROGER_gui_D3RP([], results_file);
 elseif any(strcmp(variable_names, 'sol'))
-    KROGER_gui_continuous_cooling([], results_file);
+    loaded = load(results_file, 'sol');
+    mode = 'SQ';
+    if isfield(loaded.sol, 'problem')
+        mode = loaded.sol.problem;
+    end
+    KROGER_gui_DK([], mode, results_file);
 else
     errordlg(sprintf('%s holds no KROGER results (results, sol or D3RP_sol).', results_file), 'KROGER');
 end

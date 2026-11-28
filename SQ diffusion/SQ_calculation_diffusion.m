@@ -267,16 +267,16 @@ for i = 1:working_conditions.SQ_num_chardists
                 working_conditions.Ef_fixed_mu_guesses = [];
                 % do the actual calc for this T - no guesses given for
                 % Ef_mu_vec
-                [partial_SQ_sol] = defect_equilibrium_dark(working_conditions, dummy_defects);   % the SQ solution is built from a whole lot of equilibrium solutions with progressively more defects frozen (thus this is a partial solution only)
-                [partial_fullquench_dark_sol] = defect_fullquench_dark(partial_SQ_sol, working_conditions, dummy_defects);
+                [partial_SQ_sol] = KROGER.EQ(working_conditions, dummy_defects);   % the SQ solution is built from a whole lot of equilibrium solutions with progressively more defects frozen (thus this is a partial solution only)
+                [partial_fullquench_dark_sol] = KROGER.FQ(partial_SQ_sol, working_conditions, dummy_defects);
                 last_Ef_fixed_mu_sol_vec = [partial_SQ_sol.EFn partial_SQ_sol.mu(find(working_conditions.fixed_conc_flag))];  % make a vector of the Ef_fixed_mu_vec solution for this temeperature
             elseif l==2
                 working_conditions.Ef_fixed_mu_guesses_supplied_flag = 'On';
                 working_conditions.Ef_fixed_mu_guesses = last_Ef_fixed_mu_sol_vec;
                 % guess this time is the Ef_mu_vec that was the solution
                 % for l=1
-                [partial_SQ_sol] = defect_equilibrium_dark(working_conditions, dummy_defects);   % the SQ solution is built from a whole lot of equilibrium solutions with progressively more defects frozen (thus this is a partial solution only)
-                [partial_fullquench_dark_sol] = defect_fullquench_dark(partial_SQ_sol, working_conditions, dummy_defects);
+                [partial_SQ_sol] = KROGER.EQ(working_conditions, dummy_defects);   % the SQ solution is built from a whole lot of equilibrium solutions with progressively more defects frozen (thus this is a partial solution only)
+                [partial_fullquench_dark_sol] = KROGER.FQ(partial_SQ_sol, working_conditions, dummy_defects);
                 second_last_Ef_fixed_mu_sol_vec = last_Ef_fixed_mu_sol_vec;
                 last_Ef_fixed_mu_sol_vec = [partial_SQ_sol.EFn partial_SQ_sol.mu(find(working_conditions.fixed_conc_flag))];  % make a vector of the Ef_fixed_mu_vec solution for this temeperature
             elseif l>=3
@@ -284,8 +284,8 @@ for i = 1:working_conditions.SQ_num_chardists
                 % guess this time is average of last answer and the first
                 % order estimate from derivative of last two answers
                 working_conditions.Ef_fixed_mu_guesses = 0.5*(last_Ef_fixed_mu_sol_vec + (second_last_Ef_fixed_mu_sol_vec - last_Ef_fixed_mu_sol_vec)/(dummy_conditions.T_equilibrium(l-2)-dummy_conditions.T_equilibrium(l-1))*(dummy_conditions.T_equilibrium(l)-dummy_conditions.T_equilibrium(l-1)));
-                [partial_SQ_sol] = defect_equilibrium_dark(working_conditions, dummy_defects);   % the SQ solution is built from a whole lot of equilibrium solutions with progressively more defects frozen (thus this is a partial solution only)
-                [partial_fullquench_dark_sol] = defect_fullquench_dark(partial_SQ_sol, working_conditions, dummy_defects);
+                [partial_SQ_sol] = KROGER.EQ(working_conditions, dummy_defects);   % the SQ solution is built from a whole lot of equilibrium solutions with progressively more defects frozen (thus this is a partial solution only)
+                [partial_fullquench_dark_sol] = KROGER.FQ(partial_SQ_sol, working_conditions, dummy_defects);
                 second_last_Ef_fixed_mu_sol_vec = last_Ef_fixed_mu_sol_vec;
                 last_Ef_fixed_mu_sol_vec = [partial_SQ_sol.EFn partial_SQ_sol.mu(find(working_conditions.fixed_conc_flag))];  % make a vector of the Ef_fixed_mu_vec solution for this temeperature
             end

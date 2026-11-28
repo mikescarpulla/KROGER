@@ -10,7 +10,7 @@ function TdS = vibrational_entropy_TdS(kBT, T, conditions, atoms_added)
 %   '3kB'   : TdS = 3*kBT*atoms_added (classical, s = 1 per mode)
 %   'Off'   : TdS = 0
 % kBT and T must refer to the same temperature (T in K for the mode
-% occupation).  Used by defect_equilibrium_dark, defect_fullquench_from_totals
+% occupation).  Used by KROGER.EQ, defect_fullquench_from_totals
 % and kinetic_species.
 isQuantum = strcmp(conditions.vib_ent_flag, 'Quantum');
 isClassical = strcmp(conditions.vib_ent_flag, '3kB');

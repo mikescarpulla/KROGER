@@ -1,7 +1,7 @@
 function model = kinetic_network(defects, conditions, T, rxns)
 % Builds the species list and the reaction network (with rate constants) at
 % temperature T (K), for the 1D model (D3RP) and the 0D kinetic SQ
-% (kinetic_SQ).  kinetic_network_at_T re-evaluates it at another T.  The model holds
+% (KROGER.DK).  kinetic_network_at_T re-evaluates it at another T.  The model holds
 % only quantities derived at T; T itself and all inputs stay in conditions,
 % defects and rxns (the caller passes the same T it built the model with).
 %

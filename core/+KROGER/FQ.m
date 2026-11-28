@@ -5,7 +5,7 @@
 % added dG for defects and chargestates as output variables for both equilibrium and fullquench
 % standardized variable names to dummy_X (and got rid of misspelled dumy_X)
 
-function[FQ_dark_sol] = defect_fullquench_dark(dummy_equilib_sol, dummy_conditions, dummy_defects)
+function [FQ_dark_sol] = FQ(dummy_equilib_sol, dummy_conditions, dummy_defects)
 
 %%%%%  initialize the solution structure.  copy from the equilibrium solution
 FQ_dark_sol.T_equilibrium = dummy_equilib_sol.T_equilibrium;

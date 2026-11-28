@@ -13,25 +13,25 @@ clc
 addpath(fullfile('..', 'core'))
 addpath(fullfile('..', 'CdTe'))
 [conditions, defects, rxns, precips] = CdTe_kinetic_setup(false);
-conditions.kSQ_mu_T = 300;
-conditions.kSQ_mu = [-0.9 0];             % Te-rich ambient [mu_Cd mu_Te] (placeholder)
+conditions.DK_mu_T = 300;
+conditions.DK_mu = [-0.9 0];             % Te-rich ambient [mu_Cd mu_Te] (placeholder)
 m0 = kinetic_network(defects, conditions, 1173, rxns);
-eq0 = kinetic_equilibrium(m0, conditions, 1173, conditions.kSQ_mu, zeros(1, 0), zeros(1, 0));
+eq0 = kinetic_equilibrium(m0, conditions, 1173, conditions.DK_mu, zeros(1, 0), zeros(1, 0));
 precips_cells0 = precips_setup(precips, m0, defects);
 seed = zeros(precips_cells0.nz, 1);
 k = find(precips_cells0.cell_a <= 1000 & precips_cells0.cell_b >= 1000);
 seed(k) = 1e12;
-conditions.kSQ_init = 'user';
-conditions.kSQ_init_c = eq0.c;
-conditions.kSQ_init_precips = seed;
-conditions.kSQ_time = [0 1e-6 1e5];
-conditions.kSQ_T = [1173 900 900];
-conditions.kSQ_slab_thickness = Inf;
-conditions.kSQ_t_out = [0 logspace(-6, 5, 45)];
-conditions.kSQ_dT_max = 20;
-conditions.kSQ_verbose = 0;
+conditions.DK_init = 'user';
+conditions.DK_init_c = eq0.c;
+conditions.DK_init_precips = seed;
+conditions.DK_time = [0 1e-6 1e5];
+conditions.DK_T = [1173 900 900];
+conditions.DK_slab_thickness = Inf;
+conditions.DK_t_out = [0 logspace(-6, 5, 45)];
+conditions.DK_dT_max = 20;
+conditions.DK_verbose = 0;
 tic;
-s = kinetic_SQ(conditions, defects, rxns, precips);
+s = KROGER.DK(conditions, defects, rxns, precips);
 fprintf('closed 900 K hold with seeds: %.1f s, %d steps, %d rejected\n', toc, s.nsteps, s.nrejected);
 iTe = find(strcmp(s.element_names, 'Te'));
 Te_tot = s.element_totals_defects(iTe, :) + s.element_totals_precips(iTe, :);

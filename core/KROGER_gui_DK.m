@@ -1,36 +1,59 @@
-function figure_handle = KROGER_gui_continuous_cooling(settings, results_file)
-% Window for continuous-cooling calculations (kinetic sequential quench,
-% core/kinetic_SQ.m) and their analysis, launched from KROGER_gui.
-%   KROGER_gui_continuous_cooling(settings)                set up and run
-%   KROGER_gui_continuous_cooling([], results_file)        analyze a saved run
+function figure_handle = KROGER_gui_DK(settings, mode, results_file)
+% Window for the 0D kinetic calculations of KROGER.DK and their analysis,
+% launched from KROGER_gui:
+%   KROGER_gui_DK(settings, 'SQ')               KROGER.SQ: continuous cooling
+%                                               from equilibrium (sequential quenching)
+%   KROGER_gui_DK(settings, 'DK')               KROGER.DK: defect kinetics with
+%                                               generation sources (radiation damage,
+%                                               ion implantation, e-h pairs) and
+%                                               illumination (dbt optics package)
+%   KROGER_gui_DK([], mode, results_file)       analyze a saved run
 % The problem (defect and reaction databases, precipitate definitions) is
-% the kinetic setup of the material (KROGER_materials: kinetic_setup).  Left:
-% the temperature history T(t), the ambient, the elements that cannot leave,
-% the sinks (slab thickness, other sinks), precipitates with optional seeds,
-% and the defects to simulate.  Right: the results vs temperature or time -
-% defect families, chargestates, Fermi level, element totals (each selected
-% item is its own curve, optionally with the equilibrium for comparison),
-% the precipitate number density (cm^-3), mean radius and atoms held, and
-% the precipitate size distribution (histogram) at any output time.  Every
-% plotted data set can be saved as .mat or text (KROGER_loop_export).
+% the kinetic setup of the material (KROGER_materials: kinetic_setup).
+% Left: the temperature history T(t), the ambient, the elements that
+% cannot leave, the sinks (slab thickness, other sinks), precipitates with
+% optional seeds, and the defects to simulate.  DK adds (middle): the
+% initial state ('equilibrium' at T(1), or 'fullquench': equilibrium at T
+% init, frozen and re-equilibrated at T(1)), the generation sources (a
+% table: name, species separated by ' + ', coefficients, rate, on and off
+% times) and the light (the dbt params function of the material, e.g.
+% CdTe_dbt_params, band-to-band generation, trap photoionization
+% transitions, on and off times).  Right: the results vs temperature or
+% time - defect families, chargestates, Fermi level, element totals (each
+% selected item is its own curve, optionally with the equilibrium), the
+% precipitate number density (cm^-3), mean radius and atoms held, the
+% precipitate size distribution (histogram) at any output time, and the
+% generation rates and light intensity.  Every plotted data set can be
+% saved as .mat or text (KROGER_loop_export).
 if nargin < 1
     settings = [];
 end
-if nargin < 2
+if nargin < 2 || isempty(mode)
+    mode = 'SQ';
+end
+if nargin < 3
     results_file = '';
 end
+isDK = strcmp(mode, 'DK');
 sol = [];
 extracted = [];
 kinetic_conditions = [];
 kinetic_defects = [];
 rxns = [];
 precips = [];
-quantity_names = {'Defect families', 'Chargestates and carriers', 'Fermi level', 'Element totals in defects', 'Precipitate number density', 'Precipitate mean radius', 'Atoms (units) in precipitates', 'Precipitate size distribution'};
+quantity_names = {'Defect families', 'Chargestates and carriers', 'Fermi level', 'Element totals in defects', 'Precipitate number density', 'Precipitate mean radius', 'Atoms (units) in precipitates', 'Precipitate size distribution', 'Generation rates', 'Light intensity'};
+dbt_params = [];
+window_name = 'KROGER.SQ: continuous cooling';
+analysis_left = 0.235;
+if isDK
+    window_name = 'KROGER.DK: defect kinetics';
+    analysis_left = 0.435;
+end
 
-figure_handle = figure('Name', 'KROGER: continuous cooling', 'NumberTitle', 'off', 'MenuBar', 'none', 'ToolBar', 'figure', 'Units', 'normalized', 'Position', [0.05 0.07 0.9 0.85]);
+figure_handle = figure('Name', window_name, 'NumberTitle', 'off', 'MenuBar', 'none', 'ToolBar', 'figure', 'Units', 'normalized', 'Position', [0.05 0.07 0.9 0.85]);
 
 %% left: the calculation
-input_panel = uipanel('Parent', figure_handle, 'Title', 'Cooling calculation', 'Units', 'normalized', 'Position', [0.005 0.01 0.33 0.98]);
+input_panel = uipanel('Parent', figure_handle, 'Title', window_name, 'Units', 'normalized', 'Position', [0.005 0.01 0.225 0.98]);
 problem_text = uicontrol(input_panel, 'Style', 'text', 'String', 'No kinetic problem loaded (analysis only).', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.94 0.96 0.05]);
 time_edit = local_row(input_panel, 0.895, 'times (s)', '[0 873]');
 temperature_edit = local_row(input_panel, 0.85, 'temperatures (K)', '[1173 300]');
@@ -52,31 +75,57 @@ seed_size_edit = local_row(input_panel, 0.40, 'seed size (units)', '1000');
 grid_edit = local_row(input_panel, 0.355, 'size grid: explicit sizes, max size, bin ratio', '');
 uicontrol(input_panel, 'Style', 'text', 'String', 'Defects to simulate (selected)', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.315 0.96 0.035]);
 defect_list = uicontrol(input_panel, 'Style', 'listbox', 'String', {}, 'Max', 2, 'Min', 0, 'Units', 'normalized', 'Position', [0.02 0.14 0.96 0.175]);
-file_edit = local_row(input_panel, 0.09, 'results file', fullfile(pwd, 'KROGER_cooling_results.mat'));
-uicontrol(input_panel, 'Style', 'pushbutton', 'String', 'Run the cooling', 'FontWeight', 'bold', 'Units', 'normalized', 'Position', [0.02 0.035 0.96 0.045], 'Callback', @on_run);
+file_edit = local_row(input_panel, 0.09, 'results file', fullfile(pwd, ['KROGER_' mode '_results.mat']));
+uicontrol(input_panel, 'Style', 'pushbutton', 'String', ['Run ' window_name], 'FontWeight', 'bold', 'Units', 'normalized', 'Position', [0.02 0.035 0.96 0.045], 'Callback', @on_run);
 status_text = uicontrol(input_panel, 'Style', 'text', 'String', '', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.0 0.96 0.035]);
 
+%% middle (DK): initial state, generation sources and light
+sources_panel = uipanel('Parent', figure_handle, 'Title', 'Initial state, generation and light', 'Units', 'normalized', 'Position', [0.232 0.01 0.20 0.98], 'Visible', 'off');
+uicontrol(sources_panel, 'Style', 'text', 'String', 'initial state', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.945 0.40 0.035]);
+init_menu = uicontrol(sources_panel, 'Style', 'popupmenu', 'String', {'equilibrium', 'fullquench'}, 'Value', 1, 'Units', 'normalized', 'Position', [0.43 0.945 0.55 0.04]);
+init_T_edit = local_row(sources_panel, 0.90, 'T init for fullquench (K)', '1173');
+uicontrol(sources_panel, 'Style', 'text', 'String', 'output times', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.855 0.40 0.035]);
+spacing_menu = uicontrol(sources_panel, 'Style', 'popupmenu', 'String', {'log-spaced', 'linear'}, 'Value', 1, 'Units', 'normalized', 'Position', [0.43 0.855 0.55 0.04]);
+uicontrol(sources_panel, 'Style', 'text', 'String', 'Generation sources (species: A + B, with spaces; rate in cm^-3 s^-1)', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.81 0.96 0.035]);
+source_data = repmat({'', '', '', 0, 0, 0}, 4, 1);
+source_table = uitable(sources_panel, 'Data', source_data, 'ColumnName', {'name', 'species', 'coefficients', 'rate', 'on (s)', 'off (s)'}, 'ColumnEditable', true(1, 6), 'ColumnFormat', {'char', 'char', 'char', 'numeric', 'numeric', 'numeric'}, 'RowName', [], 'Units', 'normalized', 'Position', [0.02 0.58 0.96 0.23]);
+uicontrol(sources_panel, 'Style', 'text', 'String', 'Light (dbt optics package on the path)', 'FontWeight', 'bold', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.535 0.96 0.035]);
+dbt_edit = local_row(sources_panel, 0.49, 'dbt params function', '');
+band_to_band_box = uicontrol(sources_panel, 'Style', 'checkbox', 'String', 'band-to-band generation', 'Value', 0, 'Units', 'normalized', 'Position', [0.02 0.445 0.96 0.04]);
+light_time_edit = local_row(sources_panel, 0.40, 'light on, off (s)', '');
+uicontrol(sources_panel, 'Style', 'text', 'String', 'Trap photoionization (occupied = with the extra electron)', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.355 0.96 0.035]);
+transition_data = repmat({'', ''}, 4, 1);
+transition_table = uitable(sources_panel, 'Data', transition_data, 'ColumnName', {'occupied', 'empty'}, 'ColumnEditable', [true true], 'ColumnFormat', {'char', 'char'}, 'RowName', [], 'Units', 'normalized', 'Position', [0.02 0.12 0.96 0.235]);
+uicontrol(sources_panel, 'Style', 'text', 'String', 'Species names: see "Chargestates and carriers" after a run (e^{-}, h^{+}, V_{Cd}^{-2}, ...).', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.02 0.96 0.09]);
+if isDK
+    set(sources_panel, 'Visible', 'on');
+end
+
 %% right: the analysis
-uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'Load results...', 'Units', 'normalized', 'Position', [0.345 0.945 0.09 0.04], 'Callback', @on_load);
-results_text = uicontrol(figure_handle, 'Style', 'text', 'String', 'no results', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.44 0.945 0.55 0.035]);
-uicontrol(figure_handle, 'Style', 'text', 'String', 'Quantity', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.345 0.90 0.06 0.03]);
-quantity_menu = uicontrol(figure_handle, 'Style', 'popupmenu', 'String', quantity_names, 'Value', 1, 'Units', 'normalized', 'Position', [0.405 0.90 0.17 0.035], 'Callback', @on_quantity);
-uicontrol(figure_handle, 'Style', 'text', 'String', 'Items (one curve each)', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.345 0.86 0.23 0.03]);
-item_list = uicontrol(figure_handle, 'Style', 'listbox', 'String', {}, 'Max', 2, 'Min', 0, 'Units', 'normalized', 'Position', [0.345 0.42 0.23 0.44]);
-uicontrol(figure_handle, 'Style', 'text', 'String', 'x axis', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.345 0.375 0.06 0.03]);
-x_menu = uicontrol(figure_handle, 'Style', 'popupmenu', 'String', {'temperature (K)', 'time (s)'}, 'Value', 1, 'Units', 'normalized', 'Position', [0.405 0.375 0.17 0.035]);
-equilibrium_box = uicontrol(figure_handle, 'Style', 'checkbox', 'String', 'with the equilibrium at each T', 'Value', 0, 'Units', 'normalized', 'Position', [0.345 0.335 0.23 0.035]);
-uicontrol(figure_handle, 'Style', 'text', 'String', 'Size distribution at', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.345 0.29 0.23 0.03]);
-time_menu = uicontrol(figure_handle, 'Style', 'popupmenu', 'String', {'-'}, 'Value', 1, 'Units', 'normalized', 'Position', [0.345 0.255 0.23 0.035]);
-histogram_x_menu = uicontrol(figure_handle, 'Style', 'popupmenu', 'String', {'vs radius (nm)', 'vs size (units)'}, 'Value', 1, 'Units', 'normalized', 'Position', [0.345 0.215 0.23 0.035]);
-histogram_y_menu = uicontrol(figure_handle, 'Style', 'popupmenu', 'String', {'number per size cell (cm^-3)', 'number per unit size (cm^-3)', 'number per nm of radius (cm^-3 nm^-1)'}, 'Value', 1, 'Units', 'normalized', 'Position', [0.345 0.175 0.23 0.035]);
-log_x_box = uicontrol(figure_handle, 'Style', 'checkbox', 'String', 'log x', 'Value', 0, 'Units', 'normalized', 'Position', [0.345 0.135 0.07 0.03]);
-log_y_box = uicontrol(figure_handle, 'Style', 'checkbox', 'String', 'log y', 'Value', 1, 'Units', 'normalized', 'Position', [0.42 0.135 0.07 0.03]);
-uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'Plot', 'FontWeight', 'bold', 'Units', 'normalized', 'Position', [0.345 0.085 0.23 0.045], 'Callback', @on_plot);
-uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'Save .mat...', 'Units', 'normalized', 'Position', [0.345 0.035 0.074 0.045], 'Callback', {@on_save, '*.mat'});
-uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'Save text...', 'Units', 'normalized', 'Position', [0.423 0.035 0.074 0.045], 'Callback', {@on_save, '*.txt'});
-uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'To workspace', 'Units', 'normalized', 'Position', [0.501 0.035 0.074 0.045], 'Callback', @on_to_workspace);
-plot_axes = axes('Parent', figure_handle, 'Units', 'normalized', 'Position', [0.63 0.08 0.35 0.82]);
+uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'Load results...', 'Units', 'normalized', 'Position', [analysis_left 0.945 0.070 0.04], 'Callback', @on_load);
+results_text = uicontrol(figure_handle, 'Style', 'text', 'String', 'no results', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [analysis_left + 0.074 0.945 0.429 0.035]);
+uicontrol(figure_handle, 'Style', 'text', 'String', 'Quantity', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [analysis_left 0.90 0.047 0.03]);
+quantity_menu = uicontrol(figure_handle, 'Style', 'popupmenu', 'String', quantity_names, 'Value', 1, 'Units', 'normalized', 'Position', [analysis_left + 0.047 0.90 0.133 0.035], 'Callback', @on_quantity);
+uicontrol(figure_handle, 'Style', 'text', 'String', 'Items (one curve each)', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [analysis_left 0.86 0.179 0.03]);
+item_list = uicontrol(figure_handle, 'Style', 'listbox', 'String', {}, 'Max', 2, 'Min', 0, 'Units', 'normalized', 'Position', [analysis_left 0.42 0.179 0.44]);
+uicontrol(figure_handle, 'Style', 'text', 'String', 'x axis', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [analysis_left 0.375 0.047 0.03]);
+x_menu = uicontrol(figure_handle, 'Style', 'popupmenu', 'String', {'temperature (K)', 'time (s)'}, 'Value', 1, 'Units', 'normalized', 'Position', [analysis_left + 0.047 0.375 0.133 0.035]);
+equilibrium_box = uicontrol(figure_handle, 'Style', 'checkbox', 'String', 'with the equilibrium at each T', 'Value', 0, 'Units', 'normalized', 'Position', [analysis_left 0.335 0.179 0.035]);
+uicontrol(figure_handle, 'Style', 'text', 'String', 'Size distribution at', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [analysis_left 0.29 0.179 0.03]);
+time_menu = uicontrol(figure_handle, 'Style', 'popupmenu', 'String', {'-'}, 'Value', 1, 'Units', 'normalized', 'Position', [analysis_left 0.255 0.179 0.035]);
+histogram_x_menu = uicontrol(figure_handle, 'Style', 'popupmenu', 'String', {'vs radius (nm)', 'vs size (units)'}, 'Value', 1, 'Units', 'normalized', 'Position', [analysis_left 0.215 0.179 0.035]);
+histogram_y_menu = uicontrol(figure_handle, 'Style', 'popupmenu', 'String', {'number per size cell (cm^-3)', 'number per unit size (cm^-3)', 'number per nm of radius (cm^-3 nm^-1)'}, 'Value', 1, 'Units', 'normalized', 'Position', [analysis_left 0.175 0.179 0.035]);
+log_x_box = uicontrol(figure_handle, 'Style', 'checkbox', 'String', 'log x', 'Value', 0, 'Units', 'normalized', 'Position', [analysis_left 0.135 0.055 0.03]);
+log_y_box = uicontrol(figure_handle, 'Style', 'checkbox', 'String', 'log y', 'Value', 1, 'Units', 'normalized', 'Position', [analysis_left + 0.059 0.135 0.055 0.03]);
+uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'Plot', 'FontWeight', 'bold', 'Units', 'normalized', 'Position', [analysis_left 0.085 0.179 0.045], 'Callback', @on_plot);
+uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'Save .mat...', 'Units', 'normalized', 'Position', [analysis_left 0.035 0.058 0.045], 'Callback', {@on_save, '*.mat'});
+uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'Save text...', 'Units', 'normalized', 'Position', [analysis_left + 0.061 0.035 0.058 0.045], 'Callback', {@on_save, '*.txt'});
+uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'To workspace', 'Units', 'normalized', 'Position', [analysis_left + 0.122 0.035 0.058 0.045], 'Callback', @on_to_workspace);
+plot_axes = axes('Parent', figure_handle, 'Units', 'normalized', 'Position', [analysis_left + 0.235 0.08 0.75 - analysis_left 0.82]);
+if isDK
+    set(x_menu, 'Value', 2);
+    set(log_x_box, 'Value', 1);
+end
 
 if ~isempty(settings)
     load_kinetic_problem();
@@ -118,6 +167,14 @@ end
             set(precips_box, 'Enable', 'on', 'Value', 1);
             set(grid_edit, 'String', sprintf('%g %g %g', precips(1).N_explicit, precips(1).N_max, precips(1).bin_ratio));
         end
+        if isfield(material, 'dbt_params')
+            set(dbt_edit, 'String', material.dbt_params);
+        end
+        if isDK
+            % an isothermal hour at the start temperature
+            set(time_edit, 'String', '[0 3600]');
+            set(temperature_edit, 'String', mat2str(local_vector(start_edit)*[1 1], 6));
+        end
     end
 
 
@@ -137,7 +194,8 @@ end
             return
         end
         try
-            run_conditions = local_cooling_conditions();
+            run_conditions = local_run_conditions();
+            run_dbt_params = local_dbt_params(run_conditions);
         catch input_error
             errordlg(input_error.message, 'KROGER');
             return
@@ -152,30 +210,40 @@ end
             end
             seed_density = local_number(seed_density_edit);
             if seed_density > 0
-                run_conditions.kSQ_init_precips = local_seed_cells(run_conditions, run_precips, seed_density, local_number(seed_size_edit));
+                seed_cells = local_seed_cells(run_conditions, run_precips, seed_density, local_number(seed_size_edit));
+                if isDK
+                    run_conditions.DK_init_precips = seed_cells;
+                else
+                    run_conditions.SQ_init_precips = seed_cells;
+                end
             end
         end
         set(status_text, 'String', 'Running (this can take minutes)...');
         drawnow
         try
-            cooling_sol = kinetic_SQ(run_conditions, kinetic_defects, rxns, run_precips);
+            if isDK
+                run_sol = KROGER.DK(run_conditions, kinetic_defects, rxns, run_precips, run_dbt_params);
+            else
+                run_sol = KROGER.SQ(run_conditions, kinetic_defects, rxns, run_precips);
+            end
         catch run_error
-            set(status_text, 'String', ['The cooling failed: ' run_error.message]);
+            set(status_text, 'String', ['The run failed: ' run_error.message]);
             return
         end
-        saved.sol = cooling_sol;
+        saved.sol = run_sol;
         saved.conditions = run_conditions;
         saved.defects = kinetic_defects;
         saved.rxns = rxns;
         saved.precips = run_precips;
+        saved.dbt_params = run_dbt_params;
         file_name = get(file_edit, 'String');
         save(file_name, '-struct', 'saved', '-v7');
-        set(status_text, 'String', sprintf('Done: %d steps. Saved to %s', cooling_sol.nsteps, file_name));
+        set(status_text, 'String', sprintf('Done: %d steps. Saved to %s', run_sol.nsteps, file_name));
         load_results(file_name);
     end
 
 
-    function run_conditions = local_cooling_conditions()
+    function run_conditions = local_run_conditions()
         run_conditions = kinetic_conditions;
         material = settings.material;
         if ~isempty(material.ambient_mu_function)
@@ -187,9 +255,12 @@ end
             error('Give the same number (at least 2) of times and temperatures.')
         end
         num_outputs = round(local_number(output_edit));
-        run_conditions.kSQ_time = times(:)';
-        run_conditions.kSQ_T = temperatures(:)';
-        run_conditions.kSQ_t_out = linspace(times(1), times(end), num_outputs);
+        output_times = linspace(times(1), times(end), num_outputs);
+        isLog = isDK && get(spacing_menu, 'Value') == 1;
+        if isLog
+            duration = times(end) - times(1);
+            output_times = times(1) + [0 logspace(log10(duration) - 9, log10(duration), num_outputs - 1)];
+        end
         run_conditions.fixed_element_names = strsplit(strtrim(get(closed_names_edit, 'String')));
         run_conditions.fixed_element_concs = local_vector(closed_totals_edit);
         if isempty(strtrim(get(closed_names_edit, 'String')))
@@ -206,16 +277,66 @@ end
             run_conditions.kinetic_defect_list = names(selected);
         end
         ambient = local_vector(ambient_edit);
-        run_conditions.kSQ_mu_T = linspace(min(temperatures), max(temperatures), 46)';
-        run_conditions.kSQ_mu = ambient_mu_table(run_conditions.kSQ_mu_T, ambient, run_conditions, kinetic_defects);
-        run_conditions.kSQ_slab_thickness = local_number(slab_edit);
-        run_conditions.kSQ_k2_extra = local_number(k2_edit);
-        run_conditions.kSQ_verbose = 0;
+        if ~isDK
+            run_conditions.SQ_time = times(:)';
+            run_conditions.SQ_T = temperatures(:)';
+            run_conditions.SQ_t_out = output_times;
+            run_conditions.SQ_ambient = ambient;
+            run_conditions.SQ_slab_thickness = local_number(slab_edit);
+            run_conditions.SQ_k2_extra = local_number(k2_edit);
+            run_conditions.DK_verbose = 0;
+            return
+        end
+        run_conditions.DK_time = times(:)';
+        run_conditions.DK_T = temperatures(:)';
+        run_conditions.DK_t_out = output_times;
+        init_modes = get(init_menu, 'String');
+        run_conditions.DK_init = init_modes{get(init_menu, 'Value')};
+        run_conditions.DK_init_T = local_number(init_T_edit);
+        T_range = [temperatures(:); run_conditions.DK_init_T];
+        run_conditions.DK_mu_T = linspace(min(T_range), max(T_range), 46)';
+        run_conditions.DK_mu = ambient_mu_table(run_conditions.DK_mu_T, ambient, run_conditions, kinetic_defects);
+        run_conditions.DK_slab_thickness = local_number(slab_edit);
+        run_conditions.DK_k2_extra = local_number(k2_edit);
+        run_conditions.DK_verbose = 0;
+        run_conditions.DK_generation = local_generation(get(source_table, 'Data'));
+        transitions = local_transitions(get(transition_table, 'Data'));
+        run_conditions.DK_optical_transitions = transitions;
+        run_conditions.DK_band_to_band = 'Off';
+        if get(band_to_band_box, 'Value') == 1
+            run_conditions.DK_band_to_band = 'On';
+        end
+        light_times = local_vector(light_time_edit);
+        if numel(light_times) == 2
+            run_conditions.DK_light_time = light_times(:)';
+            run_conditions.DK_light_intensity = [1 1];
+        elseif ~isempty(light_times)
+            error('Give the light on and off times as two numbers (or leave it empty: always on).')
+        end
+    end
+
+
+    function run_dbt_params = local_dbt_params(run_conditions)
+        % the dbt params of the light, when the run has light
+        run_dbt_params = [];
+        hasLight = isDK && (~isempty(run_conditions.DK_optical_transitions) || strcmp(run_conditions.DK_band_to_band, 'On'));
+        if ~hasLight
+            return
+        end
+        function_name = strtrim(get(dbt_edit, 'String'));
+        if isempty(function_name)
+            error('The light needs a dbt params function (e.g. CdTe_dbt_params).')
+        end
+        if exist('dbt_rates', 'file') ~= 2
+            error('The light needs the dbt optics package (dbt_*.m) on the path.')
+        end
+        run_dbt_params = feval(function_name);
     end
 
 
     function seed = local_seed_cells(run_conditions, run_precips, seed_density, seed_size)
-        model = kinetic_network(kinetic_defects, run_conditions, run_conditions.kSQ_T(1), rxns);
+        temperatures = local_vector(temperature_edit);
+        model = kinetic_network(kinetic_defects, run_conditions, temperatures(1), rxns);
         cells = precips_setup(run_precips, model, kinetic_defects);
         seed = zeros(sum([cells.nz]), 1);
         seed_cell = find(cells(1).cell_a <= seed_size & cells(1).cell_b >= seed_size, 1);
@@ -239,7 +360,7 @@ end
     function load_results(file_name)
         loaded = load(file_name);
         if ~isfield(loaded, 'sol') || ~isfield(loaded.sol, 'Cfam')
-            errordlg('This file has no continuous-cooling result (variable sol of kinetic_SQ).', 'KROGER');
+            errordlg('This file has no KROGER.DK or KROGER.SQ result (variable sol).', 'KROGER');
             return
         end
         sol = loaded.sol;
@@ -321,8 +442,8 @@ end
             return
         end
         assignin('base', 'extracted', extracted);
-        assignin('base', 'cooling_sol', sol);
-        fprintf('KROGER continuous cooling: the plotted data are in "extracted", the full result in "cooling_sol"\n');
+        assignin('base', 'DK_sol', sol);
+        fprintf('%s: the plotted data are in "extracted", the full result in "DK_sol"\n', window_name);
     end
 
 end
@@ -339,6 +460,13 @@ elseif quantity == 3
 elseif quantity == 4
     items = cellstr(sol.element_names);
     items = items(:);
+elseif quantity == 9
+    items = {};
+    if isfield(sol, 'generation_names')
+        items = sol.generation_names(:);
+    end
+elseif quantity == 10
+    items = {'light intensity'};
 elseif hasPrecips
     items = sol.precips_names(:);
 else
@@ -350,7 +478,8 @@ end
 function extracted = local_curves(sol, quantity, selected, x_choice, withEquilibrium)
 % the selected items of one quantity vs temperature or time, one curve each
 items = local_items(sol, quantity);
-if quantity >= 5 && ~isfield(sol, 'precips_names')
+isPrecipitates = quantity >= 5 && quantity <= 8;
+if isPrecipitates && ~isfield(sol, 'precips_names')
     error('This run has no precipitates.')
 end
 units = 'cm^-3';
@@ -374,6 +503,14 @@ elseif quantity == 6
     data = sol.precips_mean_radius_nm(selected, :)';
     label = 'precipitate mean radius';
     units = 'nm';
+elseif quantity == 9
+    data = sol.generation_rates(selected, :)';
+    label = 'generation rates';
+    units = 'cm^-3 s^-1';
+elseif quantity == 10
+    data = sol.light_intensity(:);
+    label = 'light intensity';
+    units = 'relative';
 else
     data = sol.precips_units(selected, :)';
     label = 'atoms (units) in precipitates';
@@ -409,7 +546,7 @@ extracted.fixed_names = {};
 extracted.fixed_values = {};
 extracted.items = names;
 extracted.separate_items = true;
-extracted.label = ['continuous cooling: ' label];
+extracted.label = label;
 extracted.units = units;
 end
 
@@ -502,4 +639,64 @@ end
 precips(1).N_explicit = round(grid_values(1));
 precips(1).N_max = grid_values(2);
 precips(1).bin_ratio = grid_values(3);
+end
+
+
+function generation = local_generation(data)
+% generation sources from the rows of the sources table that have a name
+generation = struct('name', {}, 'species', {}, 'coefficients', {}, 'time', {}, 'rate', {});
+for row = 1:size(data, 1)
+    name = strtrim(local_text_cell(data{row, 1}));
+    if isempty(name)
+        continue
+    end
+    % species separated by ' + ' (with spaces: names can hold + in their charge)
+    species = strtrim(regexp(local_text_cell(data{row, 2}), '\s+\+\s+', 'split'));
+    coefficients = str2num(local_text_cell(data{row, 3})); %#ok<ST2NM>
+    if isempty(coefficients)
+        coefficients = ones(1, numel(species));
+    end
+    rate = local_cell_number(data{row, 4});
+    time_on = local_cell_number(data{row, 5});
+    time_off = local_cell_number(data{row, 6});
+    if time_off > time_on
+        source = DK_generation_source(name, species, coefficients, [time_on time_off], [rate rate]);
+    else
+        source = DK_generation_source(name, species, coefficients, [], rate);
+    end
+    generation(end+1) = source;
+end
+end
+
+
+function transitions = local_transitions(data)
+% optical transitions from the rows of the transitions table
+transitions = struct('occupied', {}, 'empty', {});
+for row = 1:size(data, 1)
+    occupied = strtrim(local_text_cell(data{row, 1}));
+    empty = strtrim(local_text_cell(data{row, 2}));
+    if isempty(occupied) || isempty(empty)
+        continue
+    end
+    transitions(end+1) = struct('occupied', occupied, 'empty', empty);
+end
+end
+
+
+function text = local_text_cell(value)
+text = value;
+if isnumeric(value)
+    text = num2str(value);
+end
+end
+
+
+function number = local_cell_number(value)
+number = value;
+if ischar(value)
+    number = str2double(value);
+end
+if isempty(number) || isnan(number)
+    number = 0;
+end
 end

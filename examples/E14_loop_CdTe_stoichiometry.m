@@ -49,7 +49,7 @@ report_check('V_Te falls with x (1 = no)', double(~all(diff(V_Te.data) < 0)), 0)
 report_check('EF lower on the Te-excess end than on the Cd-excess end (1 = no)', double(EF.data(end) >= EF.data(1)), 0);
 
 %% (3) the Te-rich point
-reference = defect_equilibrium_dark(conditions, defects);
+reference = KROGER.EQ(conditions, defects);
 x_Te_rich = reference.element_totals(:, iTe)./(reference.element_totals(:, iTe) + reference.element_totals(:, iCd));
 fprintf('Te-rich ambient: x - 1/2 = %s\n', mat2str(x_Te_rich' - 0.5, 4));
 inside = all(x_Te_rich > loop_variables(1).values(1) & x_Te_rich < loop_variables(1).values(end));

@@ -4,7 +4,7 @@ function quench = defect_fullquench_from_totals(defect_totals, dummy_conditions,
 % fixed and its chargestates, the electrons, holes and other electronic
 % carriers re-equilibrate with a common Fermi level at
 % conditions.T_fullquench (kBT_fullquench, EcT/EvT/NcT/NvT_fullquench).
-% Used by defect_fullquench_dark (rows = equilibrium temperatures) and by
+% Used by KROGER.FQ (rows = equilibrium temperatures) and by
 % modify_SQ_by_defect_removal (rows = SQ cooling cases).
 % Returns quench.EF, n, p, sth1, sth2, charge_bal_err, EF_iterations
 % (num_rows x 1), cs (num_rows x num_cs), carrier_conc (num_rows x number
@@ -199,7 +199,7 @@ for j = 1:num_rows  % loops over the rows of frozen defect totals, all quenched 
     function [n, p, sth1, sth2, carrier_charge, c_car] = FQ_carrier_concentrations(EF_dummy)
         % electronic carriers at the quench temperature from the shared
         % carrier description (core/carrier_concentrations.m); see
-        % Carrier_Concentrations in defect_equilibrium_dark.m
+        % Carrier_Concentrations in KROGER.EQ (core/+KROGER/EQ.m)
         [c_car, cl] = carrier_concentrations(EF_dummy, dummy_conditions.kBT_fullquench, dummy_conditions.EcT_fullquench, dummy_conditions.EvT_fullquench, dummy_conditions.NcT_fullquench, dummy_conditions.NvT_fullquench, dummy_conditions);
         carrier_charge = sum(cl.q.*c_car);
         [n, p, sth1, sth2] = carrier_legacy_totals(c_car, cl);

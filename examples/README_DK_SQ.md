@@ -1,11 +1,19 @@
-# Kinetic sequential quenching and precipitates (KROGER2 core)
+# KROGER.DK defect kinetics, KROGER.SQ sequential quenching, and precipitates (KROGER2 core)
 
-This folder holds example scripts for two new parts of the KROGER core:
+The KROGER solvers are a MATLAB package (`core/+KROGER`), called as `KROGER.<name>`:
 
-- **`core/kinetic_SQ.m`**: sequential quenching (SQ) computed from local reactions only. It integrates every carrier and defect chargestate through a temperature history T(t).
-- **`core/precips_*.m`**: precipitates (defect clusters). Each has a size distribution with its own nucleation, attachment and detachment kinetics. They are used by the kinetic SQ and by the 1D model `D3RP`.
+| Solver | Problem |
+|---|---|
+| `KROGER.EQ(conditions, defects)` | full equilibrium at each temperature |
+| `KROGER.FQ(equilibrium_sol, conditions, defects)` | full quench: defect totals frozen, chargestates and carriers re-equilibrated at the quench T |
+| `KROGER.DK(conditions, defects, rxns, precips, dbt_params)` | 0D defect kinetics: time evolution of carriers, chargestates and precipitates from any initial state, with sinks, generation sources and light |
+| `KROGER.SQ(conditions, defects, rxns, precips)` | sequential quenching: cooling from equilibrium with the ambient (a DK problem) |
 
-The reaction layer that both codes share now lives in `core`:
+Problems built on DK: SQ (continuous cooling), radiation damage (Frenkel pairs), ion implantation (atoms with their carriers), illumination (electron-hole pairs, trap photoionization), and the relaxation of any initial state (e.g. a quench).
+
+The precipitates (`core/precips_*.m`) are defect clusters with a size distribution. Nucleation, attachment and detachment kinetics apply to each, in DK and in the 1D model `D3RP`.
+
+The reaction layer that both codes share lives in `core`:
 
 - the database functions `rxns_*.m`;
 - the species and network builders `kinetic_species.m`, `kinetic_network.m` and `kinetic_network_at_T.m`;
@@ -14,37 +22,65 @@ The reaction layer that both codes share now lives in `core`:
 
 | Script | What it shows |
 |---|---|
-| `KROGER_kinetic_SQ_Ga2O3_script.m` | 650 µm β-Ga₂O₃ wafer cooled 1273 → 400 K in 1000 s with the D3RP databases; family totals vs T against equilibrium |
-| `KROGER_kinetic_SQ_CdTe_Te_precipitates_script.m` | Te precipitation in CdTe on cooling (1 K/s from 1173 K): 2 mm wafer vs 2 µm film, with and without seed precipitates |
+| `KROGER_SQ_Ga2O3_script.m` | 650 µm β-Ga₂O₃ wafer cooled 1273 → 400 K in 1000 s with the D3RP databases; family totals vs T against equilibrium |
+| `KROGER_SQ_CdTe_Te_precipitates_script.m` | Te precipitation in CdTe on cooling (1 K/s from 1173 K): 2 mm wafer vs 2 µm film, with and without seed precipitates |
+| `E16_DK_radiation_damage.m`, `E17_DK_illumination.m`, `E18_DK_implantation.m` | DK with generation sources and light |
 | `../D3RP/D3RP_CdTe_Te_precipitates_example.m` | the same physics in 1D: a precipitate-free (denuded) zone forms near the surfaces during a 900 K anneal |
 
-## 1. Kinetic SQ
+## 1. KROGER.DK and KROGER.SQ
 
-The SQ idea is that each defect freezes when diffusion to the sinks stops keeping up with the falling temperature. The classic criterion for that is D·t/L² ≈ 1. Here it is replaced by integrating the actual kinetics:
+The SQ idea is that each defect freezes when diffusion to the sinks stops keeping up with the falling temperature. The classic criterion for that is D·t/L² ≈ 1. DK replaces it by integrating the actual kinetics:
 
 - **Local reactions** from the `rxns` database: SRH capture and emission, band-to-band recombination, self-trapping, complex formation and dissociation, Frenkel pairs and relaxations. Rate constants are re-evaluated at every T by `kinetic_network_at_T`, which takes 4 ms. They equal a fresh `kinetic_network` build exactly.
 - **Sinks as reactions with the ambient reservoir.** Each mobile chargestate X^q made only of exchangeable elements has a sink reaction
 
   X^q → (its atoms at μ_ambient(T)) + |q| holes (q > 0) or electrons (q < 0).
 
-  The forward rate is D_X·k²·c_X, and the reverse rate follows by detailed balance with the ambient μ. The sinks therefore also emit. The crystal follows the ambient while D·k²·t ≫ 1 and freezes defect by defect as D·k²·t falls below 1. The criterion ∫D(T(t))·k²dt ≈ 1 generalizes D·t/L². Sink strengths are k² = π²/L² for a slab of thickness L (`kSQ_slab_thickness`; the slowest diffusion mode) plus `kSQ_k2_extra` (e.g. dislocations). Elements given as NaN in `kSQ_mu` (e.g. Sn) cannot leave, and their totals are fixed for the initial equilibrium.
-- **Charge conservation.** Every reaction conserves charge, the sink reactions included. Neutrality therefore holds without a separate condition, and E_F follows from the electrons.
-- **Time integration.** Backward Euler in log variables with Newton iterations. Residuals are scaled by each variable's turnover, and a backtracking line search is used. The step is adaptive: |Δln c| ≤ `kSQ_dlnc_max` for relevant variables and |ΔT| ≤ `kSQ_dT_max` per step. Variables below `kSQ_c_floor` (species) or below `kSQ_precips_rel_floor` × the total units (precipitate cells) do not control the step.
+  The forward rate is D_X·k²·c_X, and the reverse rate follows by detailed balance with the ambient μ. The sinks therefore also emit. The crystal follows the ambient while D·k²·t ≫ 1 and freezes defect by defect as D·k²·t falls below 1. The criterion ∫D(T(t))·k²dt ≈ 1 generalizes D·t/L².
 
-**Inputs** (fields of `conditions`):
+  The sink strength is k² = π²/L² for a slab of thickness L (`DK_slab_thickness`; the slowest diffusion mode), plus `DK_k2_extra` (e.g. dislocations). Elements given as NaN in `DK_mu` (e.g. Sn) cannot leave. Without `DK_mu` the crystal is closed.
+- **Generation sources** (`conditions.DK_generation`, built with `DK_generation_source`): species are created at a rate in events cm⁻³ s⁻¹. The rate is piecewise linear in time and zero outside its time range. Examples:
+  - electron-hole pairs `{'e^{-}', 'h^{+}'}`;
+  - Frenkel pairs `{'V_{Cd}^{-2}', 'Cd_{i,Te}^{+2}'}`;
+  - an implanted atom with its carriers (an event must carry no net charge).
+- **Light** (the trap ↔ band optics package `dbt_*.m`, on the path; `dbt_params` is its params struct, e.g. `CdTe/CdTe_dbt_params.m`). For each transition in `DK_optical_transitions` (the occupied and empty chargestates of a trap), DK adds four processes:
+  - photoionization to the CB (k_TC);
+  - the VB → trap transition (k_VT);
+  - and the stimulated reverse of each.
 
-- `kSQ_time`, `kSQ_T`: the temperature history, piecewise linear.
-- `kSQ_mu_T`, `kSQ_mu`: the ambient μ vs T.
-- `kSQ_slab_thickness`, `kSQ_k2_extra`: the sinks.
-- `kSQ_init`: `'equilibrium'` at T(1) (default) or `'user'` with `kSQ_init_c`; `kSQ_init_precips` for initial precipitate cells.
-- `kSQ_t_out`.
-- Step and Newton controls (see the header of `kinetic_SQ.m`).
+  With `DK_band_to_band = 'On'` it also adds band-to-band generation. Light details:
+  - The rates come from the external light only, since the thermal radiative rates are part of the network. They are computed at `DK_light_T` and interpolated in ln k.
+  - `DK_light_time` and `DK_light_intensity` switch the light on and off.
+  - The trap level is placed so that its ionization energy to the CB equals the KROGER thermal value g(empty) + g(e) − g(occupied), unless the transition gives `EI_TC` or `trap.ET0`.
+  - The carriers are a nondegenerate reference: there is no Pauli blocking.
+- **Charge conservation.** Every process conserves charge, the sinks and sources included. Neutrality therefore holds without a separate condition, and E_F follows from the electrons.
+- **Time integration.** Backward Euler in log variables with Newton iterations. Residuals are scaled by each variable's turnover, and a backtracking line search is used.
+  - The step is adaptive: |Δln c| ≤ `DK_dlnc_max` for relevant variables and |ΔT| ≤ `DK_dT_max` per step. Steps stop at every switch time of the sources and the light.
+  - Variables below `DK_c_floor` (species), or below `DK_precips_rel_floor` × the total units (precipitate cells), do not control the step.
 
-**Output:**
+**DK inputs** (fields of `conditions`; see the header of `core/+KROGER/DK.m`):
 
-- `sol.c`, `sol.Cfam`, `sol.EF` and the element totals at the output times;
+- `DK_time`, `DK_T`: the temperature history, piecewise linear. A single T is isothermal.
+- `DK_mu_T`, `DK_mu`: the ambient μ vs T (`ambient_mu_table`).
+- `DK_slab_thickness`, `DK_k2_extra`: the sinks.
+- `DK_init`, the starting state, one of:
+  - `'equilibrium'` at T(1) (the default);
+  - `'fullquench'`: equilibrium at `DK_init_T`, then quenched to T(1);
+  - `'user'` with `DK_init_c`.
+
+  `DK_init_precips` gives initial precipitate cells (seeds).
+- `DK_generation`; `DK_optical_transitions`, `DK_band_to_band`, `DK_light_time`, `DK_light_intensity`, `DK_light_T`.
+- `DK_t_out`, step and Newton controls.
+
+**SQ inputs** are `SQ_time`, `SQ_T` (the cooling) and `SQ_ambient` (the value of `conditions.ambient_mu_function`, e.g. pO₂ or [μ_Cd μ_Te]), or `SQ_mu_T`/`SQ_mu`. Optional ones are `SQ_slab_thickness`, `SQ_k2_extra`, `SQ_t_out` and `SQ_init_precips`. SQ starts from equilibrium with the ambient at T(1) and runs DK.
+
+**Output** `sol`:
+
+- `sol.c`, `sol.Cfam`, `sol.EF`, `sol.names`, `sol.q` and the element totals at the output times;
 - `sol.c_equilibrium` and `sol.EF_equilibrium`, the equilibrium with the ambient at each output T, for comparison;
-- with precipitates: `sol.z` (cells), `sol.precips_number`, `sol.precips_units`, `sol.precips_mean_size`, `sol.precips_mean_radius_nm`.
+- `sol.generation_rates`, `sol.light_intensity` and `sol.optical` (the optical rate constants);
+- with precipitates: `sol.z` (cells), `sol.precips_number`, `sol.precips_units`, `sol.precips_mean_size`, `sol.precips_mean_radius_nm` and `sol.precips_size_grid`;
+- `sol.problem`: `'DK'` or `'SQ'`.
 
 Background doping (N_d, N_a) is not included; dopants are explicit defects.
 
@@ -79,7 +115,7 @@ A precipitate type is defined with `precips = precips_new(name)` and its fields.
   - k is lagged in the 0D integrator: it is evaluated at the start of each step. In 1D it is evaluated at the current state, with its derivative left out of the Jacobian.
 - **Emission.** Detachment follows by detailed balance with G(N), the monomer's energy and the carriers.
 - **Charge.** Precipitates are neutral. The monomer's charge is released as band carriers on attachment (holes for q > 0, electrons for q < 0) and taken back on emission, so charge and atoms are conserved.
-- **Nucleation.** Two growth monomers form a dimer. The rate is 4πr_nuc(D_a + D_b)·f_C(q_a, q_b), where the Debye–Smoluchowski factor f_C suppresses like-charged pairs. The reverse rate follows by detailed balance with G(2). Heterogeneous nucleation is represented by seed populations (`kSQ_init_precips`, `precips_init_cells`).
+- **Nucleation.** Two growth monomers form a dimer. The rate is 4πr_nuc(D_a + D_b)·f_C(q_a, q_b), where the Debye–Smoluchowski factor f_C suppresses like-charged pairs. The reverse rate follows by detailed balance with G(2). Heterogeneous nucleation is represented by seed populations (`DK_init_precips` / `SQ_init_precips`, and `precips_init_cells` in D3RP).
 
 **Size grid and fluxes.** Sizes 2..`N_explicit` are cells of width 1. Above them, cell widths grow as (`bin_ratio` − 1)·N up to `N_max`. Each cell has one variable, its number density C_k, represented at its centre size. Between cells k and k+1 (spacing h, per-step attachment A and detachment B summed over monomers), the flux of the size-space Fokker–Planck equation is the exponential-fitting (Scharfetter–Gummel) form used for carriers:
 
@@ -100,15 +136,15 @@ Each monomer's share of U and D is its share of A or B.
 
 **Placement.** Precipitates are added to a network with `precips_setup` (structure), `precips_at_T` (tables at T) and `precips_rates` (rates and analytic Jacobian blocks).
 
-- The kinetic SQ appends the cell variables to its state.
+- KROGER.DK appends the cell variables to its state.
 - `D3RP_run_anneal(conditions, defects, rxns, precips)` appends them as immobile, neutral pseudo-species at every node (`precips_attach`). They are solved fully coupled with transport and Poisson.
 
 ## 3. Validation (GNU Octave 8)
 
 | Test | Result |
 |---|---|
-| kinetic SQ, no sinks, only carrier reactions, 1273 → 700 K | defect family totals conserved to 7·10⁻¹⁴; final state equals KROGER full quench at 700 K to 7·10⁻⁶ (E_F to 10⁻⁵ eV) |
-| kinetic SQ, sinks everywhere (L = 10 nm) | follows the equilibrium with the ambient along the cooling path; the only exception is an immobile complex whose dissociation freezes (physical) |
+| KROGER.SQ, no sinks, only carrier reactions, 1273 → 700 K | defect family totals conserved to 7·10⁻¹⁴; final state equals KROGER full quench at 700 K to 7·10⁻⁶ (E_F to 10⁻⁵ eV) |
+| KROGER.SQ, sinks everywhere (L = 10 nm) | follows the equilibrium with the ambient along the cooling path; the only exception is an immobile complex whose dissociation freezes (physical) |
 | network at a new T (`kinetic_network_at_T`) vs a fresh build | rate constants, g, N, D identical (0 difference) at 500, 900, 1700 K |
 | D3RP Ga₂O₃ regression after moving the reaction layer to core and adding precipitate support | rate constants and the full 1 h anneal bit-identical (517 steps, growth 1.38743904 nm) |
 | precipitate rates at equilibrium (CdTe, 900 K, undersaturated) | net/gross flux 10⁻¹⁴ on unit faces, 2·10⁻² on wide faces; monomer rate 10⁻¹⁵ of turnover |

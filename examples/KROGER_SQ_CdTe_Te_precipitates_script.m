@@ -1,5 +1,5 @@
-%% KROGER_kinetic_SQ_CdTe_Te_precipitates_script.m
-% Te precipitation in CdTe on cooling (0D kinetic SQ, core/kinetic_SQ.m):
+%% KROGER_SQ_CdTe_Te_precipitates_script.m
+% Te precipitation in CdTe on cooling (0D kinetic SQ, core/+KROGER/DK.m):
 % Te interstitials that cannot reach a free surface in time become
 % supersaturated as their solubility falls, and nucleate and grow
 % elemental-Te precipitates (core/precips_new.m).  Compares a 2 um film and a
@@ -24,11 +24,11 @@ addpath(fullfile('..', 'CdTe'))
 [conditions, defects, rxns, precips] = CdTe_kinetic_setup(true);
 
 %% cooling 1173 K -> 300 K at 1 K/s, Te-rich ambient (mu_Te = 0, mu_Cd = mu_CdTe)
-conditions.kSQ_time = [0 873];
-conditions.kSQ_T = [1173 300];
-conditions.kSQ_t_out = linspace(0, 873, 98);
-conditions.kSQ_mu_T = 300;
-conditions.kSQ_mu = [-0.9 0];
+conditions.SQ_time = [0 873];
+conditions.SQ_T = [1173 300];
+conditions.SQ_t_out = linspace(0, 873, 98);
+conditions.SQ_mu_T = 300;
+conditions.SQ_mu = [-0.9 0];
 
 %% seed precipitates (heterogeneous nucleation sites): 1e10 cm^-3 of ~1000 atoms
 m0 = kinetic_network(defects, conditions, 1173, rxns);
@@ -41,12 +41,12 @@ cases = {'2 mm wafer, no precipitates', 0.2, false, []; '2 mm wafer, homogeneous
 res = cell(size(cases, 1), 1);
 for ic = 1:size(cases, 1)
     c1 = conditions;
-    c1.kSQ_slab_thickness = cases{ic, 2};
-    c1.kSQ_init_precips = cases{ic, 4};
+    c1.SQ_slab_thickness = cases{ic, 2};
+    c1.SQ_init_precips = cases{ic, 4};
     if cases{ic, 3}
-        s = kinetic_SQ(c1, defects, rxns, precips);
+        s = KROGER.SQ(c1, defects, rxns, precips);
     else
-        s = kinetic_SQ(c1, defects, rxns, []);
+        s = KROGER.SQ(c1, defects, rxns, []);
     end
     iTi = find(strcmp(s.fam_names, 'Te_{I,split}'));
     fprintf('%-36s final Te_i %.3e cm^-3', cases{ic, 1}, s.Cfam(iTi, end));
@@ -77,4 +77,4 @@ ylabel('cm^{-3}')
 legend('Location', 'southwest')
 title('CdTe cooled at 1 K/s from 1173 K, Te-rich')
 
-save('KROGER_kinetic_SQ_CdTe_Te_precipitates_result.mat', 'res', 'cases', 'conditions', 'defects', 'rxns', 'precips');
+save('KROGER_SQ_CdTe_Te_precipitates_result.mat', 'res', 'cases', 'conditions', 'defects', 'rxns', 'precips');

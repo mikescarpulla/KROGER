@@ -11,11 +11,12 @@ Welcome to KROGER2 in Matlab.  The purpose is extended calculations of defect co
 - **Solvers** (`core/README_fixed_composition.md`): the Fermi level at fixed chemical potentials is found by a bracketed, safeguarded Newton iteration (`EF_solver_flag = 'bracketed_newton'`, default). Fixed element totals and fixed host composition are solved by a Newton iteration on a convex potential (`search_method_flag = 'Newton'`), with a nested-bisection fallback and a linear-programming check that a solution exists.
 - **Vibrational entropy**: `vibent_f_S` scales the quantum vibrational entropy from 0 (none) to 1 (full).
 - **Reaction kinetics in core**: defect and reaction databases (`defects_db_*`, `rxns_*`), the kinetic network (`kinetic_*`), and precipitates / defect clusters with size distributions (`precips_*`).
-- **Kinetic sequential quenching** (`kinetic_SQ/`): a cooling crystal with diffusion to sinks written as reactions, with precipitation.
+- **The solvers as a package** (`core/+KROGER`): `KROGER.EQ` (full equilibrium), `KROGER.FQ` (full quench), `KROGER.DK` (0D defect kinetics) and `KROGER.SQ` (sequential quenching); see `examples/README_DK_SQ.md`.
+- **Defect kinetics** (`KROGER.DK`): time evolution of carriers, defects and precipitates with sinks, generation sources (radiation damage, ion implantation, electron-hole pairs) and illumination through the trap ↔ band optics package (`dbt_*.m`, github.com/mikescarpulla/optical_bands_trap_transitions). **Sequential quenching** (`KROGER.SQ`) is the DK problem of a crystal cooling from equilibrium, with diffusion to sinks written as reactions.
 - **Negative-U centers**: `defects_db_insert_intermediates` adds the metastable middle charge state for one-carrier-at-a-time kinetics.
 - **D3RP** (`D3RP/`): 1D drift-diffusion-reaction-Poisson simulation of defects, carriers and self-trapped holes in a wafer during an anneal, with optional precipitates.
 - **Loops over input variables** (`core/README_loop_calculations.md`): `KROGER_loop_calculation` sweeps a complete problem over any number of variables (e.g. pO₂ and Sn total, or composition) and saves [T × items × X × Y …] arrays; `KROGER_loop_viewer` is a window for plotting and saving curves and surfaces from them.
-- **The KROGER window** (`core/README_gui.md`): `KROGER_gui` opens one main window for the material, defect database, temperatures and the defects to include, and launches the calculation windows: full equilibrium, full quench, constrained equilibrium, variable sweeps, continuous cooling with precipitates, and D3RP profiles vs depth. Each window runs its calculation and analyzes, plots and saves the results.
+- **The KROGER window** (`core/README_gui.md`): `KROGER_gui` opens one main window for the material, defect database, temperatures and the defects to include, and launches the calculation windows: KROGER.EQ full equilibrium, KROGER.FQ full quench, constrained equilibrium, variable sweeps, KROGER.SQ continuous cooling, KROGER.DK defect kinetics (generation sources, light), and D3RP profiles vs depth. Each window runs its calculation and analyzes, plots and saves the results.
 - **Examples** (`examples/`): scripts that check the solvers and kinetic models against known limits (`run_all_examples`).
 
 The thermochemistry G functions are not distributed with this repository (copyright). Put your own copies on the MATLAB path where a calculation needs T-dependent chemical potentials.
@@ -24,11 +25,11 @@ To start: add the `core` folder to the MATLAB path and type `KROGER_gui`.
 
 We are currently working on pythonation of KROGER - the python version is hosted here: https://github.com/mikescarpulla/pyKROGER/
 
-The main calculation engine is "defect_equilibrium_dark_with_frozen.m"
+The main calculation engines are KROGER.EQ and KROGER.FQ (core/+KROGER/EQ.m, FQ.m; called as KROGER.EQ(conditions, defects))
 
 To run a scenario, we build up a "conditions" variable via a script (for now at least), then pass it and the desired defect database file to the calculation engine.  The script for now also handles formatting the output and saving it to disk.  
 
-The example script is "defect_equilibrium_dark_with_frozen_script.m" (or something along those lines - look for "script" in the filename.  
+The example script is core/KROGER_EQ_FQ_master_script.m (see also the examples folder).  
 
 The defect database is stored in a .mat file that loads "defects" into the workspace.  Defects is a struct so holds all the needed info about the defects and their chargestates - text names, charge, formation energy without Ef and mu terms, which sites the defect uses in the crystal, what elements need to be added or subtracted to make the defect... all that stuff.  
 

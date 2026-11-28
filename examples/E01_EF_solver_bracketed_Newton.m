@@ -19,11 +19,11 @@ for k = 1:numel(Na_list)
     c.Na = Na_list(k);
     c.EF_solver_flag = 'grid_fzero';
     tic;
-    a = defect_equilibrium_dark(c, defects);
+    a = KROGER.EQ(c, defects);
     ta = toc;
     c.EF_solver_flag = 'bracketed_newton';
     tic;
-    b = defect_equilibrium_dark(c, defects);
+    b = KROGER.EQ(c, defects);
     tb = toc;
     fprintf('\nNa = %g cm^-3: grid + fzero %.2f s, bracketed Newton %.2f s, iterations per T %s\n', Na_list(k), ta, tb, mat2str(b.newton_iterations'));
     report_check('max |EF(bracketed) - EF(grid + fzero)| (eV)', max(abs(a.EFn - b.EFn)), 1e-9);
@@ -31,11 +31,11 @@ for k = 1:numel(Na_list)
 
     c.EF_solver_flag = 'grid_fzero';
     tic;
-    fa = defect_fullquench_dark(b, c, defects);
+    fa = KROGER.FQ(b, c, defects);
     ta = toc;
     c.EF_solver_flag = 'bracketed_newton';
     tic;
-    fb = defect_fullquench_dark(b, c, defects);
+    fb = KROGER.FQ(b, c, defects);
     tb = toc;
     fprintf('  full quench to 300 K: grid + fzero %.2f s, bracketed Newton %.3f s\n', ta, tb);
     report_check('full quench max |dEF| (eV)', max(abs(fa.EFn - fb.EFn)), 1e-9);
@@ -49,8 +49,8 @@ c.num_fixed_defects = 1;
 c.fixed_defects_concentrations = zeros(defects.num_defects, 1);
 c.fixed_defects_concentrations(20) = 1e17;
 c.EF_solver_flag = 'grid_fzero';
-a = defect_equilibrium_dark(c, defects);
+a = KROGER.EQ(c, defects);
 c.EF_solver_flag = 'bracketed_newton';
-b = defect_equilibrium_dark(c, defects);
+b = KROGER.EQ(c, defects);
 fprintf('\nfixed %s = 1e17 cm^-3 with site blocking: iterations per T %s\n', char(defects.defect_names(20)), mat2str(b.newton_iterations'));
 report_check('max |dEF| (eV)', max(abs(a.EFn - b.EFn)), 1e-9);

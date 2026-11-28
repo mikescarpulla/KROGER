@@ -4,7 +4,7 @@ function results = KROGER_loop_calculation(conditions, defects, loop_variables, 
 % variable, and saves the results with the inputs of the run.
 %
 % conditions, defects: a complete KROGER problem (as for
-%   defect_equilibrium_dark).  Its temperature vector conditions.T_equilibrium
+%   KROGER.EQ).  Its temperature vector conditions.T_equilibrium
 %   is the first dimension of every result (KROGER solves all temperatures
 %   in one call).
 % loop_variables: struct array, one entry per looped variable X, Y, Z, ...

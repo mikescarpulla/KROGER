@@ -21,12 +21,12 @@ KROGER_Set_CdTe_Defect_Conditions
 % 
 %     conditions.fixed_conc_values(5) = conditions.dopant_sweep(i); % element num 5 is As
 
-    [equilib_dark_sol] = defect_equilibrium_dark(conditions, defects);
+    [equilib_dark_sol] = KROGER.EQ(conditions, defects);
     % [equilib_dark_sol] = defect_equilibrium_dark_with_frozen(conditions, defects);
 
     KROGER_Save_Full_Equilibrium_Outputs
 
-    [fullquench_dark_sol] = defect_fullquench_dark(equilib_dark_sol, conditions, defects);
+    [fullquench_dark_sol] = KROGER.FQ(equilib_dark_sol, conditions, defects);
     KROGER_Save_Full_Quench_Outputs
 
     % KROGER_grouping_defects

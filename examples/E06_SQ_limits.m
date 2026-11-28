@@ -1,5 +1,5 @@
-%% E06_kinetic_SQ_limits.m
-% Kinetic "SQ" (kinetic_SQ): a homogeneous crystal at distance L/2 from
+%% E06_SQ_limits.m
+% Kinetic "SQ" (KROGER.SQ): a homogeneous crystal at distance L/2 from
 % sinks (free surfaces) cools along a T(t) profile; diffusion to the sinks
 % is a reaction with the ambient reservoir at rate D*k^2, k^2 = pi^2/L^2.
 % Two limits are checked in beta-Ga2O3 (D3RP database):
@@ -14,20 +14,20 @@ clc
 addpath(fullfile('..', 'core'))
 addpath(fullfile('..', 'D3RP'))
 [conditions, defects, rxns] = D3RP_Ga2O3_setup();
-conditions.kSQ_mu_T = linspace(400, 1300, 46)';
-conditions.kSQ_mu = ambient_mu_table(conditions.kSQ_mu_T, 1, conditions, defects);   % O2 at 1 atm, Sn conserved
+conditions.SQ_mu_T = linspace(400, 1300, 46)';
+conditions.SQ_mu = ambient_mu_table(conditions.SQ_mu_T, 1, conditions, defects);   % O2 at 1 atm, Sn conserved
 
 %% (A)
 rA = rxns;
 keep = ismember(rA.rxn_category, {'SRH_e', 'SRH_h', 'band_to_band', 'self_trapping', 'polaron_recombination'});
 rA.open_rxns = rA.open_rxns(:) & keep(:);
 cA = conditions;
-cA.kSQ_time = [0 1000];
-cA.kSQ_T = [1273.15 700];
-cA.kSQ_t_out = linspace(0, 1000, 11);
-cA.kSQ_slab_thickness = Inf;
+cA.SQ_time = [0 1000];
+cA.SQ_T = [1273.15 700];
+cA.SQ_t_out = linspace(0, 1000, 11);
+cA.SQ_slab_thickness = Inf;
 tic;
-s = kinetic_SQ(cA, defects, rA, []);
+s = KROGER.SQ(cA, defects, rA, []);
 fprintf('(A) no sinks, carrier reactions only: %.1f s, %d steps, %d rejected\n', toc, s.nsteps, s.nrejected);
 m = kinetic_network(defects, cA, 700, rA);
 fq = kinetic_fullquench(m, cA, 700, s.Cfam(:, 1));
@@ -38,12 +38,12 @@ report_check('|EF - EF(full quench)| (eV)', abs(s.EF(end) - fq.EF), 1e-5);
 
 %% (B)
 cB = conditions;
-cB.kSQ_time = [0 1000];
-cB.kSQ_T = [1273.15 1000];
-cB.kSQ_t_out = [0 1 10 100 1000];
-cB.kSQ_slab_thickness = 1e-6;
+cB.SQ_time = [0 1000];
+cB.SQ_T = [1273.15 1000];
+cB.SQ_t_out = [0 1 10 100 1000];
+cB.SQ_slab_thickness = 1e-6;
 tic;
-s = kinetic_SQ(cB, defects, rxns, []);
+s = KROGER.SQ(cB, defects, rxns, []);
 fprintf('\n(B) L = 10 nm: %.1f s, %d steps, %d rejected\n', toc, s.nsteps, s.nrejected);
 m = kinetic_network(defects, cB, 1000, rxns);
 report_check('|EF - EF(equilibrium)| at 1000 K (eV)', abs(s.EF(end) - s.EF_equilibrium(end)), 1e-3);

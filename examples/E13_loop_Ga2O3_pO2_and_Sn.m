@@ -5,7 +5,7 @@
 % [num_T, num_items, num_pO2, num_Sn] arrays, saved to a .mat file that
 % KROGER_loop_viewer opens.  Checks:
 %   (1) the result arrays have the expected sizes
-%   (2) one loop point equals a direct defect_equilibrium_dark solve
+%   (2) one loop point equals a direct KROGER.EQ solve
 %   (3) every point holds its target Sn total
 %   (4) KROGER_loop_extract gives V_Ga vs pO2 (a curve) and V_Ga vs pO2 and
 %       T (a surface), and KROGER_loop_export writes them as ASCII and .mat
@@ -54,7 +54,7 @@ report_check('all points solved (failures)', sum(~results.ok(:)), 0);
 %% (2) one point against a direct solve: pO2 = 1e-4 atm, Sn = 1e18
 direct_conditions = KROGER_Ga2O3_set_pO2(conditions, defects, 1e-4);
 direct_conditions.fixed_conc_values(iSn) = 1e18;
-direct = defect_equilibrium_dark(direct_conditions, defects);
+direct = KROGER.EQ(direct_conditions, defects);
 from_loop = results.equilibrium.defects(:, :, 3, 3);
 report_check('loop point (pO2 = 1e-4, Sn = 1e18) vs direct solve: max rel. diff', max(max(abs(from_loop - direct.defects)./max(direct.defects, 1e-300))), 1e-10);
 

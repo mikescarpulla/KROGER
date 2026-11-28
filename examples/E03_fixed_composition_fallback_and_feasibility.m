@@ -19,7 +19,7 @@ iFe = find(strcmp(el, 'Fe'));
 iSn = find(strcmp(el, 'Sn'));
 conditions.muT_equilibrium(:, iSn) = -5.7;
 conditions.muT_equilibrium(:, iFe) = -5.9;
-ref = defect_equilibrium_dark(conditions, defects);
+ref = KROGER.EQ(conditions, defects);
 tot = (defects.cs_dm'*ref.cs')';
 
 %% (1) fallback
@@ -34,7 +34,7 @@ c1.fixed_conc_values(iSn) = tot(1, iSn);
 c1.search_method_flag = 'Newton';
 c1.newton_maxit = 2;
 tic;
-s1 = defect_equilibrium_dark(c1, defects);
+s1 = KROGER.EQ(c1, defects);
 fprintf('(1) Newton limited to 2 iterations: %.2f s, fallbacks per T %s\n', toc, mat2str(s1.newton_fallbacks'));
 report_check('fallback used at every T (1 = yes)', double(~all(s1.newton_fallbacks)), 0);
 report_check('|dEF| at T(1) (eV)', abs(s1.EFn(1) - ref.EFn(1)), 1e-9);
@@ -46,7 +46,7 @@ c2.newton_maxit = 100;
 c2.fixed_conc_values(iFe) = -1e15;
 detected = false;
 try
-    defect_equilibrium_dark(c2, defects);
+    KROGER.EQ(c2, defects);
 catch err
     detected = true;
     fprintf('\n(2a) [Fe] = -1e15: %s\n', err.message);
@@ -70,7 +70,7 @@ c3.fixed_composition_A = A;
 c3.fixed_composition_b = 2e16;
 detected = false;
 try
-    defect_equilibrium_dark(c3, defects);
+    KROGER.EQ(c3, defects);
 catch err
     detected = true;
     fprintf('\n(2b) [Fe] = 1e16 and [Fe] - 2[Sn] = 2e16: %s\n', err.message);
@@ -79,7 +79,7 @@ report_check('joint infeasibility detected (1 = no)', double(~detected), 0);
 
 %% (2c) the same constraints with [Fe] - 2[Sn] = 0 are feasible: [Sn] = 5e15
 c3.fixed_composition_b = 0;
-s3 = defect_equilibrium_dark(c3, defects);
+s3 = KROGER.EQ(c3, defects);
 tot3 = (defects.cs_dm'*s3.cs')';
 fprintf('\n(2c) feasible: [Fe] %.4e, [Sn] %.4e cm^-3 (target 5e15)\n', tot3(1, iFe), tot3(1, iSn));
 report_check('max rel. error of [Sn] over T', max(abs(tot3(:, iSn)/5e15 - 1)), 1e-8);

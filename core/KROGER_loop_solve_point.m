@@ -1,8 +1,8 @@
 function point = KROGER_loop_solve_point(conditions, defects, loop_variables, loop_index, options)
 % Solves one point of a KROGER loop: applies the loop values
-% (KROGER_loop_apply_values), runs defect_equilibrium_dark over the
+% (KROGER_loop_apply_values), runs KROGER.EQ over the
 % temperature vector of the problem and, if options.fullquench_flag is
-% 'On', defect_fullquench_dark.  Returns, for each stage (equilibrium,
+% 'On', KROGER.FQ.  Returns, for each stage (equilibrium,
 % fullquench), tables with one row per temperature:
 %   cs        num_T x num_cs        chargestate concentrations (cm^-3)
 %   defects   num_T x num_defects   defect totals (cm^-3)
@@ -16,10 +16,10 @@ point.ok = true;
 point.message = '';
 point_conditions = KROGER_loop_apply_values(conditions, defects, loop_variables, loop_index);
 try
-    equilibrium = defect_equilibrium_dark(point_conditions, defects);
+    equilibrium = KROGER.EQ(point_conditions, defects);
     point.equilibrium = local_tables(equilibrium, options, true);
     if strcmp(options.fullquench_flag, 'On')
-        fullquench = defect_fullquench_dark(equilibrium, point_conditions, defects);
+        fullquench = KROGER.FQ(equilibrium, point_conditions, defects);
         point.fullquench = local_tables(fullquench, options, false);
     end
 catch solve_error
