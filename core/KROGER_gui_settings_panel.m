@@ -9,7 +9,11 @@ function varargout = KROGER_gui_settings_panel(action, varargin)
 % Use:
 %   panel = KROGER_gui_settings_panel('create', parent, position, conditions, defects, settings)
 %   [conditions, description] = KROGER_gui_settings_panel('apply', panel, conditions, defects, include_constraints)
-%       include_constraints false: only the material setting (default true)
+%       The tables are what is run: a ticked row is fixed at its value, an
+%       unticked row is released (equilibrates), also when the problem had
+%       fixed it.  include_constraints false: only the material setting;
+%       every element and every listed defect is released (full equilibrium).
+%       Default true.
 %   KROGER_gui_settings_panel('enable', panel, 'on' or 'off')   (the tables only)
 % The defects excluded in the main window (settings.excluded_defect_names)
 % are already fixed at zero and are not listed.
@@ -96,34 +100,47 @@ parts = {};
 choice = get(panel.variable_menu, 'Value') - 1;
 if choice > 0
     variable = panel.variables(choice);
-    value = str2num(get(panel.variable_edit, 'String')); %#ok<ST2NM>
-    if ~isscalar(value)
-        error('The material setting %s needs one value.', variable.name)
-    end
+    value = KROGER_gui_values(get(panel.variable_edit, 'String'), sprintf('Material setting %s', variable.name), 'one');
     conditions = feval(variable.apply, conditions, defects, value);
     parts{end+1} = sprintf('%s = %g', variable.name, value);
 end
-if ~include_constraints
-    description = strjoin(parts, ', ');
-    return
-end
 element_data = get(panel.element_table, 'Data');
 for row = 1:size(element_data, 1)
-    if local_true(element_data{row, 2})
-        total = local_number(element_data{row, 3});
-        conditions = KROGER_set_fixed_element_total(conditions, defects, element_data{row, 1}, total);
-        parts{end+1} = sprintf('[%s] = %g', element_data{row, 1}, total);
+    element_name = element_data{row, 1};
+    isTicked = include_constraints && local_true(element_data{row, 2});
+    if isTicked
+        total = local_number(element_data{row, 3}, sprintf('Fixed total of %s', element_name));
+        conditions = KROGER_set_fixed_element_total(conditions, defects, element_name, total);
+        parts{end+1} = sprintf('[%s] = %g', element_name, total);
+    elseif local_is_fixed_element(conditions, defects, element_name)
+        conditions = KROGER_set_fixed_element_total(conditions, defects, element_name, NaN);
     end
 end
 defect_data = get(panel.defect_table, 'Data');
 for row = 1:size(defect_data, 1)
-    if local_true(defect_data{row, 2})
-        concentration = local_number(defect_data{row, 3});
-        conditions = KROGER_set_fixed_defect_concentration(conditions, defects, defect_data{row, 1}, concentration);
-        parts{end+1} = sprintf('%s fixed at %g', defect_data{row, 1}, concentration);
+    defect_name = defect_data{row, 1};
+    isTicked = include_constraints && local_true(defect_data{row, 2});
+    if isTicked
+        concentration = local_number(defect_data{row, 3}, sprintf('Fixed concentration of %s', defect_name));
+        conditions = KROGER_set_fixed_defect_concentration(conditions, defects, defect_name, concentration);
+        parts{end+1} = sprintf('%s fixed at %g', defect_name, concentration);
+    elseif local_is_fixed_defect(conditions, defects, defect_name)
+        conditions = KROGER_set_fixed_defect_concentration(conditions, defects, defect_name, NaN);
     end
 end
 description = strjoin(parts, ', ');
+end
+
+
+function isFixed = local_is_fixed_element(conditions, defects, element_name)
+element_index = find(strcmp(cellstr(defects.element_names), element_name), 1);
+isFixed = isfield(conditions, 'fixed_conc_flag') && numel(conditions.fixed_conc_flag) >= element_index && conditions.fixed_conc_flag(element_index) == 1;
+end
+
+
+function isFixed = local_is_fixed_defect(conditions, defects, defect_name)
+defect_index = find(strcmp(cellstr(defects.defect_names), defect_name), 1);
+isFixed = isfield(conditions, 'fixed_defects') && numel(conditions.fixed_defects) >= defect_index && conditions.fixed_defects(defect_index) == 1;
 end
 
 
@@ -141,9 +158,13 @@ isTrue = ~isempty(value) && logical(value(1));
 end
 
 
-function number = local_number(value)
+function number = local_number(value, label)
+% a number typed into a table cell
 number = value;
 if ischar(value)
     number = str2double(value);
+end
+if isempty(number) || ~isscalar(number) || ~isfinite(number)
+    error('%s: give one number (cm^-3).', label)
 end
 end

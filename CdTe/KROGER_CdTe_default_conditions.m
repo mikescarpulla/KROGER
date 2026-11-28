@@ -42,7 +42,11 @@ conditions.host_element_names = {'Cd', 'Te'};
 conditions.host_element_sites = {1, 2};
 
 %% material: bands, DOS, sites, phonon temperature (shared CdTe script)
-KROGER_Set_CdTe_Material_Conditions
+% the script in this folder, by its full path: an older copy of the same
+% name in examples/ (used by KROGER_Run_Example_Master_Script) would
+% otherwise be run whenever examples/ is the current folder or comes first
+% on the path
+run(fullfile(here, 'KROGER_Set_CdTe_Material_Conditions.m'))
 
 %% chemical potentials: Te-rich
 conditions.T_dep_matrix_mu_flag = 'Off';

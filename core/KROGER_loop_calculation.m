@@ -53,6 +53,13 @@ if nargin < 4
     options = struct();
 end
 options = local_default_options(options);
+if isempty(conditions.T_equilibrium)
+    error('KROGER_loop_calculation: conditions.T_equilibrium holds no temperatures (a range such as 2100:100:500 is empty because its step counts up, away from 500: use 2100:-100:500)')
+end
+if ~isempty(options.save_file)
+    % before the calculation, so that a long run is not lost at the end
+    KROGER_results_file('check', options.save_file);
+end
 
 %% sizes and holders
 num_T = numel(conditions.T_equilibrium);

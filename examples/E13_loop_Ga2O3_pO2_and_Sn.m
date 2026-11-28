@@ -14,6 +14,10 @@ clear
 clc
 addpath(fullfile('..', 'core'))
 addpath(fullfile('..', 'Ga2O3'))
+% the G thermochemistry functions (not distributed with KROGER), when they are kept in G_thermo_files
+if exist(fullfile('..', 'G_thermo_files'), 'dir') == 7
+    addpath(fullfile('..', 'G_thermo_files'))
+end
 
 %% the complete problem: Ga2O3 with a fixed Sn total (Newton solver)
 [conditions, defects] = KROGER_Ga2O3_default_conditions(1500:-100:1000);
@@ -21,7 +25,7 @@ iSn = find(strcmp(cellstr(defects.element_names), 'Sn'));
 conditions.fixed_conc_flag(iSn) = 1;
 conditions.num_fixed_elements = 1;
 conditions.indices_of_fixed_elements = iSn;
-conditions.fixed_conc_values(iSn) = 1e17;
+conditions.fixed_conc_values(iSn) = 3e18;
 conditions.search_method_flag = 'Newton';
 
 %% the loop variables: pO2 (outer, X) and the Sn total (inner, Y)
@@ -31,7 +35,7 @@ loop_variables(1).values = logspace(-8, 0, 5);
 loop_variables(1).apply = @KROGER_Ga2O3_set_pO2;
 loop_variables(2).name = 'Sn total';
 loop_variables(2).units = 'cm^-3';
-loop_variables(2).values = [1e16 1e17 1e18];
+loop_variables(2).values = [3e17 3e18];
 loop_variables(2).field = 'fixed_conc_values';
 loop_variables(2).index = iSn;
 
@@ -44,30 +48,36 @@ tic;
 results = KROGER_loop_calculation(conditions, defects, loop_variables, options);
 fprintf('%d points x %d temperatures in %.1f s; saved to %s\n', numel(results.ok), numel(results.T), toc, options.save_file);
 
-%% (1) sizes
+%% (1) sizes (from the loop variables, so that any values can be looped)
 num_T = numel(conditions.T_equilibrium);
-expected = [num_T defects.num_cs 5 3];
+pO2_values = loop_variables(1).values;
+Sn_values = loop_variables(2).values;
+num_pO2 = numel(pO2_values);
+num_Sn = numel(Sn_values);
+expected = [num_T defects.num_cs num_pO2 num_Sn];
 report_check('size of equilibrium.cs = [num_T num_cs num_pO2 num_Sn] (mismatches)', sum(size(results.equilibrium.cs) ~= expected), 0);
-report_check('size of fullquench.groups = [num_T 3 num_pO2 num_Sn] (mismatches)', sum(size(results.fullquench.groups) ~= [num_T 3 5 3]), 0);
+report_check('size of fullquench.groups = [num_T 3 num_pO2 num_Sn] (mismatches)', sum(size(results.fullquench.groups) ~= [num_T 3 num_pO2 num_Sn]), 0);
 report_check('all points solved (failures)', sum(~results.ok(:)), 0);
 
-%% (2) one point against a direct solve: pO2 = 1e-4 atm, Sn = 1e18
-direct_conditions = KROGER_Ga2O3_set_pO2(conditions, defects, 1e-4);
-direct_conditions.fixed_conc_values(iSn) = 1e18;
+%% (2) one point against a direct solve: the middle pO2 and the last Sn total
+pO2_index = ceil(num_pO2/2);
+Sn_index = num_Sn;
+direct_conditions = KROGER_Ga2O3_set_pO2(conditions, defects, pO2_values(pO2_index));
+direct_conditions.fixed_conc_values(iSn) = Sn_values(Sn_index);
 direct = KROGER.EQ(direct_conditions, defects);
-from_loop = results.equilibrium.defects(:, :, 3, 3);
-report_check('loop point (pO2 = 1e-4, Sn = 1e18) vs direct solve: max rel. diff', max(max(abs(from_loop - direct.defects)./max(direct.defects, 1e-300))), 1e-10);
+from_loop = results.equilibrium.defects(:, :, pO2_index, Sn_index);
+report_check(sprintf('loop point (pO2 = %g, Sn = %g) vs direct solve: max rel. diff', pO2_values(pO2_index), Sn_values(Sn_index)), max(max(abs(from_loop - direct.defects)./max(direct.defects, 1e-300))), 1e-10);
 
 %% (3) Sn totals
-Sn_totals = squeeze(results.equilibrium.elements(:, iSn, :, :));
-targets = repmat(reshape([1e16 1e17 1e18], 1, 1, 3), [num_T 5 1]);
+Sn_totals = reshape(results.equilibrium.elements(:, iSn, :, :), [num_T num_pO2 num_Sn]);
+targets = repmat(reshape(Sn_values, 1, 1, num_Sn), [num_T num_pO2 1]);
 report_check('Sn total at every point and T: max rel. error', max(abs(Sn_totals(:)./targets(:) - 1)), 1e-8);
 
-%% (4) extraction and export
-curve = KROGER_loop_extract(results, 'equilibrium', 'groups', 'V_Ga', 2, [1 1 2]);
+%% (4) extraction and export (V_Ga at the first T and the last Sn total)
+curve = KROGER_loop_extract(results, 'equilibrium', 'groups', 'V_Ga', 2, [1 1 num_Sn]);
 fprintf('V_Ga at %g K, Sn = %g cm^-3 vs pO2: %s\n', curve.fixed_values{1}, curve.fixed_values{2}, mat2str(curve.data', 4));
-surface = KROGER_loop_extract(results, 'equilibrium', 'groups', 'V_Ga', [2 1], [1 1 2]);
-report_check('surface size [num_pO2 num_T] (mismatches)', sum(size(surface.data) ~= [5 num_T]), 0);
+surface = KROGER_loop_extract(results, 'equilibrium', 'groups', 'V_Ga', [2 1], [1 1 num_Sn]);
+report_check('surface size [num_pO2 num_T] (mismatches)', sum(size(surface.data) ~= [num_pO2 num_T]), 0);
 report_check('curve = surface column at T(1): max |diff|', max(abs(curve.data - surface.data(:, 1))), 0);
 text_file = fullfile(tempdir, 'KROGER_loop_VGa_vs_pO2.txt');
 KROGER_loop_export(curve, text_file);

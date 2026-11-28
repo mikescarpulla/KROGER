@@ -31,6 +31,9 @@
 
 function [equilib_dark_sol] = EQ(dummy_conditions, dummy_defects)
 
+if isempty(dummy_conditions.T_equilibrium) || dummy_conditions.num_T_equilibrium == 0
+    error('KROGER:EQ:temperatures', 'KROGER.EQ: conditions.T_equilibrium holds no temperatures. A range such as 2100:100:500 is empty (its step counts up, away from 500): use 2100:-100:500.')
+end
 
 
 %%%%%%% build up holder variables for outputs %%%%%%%%%%

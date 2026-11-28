@@ -173,7 +173,13 @@ while t < t_end*(1 - 1e-12)
         if bad
             break
         end
+        % the Jacobian of log concentrations and potential is badly scaled by
+        % nature (RCOND ~ 1e-19 is common); the step is checked below (finite,
+        % limited, convergence test), so MATLAB's near-singular warning, which
+        % otherwise floods the command window thousands of times, is silenced
+        warning_state = warning('off', 'MATLAB:nearlySingularMatrix');
         dy = -(UU\(LL\(PP*F)));
+        warning(warning_state);
         bad = any(~isfinite(dy));
         if bad
             break

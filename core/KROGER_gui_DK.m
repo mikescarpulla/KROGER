@@ -75,7 +75,7 @@ seed_size_edit = local_row(input_panel, 0.40, 'seed size (units)', '1000');
 grid_edit = local_row(input_panel, 0.355, 'size grid: explicit sizes, max size, bin ratio', '');
 uicontrol(input_panel, 'Style', 'text', 'String', 'Defects to simulate (selected)', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.315 0.96 0.035]);
 defect_list = uicontrol(input_panel, 'Style', 'listbox', 'String', {}, 'Max', 2, 'Min', 0, 'Units', 'normalized', 'Position', [0.02 0.14 0.96 0.175]);
-file_edit = local_row(input_panel, 0.09, 'results file', fullfile(pwd, ['KROGER_' mode '_results.mat']));
+file_edit = local_row(input_panel, 0.09, 'results file', KROGER_results_file('default', ['KROGER_' mode '_results.mat']));
 uicontrol(input_panel, 'Style', 'pushbutton', 'String', ['Run ' window_name], 'FontWeight', 'bold', 'Units', 'normalized', 'Position', [0.02 0.035 0.96 0.045], 'Callback', @on_run);
 status_text = uicontrol(input_panel, 'Style', 'text', 'String', '', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.0 0.96 0.035]);
 
@@ -173,15 +173,24 @@ end
         if isDK
             % an isothermal hour at the start temperature
             set(time_edit, 'String', '[0 3600]');
-            set(temperature_edit, 'String', mat2str(local_vector(start_edit)*[1 1], 6));
+            set(temperature_edit, 'String', mat2str(local_vector(start_edit, 'T start (K)')*[1 1], 6));
         end
     end
 
 
     function on_fill(~, ~)
-        T_start = str2double(get(start_edit, 'String'));
-        T_end = str2double(get(end_edit, 'String'));
-        rate = str2double(get(rate_edit, 'String'));
+        % times and temperatures of a ramp from T start to T end at the rate
+        try
+            T_start = local_number(start_edit, 'T start (K)');
+            T_end = local_number(end_edit, 'T end (K)');
+            rate = local_number(rate_edit, 'Rate (K/s)');
+            if rate <= 0
+                error('Rate (K/s): give a rate above zero.')
+            end
+        catch input_error
+            errordlg(input_error.message, 'KROGER');
+            return
+        end
         duration = abs(T_start - T_end)/rate;
         set(time_edit, 'String', mat2str([0 duration], 6));
         set(temperature_edit, 'String', mat2str([T_start T_end], 6));
@@ -193,30 +202,27 @@ end
             errordlg('No kinetic problem: open this window from the KROGER main window with a material.', 'KROGER');
             return
         end
+        run_precips = [];
         try
             run_conditions = local_run_conditions();
             run_dbt_params = local_dbt_params(run_conditions);
+            if get(precips_box, 'Value') == 1
+                run_precips = local_size_grid(precips, local_vector(grid_edit, 'Size grid', 'any'));
+                seed_density = local_number(seed_density_edit, 'Seed precipitates (cm^-3)');
+                if seed_density > 0
+                    seed_cells = local_seed_cells(run_conditions, run_precips, seed_density, local_number(seed_size_edit, 'Seed size (units)'));
+                    if isDK
+                        run_conditions.DK_init_precips = seed_cells;
+                    else
+                        run_conditions.SQ_init_precips = seed_cells;
+                    end
+                end
+            end
+            file_name = get(file_edit, 'String');
+            KROGER_results_file('check', file_name);
         catch input_error
             errordlg(input_error.message, 'KROGER');
             return
-        end
-        run_precips = [];
-        if get(precips_box, 'Value') == 1
-            try
-                run_precips = local_size_grid(precips, local_vector(grid_edit));
-            catch input_error
-                errordlg(input_error.message, 'KROGER');
-                return
-            end
-            seed_density = local_number(seed_density_edit);
-            if seed_density > 0
-                seed_cells = local_seed_cells(run_conditions, run_precips, seed_density, local_number(seed_size_edit));
-                if isDK
-                    run_conditions.DK_init_precips = seed_cells;
-                else
-                    run_conditions.SQ_init_precips = seed_cells;
-                end
-            end
         end
         set(status_text, 'String', 'Running (this can take minutes)...');
         drawnow
@@ -236,8 +242,14 @@ end
         saved.rxns = rxns;
         saved.precips = run_precips;
         saved.dbt_params = run_dbt_params;
-        file_name = get(file_edit, 'String');
-        save(file_name, '-struct', 'saved', '-v7');
+        try
+            save(file_name, '-struct', 'saved', '-v7');
+        catch save_error
+            % the run is kept in the window even when it cannot be saved
+            show_results(run_sol, 'this run (not saved)');
+            set(status_text, 'String', sprintf('Done: %d steps, but not saved: %s', run_sol.nsteps, save_error.message));
+            return
+        end
         set(status_text, 'String', sprintf('Done: %d steps. Saved to %s', run_sol.nsteps, file_name));
         load_results(file_name);
     end
@@ -249,12 +261,12 @@ end
         if ~isempty(material.ambient_mu_function)
             run_conditions.ambient_mu_function = material.ambient_mu_function;
         end
-        times = local_vector(time_edit);
-        temperatures = local_vector(temperature_edit);
+        times = local_vector(time_edit, 'Times (s)', 'any');
+        temperatures = local_vector(temperature_edit, 'Temperatures (K)', 'any');
         if numel(times) ~= numel(temperatures) || numel(times) < 2
             error('Give the same number (at least 2) of times and temperatures.')
         end
-        num_outputs = round(local_number(output_edit));
+        num_outputs = round(local_number(output_edit, 'Output points'));
         output_times = linspace(times(1), times(end), num_outputs);
         isLog = isDK && get(spacing_menu, 'Value') == 1;
         if isLog
@@ -262,7 +274,7 @@ end
             output_times = times(1) + [0 logspace(log10(duration) - 9, log10(duration), num_outputs - 1)];
         end
         run_conditions.fixed_element_names = strsplit(strtrim(get(closed_names_edit, 'String')));
-        run_conditions.fixed_element_concs = local_vector(closed_totals_edit);
+        run_conditions.fixed_element_concs = local_vector(closed_totals_edit, 'Totals of the elements that cannot leave (cm^-3)');
         if isempty(strtrim(get(closed_names_edit, 'String')))
             run_conditions.fixed_element_names = {};
             run_conditions.fixed_element_concs = [];
@@ -276,14 +288,14 @@ end
         if numel(selected) < numel(names)
             run_conditions.kinetic_defect_list = names(selected);
         end
-        ambient = local_vector(ambient_edit);
+        ambient = local_vector(ambient_edit, 'Ambient');
         if ~isDK
             run_conditions.SQ_time = times(:)';
             run_conditions.SQ_T = temperatures(:)';
             run_conditions.SQ_t_out = output_times;
             run_conditions.SQ_ambient = ambient;
-            run_conditions.SQ_slab_thickness = local_number(slab_edit);
-            run_conditions.SQ_k2_extra = local_number(k2_edit);
+            run_conditions.SQ_slab_thickness = local_number(slab_edit, 'Slab thickness (cm)');
+            run_conditions.SQ_k2_extra = local_number(k2_edit, 'Other sink strength k2 (cm^-2)');
             run_conditions.DK_verbose = 0;
             return
         end
@@ -292,12 +304,12 @@ end
         run_conditions.DK_t_out = output_times;
         init_modes = get(init_menu, 'String');
         run_conditions.DK_init = init_modes{get(init_menu, 'Value')};
-        run_conditions.DK_init_T = local_number(init_T_edit);
+        run_conditions.DK_init_T = local_number(init_T_edit, 'T init for fullquench (K)');
         T_range = [temperatures(:); run_conditions.DK_init_T];
         run_conditions.DK_mu_T = linspace(min(T_range), max(T_range), 46)';
         run_conditions.DK_mu = ambient_mu_table(run_conditions.DK_mu_T, ambient, run_conditions, kinetic_defects);
-        run_conditions.DK_slab_thickness = local_number(slab_edit);
-        run_conditions.DK_k2_extra = local_number(k2_edit);
+        run_conditions.DK_slab_thickness = local_number(slab_edit, 'Slab thickness (cm)');
+        run_conditions.DK_k2_extra = local_number(k2_edit, 'Other sink strength k2 (cm^-2)');
         run_conditions.DK_verbose = 0;
         run_conditions.DK_generation = local_generation(get(source_table, 'Data'));
         transitions = local_transitions(get(transition_table, 'Data'));
@@ -306,7 +318,7 @@ end
         if get(band_to_band_box, 'Value') == 1
             run_conditions.DK_band_to_band = 'On';
         end
-        light_times = local_vector(light_time_edit);
+        light_times = local_vector(light_time_edit, 'Light on, off (s)');
         if numel(light_times) == 2
             run_conditions.DK_light_time = light_times(:)';
             run_conditions.DK_light_intensity = [1 1];
@@ -335,7 +347,7 @@ end
 
 
     function seed = local_seed_cells(run_conditions, run_precips, seed_density, seed_size)
-        temperatures = local_vector(temperature_edit);
+        temperatures = local_vector(temperature_edit, 'Temperatures (K)', 'any');
         model = kinetic_network(kinetic_defects, run_conditions, temperatures(1), rxns);
         cells = precips_setup(run_precips, model, kinetic_defects);
         seed = zeros(sum([cells.nz]), 1);
@@ -363,8 +375,13 @@ end
             errordlg('This file has no KROGER.DK or KROGER.SQ result (variable sol).', 'KROGER');
             return
         end
-        sol = loaded.sol;
-        set(results_text, 'String', sprintf('%s: %g to %g K in %g s, %d outputs', file_name, sol.T(1), sol.T(end), sol.t(end) - sol.t(1), numel(sol.t)));
+        show_results(loaded.sol, file_name);
+    end
+
+
+    function show_results(new_sol, source)
+        sol = new_sol;
+        set(results_text, 'String', sprintf('%s: %g to %g K in %g s, %d outputs', source, sol.T(1), sol.T(end), sol.t(end) - sol.t(1), numel(sol.t)));
         time_labels = cell(1, numel(sol.t));
         for output_index = 1:numel(sol.t)
             time_labels{output_index} = sprintf('%d: t = %.4g s, T = %.1f K', output_index, sol.t(output_index), sol.T(output_index));
@@ -615,19 +632,18 @@ edit_handle = uicontrol(parent, 'Style', 'edit', 'String', value, 'HorizontalAli
 end
 
 
-function value = local_vector(edit_handle)
-value = str2num(get(edit_handle, 'String')); %#ok<ST2NM>
+function value = local_vector(edit_handle, label, count)
+% the numbers of a field (KROGER_gui_values); count 'optional' (default:
+% an empty field gives []) or 'any' (at least one number)
+if nargin < 3
+    count = 'optional';
+end
+value = KROGER_gui_values(get(edit_handle, 'String'), label, count);
 end
 
 
-function value = local_number(edit_handle)
-value = str2double(get(edit_handle, 'String'));
-if isnan(value)
-    value = str2num(get(edit_handle, 'String')); %#ok<ST2NM>
-end
-if isempty(value) || numel(value) ~= 1
-    error('Cannot read "%s" as one number.', get(edit_handle, 'String'))
-end
+function value = local_number(edit_handle, label)
+value = KROGER_gui_values(get(edit_handle, 'String'), label, 'one');
 end
 
 

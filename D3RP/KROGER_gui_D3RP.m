@@ -69,7 +69,7 @@ seed_size_edit = local_row(input_panel, 0.285, 'seed size (units)', '1000');
 grid_edit = local_row(input_panel, 0.25, 'size grid: explicit, max size, bin ratio', '');
 uicontrol(input_panel, 'Style', 'text', 'String', 'Defects to simulate (selected)', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.215 0.96 0.03]);
 defect_list = uicontrol(input_panel, 'Style', 'listbox', 'String', {}, 'Max', 2, 'Min', 0, 'Units', 'normalized', 'Position', [0.02 0.12 0.96 0.095]);
-file_edit = local_row(input_panel, 0.08, 'results file', fullfile(pwd, 'KROGER_D3RP_results.mat'));
+file_edit = local_row(input_panel, 0.08, 'results file', KROGER_results_file('default', 'KROGER_D3RP_results.mat'));
 uicontrol(input_panel, 'Style', 'pushbutton', 'String', 'Run the anneal', 'FontWeight', 'bold', 'Units', 'normalized', 'Position', [0.02 0.035 0.96 0.04], 'Callback', @on_run);
 status_text = uicontrol(input_panel, 'Style', 'text', 'String', '', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.0 0.96 0.033]);
 
@@ -162,6 +162,8 @@ end
         end
         try
             [run_conditions, run_precips] = local_anneal_conditions();
+            file_name = get(file_edit, 'String');
+            KROGER_results_file('check', file_name);
         catch input_error
             errordlg(input_error.message, 'KROGER');
             return
@@ -183,8 +185,14 @@ end
         saved.defects = kinetic_defects;
         saved.rxns = rxns;
         saved.precips = run_precips;
-        file_name = get(file_edit, 'String');
-        save(file_name, '-struct', 'saved', '-v7');
+        try
+            save(file_name, '-struct', 'saved', '-v7');
+        catch save_error
+            % the run is kept in the window even when it cannot be saved
+            show_results(run_sol, cellstr(kinetic_defects.element_names), 'this run (not saved)');
+            set(status_text, 'String', sprintf('Done: %d steps, but not saved: %s', run_sol.nsteps, save_error.message));
+            return
+        end
         set(status_text, 'String', sprintf('Done: %d steps. Saved to %s', run_sol.nsteps, file_name));
         load_results(file_name);
     end
@@ -199,41 +207,41 @@ end
         if ~isfield(run_conditions, 'solver')
             run_conditions = local_solver_defaults(run_conditions);
         end
-        run_conditions.T_anneal = local_number(anneal_edit);
-        run_conditions.t_out = local_vector(times_edit);
+        run_conditions.T_anneal = local_number(anneal_edit, 'Anneal temperature (K)');
+        run_conditions.t_out = local_vector(times_edit, 'Output times (s)', 'any');
         init_modes = get(init_menu, 'String');
         run_conditions.init_mode = init_modes{get(init_menu, 'Value')};
-        run_conditions.T_init = local_number(init_T_edit);
-        run_conditions.ambient_init = local_vector(ambient_init_edit);
-        run_conditions.ambient_left = local_vector(ambient_left_edit);
-        run_conditions.ambient_right = local_vector(ambient_right_edit);
+        run_conditions.T_init = local_number(init_T_edit, 'T of the initial equilibrium (K)');
+        run_conditions.ambient_init = local_vector(ambient_init_edit, 'Initial (growth) ambient');
+        run_conditions.ambient_left = local_vector(ambient_left_edit, 'Ambient at the front face');
+        run_conditions.ambient_right = local_vector(ambient_right_edit, 'Ambient at the back face');
         run_conditions.fixed_element_names = {};
         run_conditions.fixed_element_concs = [];
         if ~isempty(strtrim(get(closed_names_edit, 'String')))
             run_conditions.fixed_element_names = strsplit(strtrim(get(closed_names_edit, 'String')));
-            run_conditions.fixed_element_concs = local_vector(closed_totals_edit);
+            run_conditions.fixed_element_concs = local_vector(closed_totals_edit, 'Totals of the elements that cannot leave (cm^-3)');
         end
         if numel(run_conditions.fixed_element_names) ~= numel(run_conditions.fixed_element_concs)
             error('Give one total for each element that cannot leave.')
         end
-        run_conditions.thickness_um = local_number(thickness_edit);
-        run_conditions.mesh_h0_nm = local_number(h0_edit);
-        run_conditions.mesh_ratio = local_number(ratio_edit);
-        run_conditions.mesh_hmax_um = local_number(hmax_edit);
+        run_conditions.thickness_um = local_number(thickness_edit, 'Thickness (um)');
+        run_conditions.mesh_h0_nm = local_number(h0_edit, 'Mesh h0 (nm)');
+        run_conditions.mesh_ratio = local_number(ratio_edit, 'Mesh ratio');
+        run_conditions.mesh_hmax_um = local_number(hmax_edit, 'Mesh hmax (um)');
         symmetry_flags = get(symmetry_menu, 'String');
         run_conditions.symmetry_flag = symmetry_flags{get(symmetry_menu, 'Value')};
         exchange_flags = get(exchange_menu, 'String');
         run_conditions.surface_exchange_flag = exchange_flags{get(exchange_menu, 'Value')};
-        run_conditions.surface_velocity_cm_s = local_number(velocity_edit);
+        run_conditions.surface_velocity_cm_s = local_number(velocity_edit, 'Surface velocity (cm/s)');
         EFs_references = get(EFs_menu, 'String');
         run_conditions.EFs_ref = EFs_references{get(EFs_menu, 'Value')};
-        run_conditions.EFs_left_eV = local_number(EFs_left_edit);
-        run_conditions.EFs_right_eV = local_number(EFs_right_edit);
+        run_conditions.EFs_left_eV = local_number(EFs_left_edit, 'Surface EF at the front face (eV)');
+        run_conditions.EFs_right_eV = local_number(EFs_right_edit, 'Surface EF at the back face (eV)');
         growth_flags = get(growth_menu, 'String');
         run_conditions.surface_growth_flag = growth_flags{get(growth_menu, 'Value')};
         if strcmp(run_conditions.surface_growth_flag, 'On')
             run_conditions.growth_element = strtrim(get(growth_element_edit, 'String'));
-            run_conditions.growth_element_sites = local_vector(growth_sites_edit);
+            run_conditions.growth_element_sites = local_vector(growth_sites_edit, 'Sites of the growth element');
         end
         names = get(defect_list, 'String');
         selected = get(defect_list, 'Value');
@@ -243,14 +251,14 @@ end
         end
         run_precips = [];
         if get(precips_box, 'Value') == 1
-            run_precips = local_size_grid(precips, local_vector(grid_edit));
+            run_precips = local_size_grid(precips, local_vector(grid_edit, 'Size grid', 'any'));
             run_conditions.precips_init_cells = [];
-            seed_density = local_number(seed_density_edit);
+            seed_density = local_number(seed_density_edit, 'Seed precipitates (cm^-3)');
             if seed_density > 0
                 model = kinetic_network(kinetic_defects, run_conditions, run_conditions.T_anneal, rxns);
                 cells = precips_setup(run_precips, model, kinetic_defects);
                 seed = zeros(sum([cells.nz]), 1);
-                seed_size = local_number(seed_size_edit);
+                seed_size = local_number(seed_size_edit, 'Seed size (units)');
                 seed_cell = find(cells(1).cell_a <= seed_size & cells(1).cell_b >= seed_size, 1);
                 if isempty(seed_cell)
                     error('The seed size is outside the size grid of %s.', cells(1).name)
@@ -282,13 +290,19 @@ end
             errordlg('This D3RP result is from before the GUI (no species names): rerun it.', 'KROGER');
             return
         end
-        D3RP_sol = loaded.D3RP_sol;
-        element_names = {};
+        loaded_element_names = {};
         if isfield(loaded, 'defects')
-            element_names = cellstr(loaded.defects.element_names);
+            loaded_element_names = cellstr(loaded.defects.element_names);
         end
+        show_results(loaded.D3RP_sol, loaded_element_names, file_name);
+    end
+
+
+    function show_results(new_sol, new_element_names, source)
+        D3RP_sol = new_sol;
+        element_names = new_element_names;
         num_times = numel(D3RP_sol.t);
-        set(results_text, 'String', sprintf('%s: %d output times up to %g s', file_name, num_times, D3RP_sol.t(end)));
+        set(results_text, 'String', sprintf('%s: %d output times up to %g s', source, num_times, D3RP_sol.t(end)));
         time_labels = cell(1, num_times);
         for output_index = 1:num_times
             time_labels{output_index} = sprintf('%d: t = %.4g s', output_index, D3RP_sol.t(output_index));
@@ -581,19 +595,18 @@ edit_handle = uicontrol(parent, 'Style', 'edit', 'String', value, 'HorizontalAli
 end
 
 
-function value = local_vector(edit_handle)
-value = str2num(get(edit_handle, 'String')); %#ok<ST2NM>
+function value = local_vector(edit_handle, label, count)
+% the numbers of a field (KROGER_gui_values); count 'optional' (default:
+% an empty field gives []) or 'any' (at least one number)
+if nargin < 3
+    count = 'optional';
+end
+value = KROGER_gui_values(get(edit_handle, 'String'), label, count);
 end
 
 
-function value = local_number(edit_handle)
-value = str2double(get(edit_handle, 'String'));
-if isnan(value)
-    value = str2num(get(edit_handle, 'String')); %#ok<ST2NM>
-end
-if isempty(value) || numel(value) ~= 1
-    error('Cannot read "%s" as one number.', get(edit_handle, 'String'))
-end
+function value = local_number(edit_handle, label)
+value = KROGER_gui_values(get(edit_handle, 'String'), label, 'one');
 end
 
 

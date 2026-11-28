@@ -172,7 +172,12 @@ end
         if get(sum_items_box, 'Value') == 1
             combine = 'sum';
         end
-        extracted = KROGER_loop_extract(results, stage, table, items, axis_dimensions, fixed_indices, combine);
+        try
+            extracted = KROGER_loop_extract(results, stage, table, items, axis_dimensions, fixed_indices, combine);
+        catch extract_error
+            errordlg(extract_error.message, 'KROGER loop viewer');
+            return
+        end
         scales.log_x = get(log_x_box, 'Value') == 1;
         scales.log_y = get(log_y_box, 'Value') == 1;
         scales.log_data = get(log_data_box, 'Value') == 1;

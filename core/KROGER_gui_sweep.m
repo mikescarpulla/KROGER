@@ -14,6 +14,8 @@ function figure_handle = KROGER_gui_sweep(conditions, defects, settings)
 %   Nd, Na            shallow donor and acceptor densities
 % The settings in the panel below (material setting, fixed totals and
 % concentrations) apply to every point; a loop variable overrides them.
+% The results file starts in the current folder, or in the MATLAB user
+% folder when the current folder cannot be written to.
 num_rows = 3;
 kinds = {'(not used)'};
 kind_codes = {'none'};
@@ -49,7 +51,7 @@ end
 fullquench_box = uicontrol(figure_handle, 'Style', 'checkbox', 'String', sprintf('also the full quench to %g K', conditions.T_fullquench), 'Value', 1, 'Units', 'normalized', 'Position', [0.02 0.735 0.45 0.035]);
 panel = KROGER_gui_settings_panel('create', figure_handle, [0.02 0.17 0.96 0.56], conditions, defects, settings);
 uicontrol(figure_handle, 'Style', 'text', 'String', 'Results file', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.115 0.15 0.035]);
-file_edit = uicontrol(figure_handle, 'Style', 'edit', 'String', fullfile(pwd, 'KROGER_sweep_results.mat'), 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.18 0.115 0.65 0.04]);
+file_edit = uicontrol(figure_handle, 'Style', 'edit', 'String', KROGER_results_file('default', 'KROGER_sweep_results.mat'), 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.18 0.115 0.65 0.04]);
 uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'Browse...', 'Units', 'normalized', 'Position', [0.84 0.115 0.14 0.04], 'Callback', @on_browse);
 uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'Run the sweep and analyze it', 'FontWeight', 'bold', 'Units', 'normalized', 'Position', [0.02 0.06 0.62 0.045], 'Callback', @on_run);
 uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'Analyze saved results...', 'Units', 'normalized', 'Position', [0.66 0.06 0.32 0.045], 'Callback', @on_analyze);
@@ -86,10 +88,7 @@ end
             if strcmp(code, 'none')
                 continue
             end
-            values = str2num(get(row_controls(row).values, 'String')); %#ok<ST2NM>
-            if isempty(values)
-                error('Loop variable %d: cannot read its values.', row)
-            end
+            values = KROGER_gui_values(get(row_controls(row).values, 'String'), sprintf('Loop variable %d (%s)', row, kinds{get(row_controls(row).kind, 'Value')}));
             entry = struct('name', '', 'units', '', 'values', values(:)', 'apply', [], 'field', '', 'index', []);
             targets = get(row_controls(row).target, 'String');
             target = targets{get(row_controls(row).target, 'Value')};
@@ -132,6 +131,7 @@ end
         try
             loop_variables = read_loop_variables();
             [run_conditions, description] = KROGER_gui_settings_panel('apply', panel, conditions, defects);
+            KROGER_results_file('check', get(file_edit, 'String'));
         catch input_error
             errordlg(input_error.message, 'KROGER');
             return

@@ -24,13 +24,17 @@ function figure_handle = KROGER_gui()
 % workspace" uses the variables conditions and defects of the base
 % workspace (any material).  The defects that are not selected are fixed at
 % zero concentration in the 0D calculations and left out of the kinetic
-% ones (conditions.kinetic_defect_list).
+% ones (conditions.kinetic_defect_list); a problem (from the workspace or a
+% saved file) whose conditions fix defects at zero shows them unselected.
+% "Load saved problem..." restores the material, database, temperatures and
+% selected defects of a problem saved with "Save problem...".
 repo_root = fileparts(fileparts(mfilename('fullpath')));
 materials = KROGER_materials();
 material_names = [{materials.name} {'Problem from the workspace'}];
 conditions = [];
 defects = [];
 grouping = [];
+grouping_file = '';
 database_files = {};
 
 figure_handle = figure('Name', 'KROGER', 'NumberTitle', 'off', 'MenuBar', 'none', 'ToolBar', 'none', 'Units', 'normalized', 'Position', [0.15 0.1 0.62 0.8]);
@@ -129,22 +133,35 @@ on_material();
         previous_excluded = local_excluded_names();
         try
             if material_index > numel(materials)
-                conditions = evalin('base', 'conditions');
-                defects = evalin('base', 'defects');
-                set(temperature_edit, 'String', mat2str(conditions.T_equilibrium));
+                new_conditions = evalin('base', 'conditions');
+                new_defects = evalin('base', 'defects');
             else
                 material = materials(material_index);
-                T_list = local_evaluate(get(temperature_edit, 'String'));
+                T_list = local_temperatures(get(temperature_edit, 'String'));
                 database_list = get(database_menu, 'String');
                 database_file = database_list{get(database_menu, 'Value')};
                 set(status_text, 'String', sprintf('Setting up %s with %s ...', material.name, database_file));
                 drawnow
-                [conditions, defects] = feval(material.equilibrium_setup, T_list, database_file);
+                [new_conditions, new_defects] = feval(material.equilibrium_setup, T_list, database_file);
             end
         catch setup_error
             set(status_text, 'String', ['Could not load the problem: ' setup_error.message]);
             return
         end
+        conditions = new_conditions;
+        defects = new_defects;
+        if material_index > numel(materials)
+            set(temperature_edit, 'String', local_temperature_text(conditions.T_equilibrium));
+        end
+        show_problem(previous_excluded);
+        set(status_text, 'String', sprintf('Loaded: %d defects (%d chargestates), %d elements, %d temperatures.', defects.num_defects, defects.num_cs, defects.num_elements, numel(conditions.T_equilibrium)));
+    end
+
+
+    function show_problem(excluded_names)
+        % the loaded problem in the window: its quench T, Nd and Na, the defect
+        % list (the defects in excluded_names and those the problem fixes at
+        % zero are not selected), its elements and groups
         if isfield(conditions, 'T_fullquench')
             set(quench_edit, 'String', num2str(conditions.T_fullquench));
         end
@@ -155,12 +172,10 @@ on_material();
             set(acceptor_edit, 'String', num2str(conditions.Na));
         end
         names = cellstr(defects.defect_names);
-        set(defect_list, 'String', names, 'ListboxTop', 1);
-        selected = find(~ismember(names, previous_excluded));
-        set(defect_list, 'Value', selected);
+        excluded = [cellstr(excluded_names(:)); local_zero_fixed_defects(conditions, defects)];
+        set(defect_list, 'String', names, 'Value', find(~ismember(names, excluded)), 'ListboxTop', 1);
         set(elements_text, 'String', ['Elements: ' strjoin(cellstr(defects.element_names), ', ')]);
-        on_grouping();
-        set(status_text, 'String', sprintf('Loaded: %d defects (%d chargestates), %d elements, %d temperatures.', defects.num_defects, defects.num_cs, defects.num_elements, numel(conditions.T_equilibrium)));
+        update_grouping();
     end
 
 
@@ -204,6 +219,22 @@ on_material();
 
 
     function on_grouping(~, ~)
+        % the grouping menu: the material's default groups, no groups, or a
+        % grouping file (chosen here once, used for every problem loaded later)
+        if get(grouping_menu, 'Value') == 3
+            [file_name, path_name] = uigetfile('*.mat', 'KROGER grouping file (group_together_columns, group_names)');
+            if isequal(file_name, 0)
+                set(grouping_menu, 'Value', 2);
+            else
+                grouping_file = fullfile(path_name, file_name);
+            end
+        end
+        update_grouping();
+    end
+
+
+    function update_grouping()
+        % the groups of the loaded problem for the choice of the grouping menu
         grouping = [];
         if isempty(defects)
             return
@@ -212,17 +243,12 @@ on_material();
         material_index = get(material_menu, 'Value');
         if choice == 1 && material_index <= numel(materials) && ~isempty(materials(material_index).group_names)
             grouping = defect_groups_from_patterns(defects, materials(material_index).group_names, materials(material_index).group_patterns);
-        elseif choice == 3
-            [file_name, path_name] = uigetfile('*.mat', 'KROGER grouping file (group_together_columns, group_names)');
-            if isequal(file_name, 0)
+        elseif choice == 3 && ~isempty(grouping_file)
+            grouping = load(grouping_file);
+            if max(grouping.group_together_columns(:)) > defects.num_defects
+                errordlg('This grouping file refers to defects that are not in the database.', 'KROGER');
+                grouping = [];
                 set(grouping_menu, 'Value', 2);
-            else
-                grouping = load(fullfile(path_name, file_name));
-                if max(grouping.group_together_columns(:)) > defects.num_defects
-                    errordlg('This grouping file refers to defects that are not in the database.', 'KROGER');
-                    grouping = [];
-                    set(grouping_menu, 'Value', 2);
-                end
             end
         end
         if isempty(grouping)
@@ -246,11 +272,17 @@ on_material();
     %% the problem as it is run: the loaded problem with the settings of this window
     function [run_conditions, settings] = current_problem()
         run_conditions = conditions;
-        run_conditions.T_fullquench = local_evaluate(get(quench_edit, 'String'));
+        run_conditions.T_fullquench = KROGER_gui_values(get(quench_edit, 'String'), 'Quench T (K)', 'one');
         run_conditions.kBT_fullquench = run_conditions.kB*run_conditions.T_fullquench;
-        run_conditions.Nd = local_evaluate(get(donor_edit, 'String'));
-        run_conditions.Na = local_evaluate(get(acceptor_edit, 'String'));
+        run_conditions.Nd = KROGER_gui_values(get(donor_edit, 'String'), 'Nd (cm^-3)', 'one');
+        run_conditions.Na = KROGER_gui_values(get(acceptor_edit, 'String'), 'Na (cm^-3)', 'one');
+        % the selection decides which defects are left out: selected defects
+        % that the problem fixed at zero are released, the others fixed at zero
         excluded = local_excluded_names();
+        released = setdiff(local_zero_fixed_defects(conditions, defects), excluded);
+        if ~isempty(released)
+            run_conditions = KROGER_set_fixed_defect_concentration(run_conditions, defects, released, NaN);
+        end
         if ~isempty(excluded)
             run_conditions = KROGER_set_fixed_defect_concentration(run_conditions, defects, excluded, 0);
         end
@@ -367,9 +399,40 @@ on_material();
             errordlg('This file is not a problem saved by the KROGER window.', 'KROGER');
             return
         end
-        assignin('base', 'conditions', loaded.conditions_saved);
-        assignin('base', 'defects', loaded.defects);
-        on_from_workspace();
+        saved_settings = struct();
+        if isfield(loaded, 'settings')
+            saved_settings = loaded.settings;
+        end
+        % the material of the saved problem, when it is one of KROGER_materials,
+        % so that its material settings (e.g. pO2), groups and kinetic
+        % calculations are available; otherwise a problem from the workspace
+        material_index = numel(material_names);
+        if isfield(saved_settings, 'material') && ~isempty(saved_settings.material)
+            match = find(strcmp({materials.name}, saved_settings.material.name), 1);
+            if ~isempty(match)
+                material_index = match;
+            end
+        end
+        set(material_menu, 'Value', material_index);
+        on_material();
+        hasDatabase = material_index <= numel(materials) && isfield(saved_settings, 'database_file') && ~isempty(saved_settings.database_file);
+        if hasDatabase
+            database_index = find(strcmp(database_files, saved_settings.database_file), 1);
+            if isempty(database_index)
+                database_files{end+1} = saved_settings.database_file;
+                database_index = numel(database_files);
+            end
+            set(database_menu, 'String', database_files, 'Value', database_index);
+        end
+        saved_excluded = {};
+        if isfield(saved_settings, 'excluded_defect_names')
+            saved_excluded = saved_settings.excluded_defect_names;
+        end
+        conditions = loaded.conditions_saved;
+        defects = loaded.defects;
+        set(temperature_edit, 'String', local_temperature_text(conditions.T_equilibrium));
+        show_problem(saved_excluded);
+        set(status_text, 'String', sprintf('Loaded the saved problem %s: %d of %d defects included, %d temperatures. ("Load the problem" sets the material up afresh.)', file_name, numel(get(defect_list, 'Value')), defects.num_defects, numel(conditions.T_equilibrium)));
     end
 
 end
@@ -388,10 +451,48 @@ end
 end
 
 
-function value = local_evaluate(text)
-% a number or a MATLAB expression such as 2100:-200:500 or logspace(-8, 0, 5)
-value = str2num(text); %#ok<ST2NM>
-if isempty(value)
-    error('Cannot read "%s" as a number or vector.', text)
+function T_list = local_temperatures(text)
+% the temperatures of the problem: a MATLAB expression such as 2100:-100:500
+T_list = KROGER_gui_values(text, 'Temperatures (K)');
+if any(T_list <= 0)
+    error('Temperatures (K): "%s" gives temperatures at or below 0 K.', text)
 end
+end
+
+
+function text = local_temperature_text(T_list)
+% temperatures as an expression: first:step:last when they are evenly spaced
+T_list = T_list(:)';
+text = mat2str(T_list, 6);
+if numel(T_list) < 3
+    return
+end
+step = T_list(2) - T_list(1);
+isEven = step ~= 0 && all(abs(diff(T_list) - step) <= 1e-9*max(abs(T_list)));
+if isEven
+    text = sprintf('%g:%g:%g', T_list(1), step, T_list(end));
+end
+end
+
+
+function names = local_zero_fixed_defects(conditions, defects)
+% the defects that a problem fixes at zero concentration (= leaves out), at
+% every temperature for T-dependent fixed concentrations
+names = cell(0, 1);
+num_defects = defects.num_defects;
+hasFixed = isfield(conditions, 'fixed_defects') && numel(conditions.fixed_defects) == num_defects && isfield(conditions, 'fixed_defects_concentrations');
+if ~hasFixed
+    return
+end
+concentrations = conditions.fixed_defects_concentrations;
+if numel(concentrations) == num_defects
+    isZero = concentrations(:) == 0;
+elseif size(concentrations, 2) == num_defects
+    isZero = all(concentrations == 0, 1)';
+else
+    return
+end
+all_names = cellstr(defects.defect_names);
+names = all_names(conditions.fixed_defects(:) == 1 & isZero);
+names = names(:);
 end

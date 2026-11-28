@@ -88,7 +88,7 @@ for group_index = 1:num_groups
     if isempty(kept_sizes)
         data_subscripts = {1};
     end
-    extracted.data(data_subscripts{:}, group_index) = reshape(reduced, [kept_sizes 1]);
+    extracted.data(data_subscripts{:}, group_index) = reshape(reduced, [kept_sizes 1 1]);
 end
 extracted.separate_items = isSeparate;
 extracted.axis_names = dimension_names(axis_dimensions);

@@ -15,13 +15,13 @@ The thermochemistry G functions are not in the repository. Put your copies on th
 |---|---|
 | Material | A material listed in `core/KROGER_materials.m` (β-Ga₂O₃, CdTe), or **Problem from the workspace** (the variables `conditions` and `defects` of the base workspace, for any material) |
 | Defect database | The `.mat` files in the material's folder that hold a `defects` struct, or **Browse...** for any other |
-| Temperatures | Equilibrium temperatures, as a MATLAB expression (`2100:-200:500`); the chemical potentials are recomputed for them |
+| Temperatures | Equilibrium temperatures, as a MATLAB expression (`2100:-200:500`); the chemical potentials are recomputed for them. A range that counts down needs a negative step: `2100:100:500` is empty in MATLAB, and the window says so and suggests `2100:-100:500` |
 | Quench T, Nd, Na | Full-quench temperature and shallow donor / acceptor densities |
 | Load the problem | Calls the material's setup (`KROGER_Ga2O3_default_conditions`, `KROGER_CdTe_default_conditions`) with the temperatures and the database |
-| Defects to include | Selected = included. **All**, **None**, and **Add / Remove matching** (a regular expression on the defect names, e.g. `^Ir` or `V_`). Defects that are not selected are fixed at zero concentration in the 0D calculations (`KROGER_set_fixed_defect_concentration`) and left out of the kinetic ones (`conditions.kinetic_defect_list`) |
-| Defect groups | The material's default groups (e.g. V_Ga, V_Ga–V_O, V_O for Ga₂O₃), none, or a KROGER grouping file |
+| Defects to include | Selected = included. **All**, **None**, and **Add / Remove matching** (a regular expression on the defect names, e.g. `^Ir` or `V_`). Defects that are not selected are fixed at zero concentration in the 0D calculations (`KROGER_set_fixed_defect_concentration`) and left out of the kinetic ones (`conditions.kinetic_defect_list`). The selection decides: a problem from the workspace or a file whose conditions fix defects at zero shows them unselected, and selecting them again releases them |
+| Defect groups | The material's default groups (e.g. V_Ga, V_Ga–V_O, V_O for Ga₂O₃), none, or a KROGER grouping file (chosen once and kept for every problem loaded later) |
 | Problem to / from workspace | Puts the problem in the workspace as `conditions` and `defects` (edit any field there), and reads it back |
-| Save / Load saved problem | The problem as a `.mat` file |
+| Save / Load saved problem | The problem as a `.mat` file. Loading it restores the material (with its material settings, groups and kinetic windows), the database, the temperatures and the selected defects |
 
 ## Calculation windows
 
@@ -44,7 +44,11 @@ The settings panel (`KROGER_gui_settings_panel`) applies to every temperature:
 - **Fixed element totals:** tick `fixed` and give the total (cm⁻³). They are solved with the fixed-composition Newton solver (`KROGER_set_fixed_element_total`).
 - **Fixed defect concentrations:** tick `fixed` and give the total of all chargestates (cm⁻³). The chargestates share it by their Boltzmann factors.
 
-The two tables are used in the constrained mode only. The run is saved as KROGER loop results with temperature as the only dimension, and it opens in `KROGER_loop_viewer`.
+The tables are what is run. In the constrained mode a ticked row is fixed at its value and an unticked row equilibrates, also when the problem had fixed it. The full equilibrium and full quench modes release every fixed element total and defect concentration of the problem (the defects left out in the main window stay out). The run is saved as KROGER loop results with temperature as the only dimension, and it opens in `KROGER_loop_viewer`.
+
+### Results files
+
+Each calculation window has a results file. It starts in the current folder, or in the MATLAB user folder (`userpath`) when the current folder cannot be written to: a new MATLAB session on Windows can start in MATLAB's own `bin` folder, which is read-only. The window checks the file before it runs (`KROGER_results_file`), so a long run is not lost at the end because its file cannot be saved. The kinetic windows keep a finished run in the window even if saving it fails.
 
 ### Variable sweep
 
@@ -154,11 +158,22 @@ Add an entry to `core/KROGER_materials.m`. All of its fields are names: folders,
 | `KROGER_set_fixed_defect_concentration(conditions, defects, names, values)` | fix defect totals; 0 removes a defect, NaN releases it |
 | `KROGER_loop_extract(..., combine)` | `'sum'` (default) or `'separate'`: one curve/surface per item |
 | `KROGER_loop_export` | text export: one column per item; histograms with bin edges |
-| `KROGER_plot_extracted(axes, extracted, scales)` | the plots of all windows |
+| `KROGER_plot_extracted(axes, extracted, scales)` | the plots of all windows; on a log scale, data that are all zero (e.g. a defect left out) are reported on the axes instead of an empty plot |
+| `KROGER_gui_values(text, label, count)` | reads a number, vector or MATLAB expression typed into a field, with a clear message for an empty range such as `2100:100:500` |
+| `KROGER_results_file('default', name)`, `KROGER_results_file('check', file)` | a writable default results file, and the check before a run (also used by `KROGER_loop_calculation` when `options.save_file` is set) |
 | `precips_size_grid`, `precips_size_distribution` | size cells (sizes, radii) and the histogram of a precipitate population; `sol.precips_size_grid` (KROGER.DK) and `D3RP_sol.precips_size_grid` hold the grid |
 
 `examples/E15_precipitate_size_distribution.m` shows the size distribution from a script; `examples/E16`–`E18` show KROGER.DK with generation sources and light.
 
 ## Testing status
 
-Under GNU Octave 8, every window was exercised by running its callbacks: main window, equilibrium, constrained equilibrium, sweep, viewer, KROGER.SQ cooling with precipitates, KROGER.DK with Frenkel-pair generation and light, and D3RP with precipitates. The data behind each plot were checked against the saved results. Octave on the test machine cannot draw axes, so the drawing itself (`KROGER_plot_extracted`) was not exercised there; check it in MATLAB.
+In MATLAB R2025b on Windows, started in MATLAB's `bin` folder as a new session is, every window was driven through its callbacks (114 checks):
+
+- **Main window:** the temperature message for `2100:100:500`; All, None, Add / Remove matching; the groups; problem to and from the workspace; save and load a problem, including one saved earlier.
+- **Calculation windows:** full equilibrium, full quench and constrained equilibrium of β-Ga₂O₃ with [Sn] = 3e18 cm⁻³ at pO₂ = 0.2 atm from 2100 to 500 K; release of unticked constraints; refusal of an unwritable results file before the run.
+- **Viewer:** every stage and table with one line per selected item, the sum of items, log scales, every dimension held, To workspace, Save .mat and text.
+- **Sweep:** pO₂ × Sn total, and the surface plot.
+- **Kinetic windows:** KROGER.SQ for Ga₂O₃ and for CdTe with Te precipitates; KROGER.DK for Ga₂O₃ with an e–h pair source and for CdTe with band-to-band light (dbt); D3RP for a 20 µm Ga₂O₃ wafer. Every quantity was plotted in each.
+- **Open results:** each kind of results file.
+
+Earlier, under GNU Octave 8, the same windows were exercised and the data behind each plot were checked against the saved results.

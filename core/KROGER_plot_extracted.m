@@ -91,6 +91,13 @@ else
     grid(axes_handle, 'on');
 end
 hold(axes_handle, 'off');
+% on a log scale zero (e.g. a defect left out of the calculation) and
+% negative values are not drawn: say so instead of showing empty axes
+isLogData = num_axes > 0 && log_data;
+hasNothingToDraw = isLogData && ~any(extracted.data(:) > 0);
+if hasNothingToDraw
+    text(0.5, 0.5, 'All values are zero or negative: nothing to draw on a log scale (untick log).', 'Parent', axes_handle, 'Units', 'normalized', 'HorizontalAlignment', 'center', 'Interpreter', 'none');
+end
 if local_flag(scales, 'reverse_x', false)
     set(axes_handle, 'XDir', 'reverse');
 end

@@ -12,7 +12,12 @@ function figure_handle = KROGER_gui_equilibrium(conditions, defects, settings, m
 % KROGER_gui (material, grouping, excluded defects).
 % The calculation is a KROGER_loop_calculation without loop variables, so
 % the results are saved in the same format as a sweep and are shown (and
-% reduced to curves, saved as .mat or text) in KROGER_loop_viewer.
+% reduced to curves, saved as .mat or text) in KROGER_loop_viewer.  The
+% full equilibrium modes release every fixed element total and fixed defect
+% concentration of the problem (except the defects left out in the main
+% window); the constrained mode runs the fixed values ticked in the tables.
+% The results file starts in the current folder, or in the MATLAB user
+% folder when the current folder cannot be written to.
 mode_names = {'Full equilibrium', 'Full equilibrium + full quench', 'Constrained equilibrium (+ full quench)'};
 mode_index = find(strcmp({'equilibrium', 'fullquench', 'constrained'}, mode));
 material_name = 'problem from the workspace';
@@ -26,7 +31,7 @@ uicontrol(figure_handle, 'Style', 'text', 'String', 'Calculation', 'HorizontalAl
 mode_menu = uicontrol(figure_handle, 'Style', 'popupmenu', 'String', mode_names, 'Value', mode_index, 'Units', 'normalized', 'Position', [0.18 0.885 0.50 0.04], 'Callback', @on_mode);
 panel = KROGER_gui_settings_panel('create', figure_handle, [0.02 0.17 0.96 0.70], conditions, defects, settings);
 uicontrol(figure_handle, 'Style', 'text', 'String', 'Results file', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.11 0.15 0.035]);
-file_edit = uicontrol(figure_handle, 'Style', 'edit', 'String', fullfile(pwd, 'KROGER_results.mat'), 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.18 0.11 0.65 0.04]);
+file_edit = uicontrol(figure_handle, 'Style', 'edit', 'String', KROGER_results_file('default', 'KROGER_results.mat'), 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.18 0.11 0.65 0.04]);
 uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'Browse...', 'Units', 'normalized', 'Position', [0.84 0.11 0.14 0.04], 'Callback', @on_browse);
 uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'Run and show the results', 'FontWeight', 'bold', 'Units', 'normalized', 'Position', [0.02 0.055 0.96 0.045], 'Callback', @on_run);
 status_text = uicontrol(figure_handle, 'Style', 'text', 'String', '', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.005 0.96 0.045]);
@@ -58,6 +63,7 @@ on_mode();
         try
             isConstrained = chosen_mode == 3;
             [run_conditions, description] = KROGER_gui_settings_panel('apply', panel, run_conditions, defects, isConstrained);
+            KROGER_results_file('check', get(file_edit, 'String'));
         catch input_error
             errordlg(input_error.message, 'KROGER');
             return
