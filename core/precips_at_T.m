@@ -110,7 +110,7 @@ for p = 1:numel(precips_cells)
     for x = 1:np
         ja = e.mono(e.pair_a(x));
         jb = e.mono(e.pair_b(x));
-        Ds = model.D(ja) + model.D(jb);
+        Ds = diffusion_capture_coefficient(model.D_axes(ja, :) + model.D_axes(jb, :));
         if ~(Ds > 0)
             continue
         end

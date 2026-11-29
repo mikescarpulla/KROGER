@@ -12,7 +12,16 @@ function db = defects_db_add_defect(db, src, new_name, src_name, q_list, opt)
 %                     states missing from src (or to override src values)
 %     .degen_elec_q, .degen_elec_val  electronic degeneracy overrides
 %     .D0, .Em        diffusion prefactor (cm2/s) and migration energy (eV);
-%                     scalar or one entry per element of q_list
+%                     scalar or one entry per element of q_list.  They give
+%                     D along .D_reference_direction
+%     .D_reference_direction  '[uvw]' or '(hkl)' (core/crystal_direction_vector.m);
+%                     needed only for an anisotropic tensor
+%     .D_axes_prefactor, .D_axes_Eact  shape of the diffusion tensor: relative
+%                     Arrhenius factors of its principal values along e1, e2,
+%                     e3 (a*, b, c for beta-Ga2O3), 1 x 3 or one row per
+%                     element of q_list (default [1 1 1] and [0 0 0]:
+%                     isotropic); used with diffusion_anisotropy_flag = 'On'
+%                     (core/diffusion_coefficients.m)
 %     .is_complex, .constituents = {'A','B'}   complex of defects A and B
 %     .relax_parent   this defect is a relaxed configuration of relax_parent
 %                     (the relaxation barrier is a reaction property and
@@ -32,6 +41,9 @@ dg_q = local_opt(opt, 'degen_elec_q', []);
 dg_v = local_opt(opt, 'degen_elec_val', []);
 D0 = local_opt(opt, 'D0', 1e-3);
 Em = local_opt(opt, 'Em', 1.5);
+D_reference_direction = local_opt(opt, 'D_reference_direction', '');
+D_axes_prefactor = local_opt(opt, 'D_axes_prefactor', [1 1 1]);
+D_axes_Eact = local_opt(opt, 'D_axes_Eact', [0 0 0]);
 isComplex = local_opt(opt, 'is_complex', false);
 cons = local_opt(opt, 'constituents', {'', ''});
 rparent = local_opt(opt, 'relax_parent', '');
@@ -56,6 +68,18 @@ end
 isScalarE = numel(Em) == 1;
 if isScalarE
     Em = Em*ones(1, nq);
+end
+isOneRowP = size(D_axes_prefactor, 1) == 1;
+if isOneRowP
+    D_axes_prefactor = repmat(D_axes_prefactor, nq, 1);
+end
+isOneRowE = size(D_axes_Eact, 1) == 1;
+if isOneRowE
+    D_axes_Eact = repmat(D_axes_Eact, nq, 1);
+end
+badShape = any(D_axes_prefactor(:) <= 0);
+if badShape
+    error('defects_db_add_defect: D_axes_prefactor of %s must be positive', new_name)
 end
 
 idef = numel(db.defect_names) + 1;
@@ -105,6 +129,9 @@ for kq = 1:nq
     db.cs_tot_prefactor(end+1, 1) = ge*gc*sitepf;
     db.cs_Do(end+1, 1) = D0(kq);
     db.cs_Emigration(end+1, 1) = Em(kq);
+    db.cs_D_reference_direction{end+1, 1} = D_reference_direction;
+    db.cs_D_axes_prefactor(end+1, :) = D_axes_prefactor(kq, :);
+    db.cs_D_axes_Eact(end+1, :) = D_axes_Eact(kq, :);
     db.cs_diffusion_mediator_name{end+1, 1} = medName;
     db.cs_is_placeholder(end+1, 1) = isPh;
 end

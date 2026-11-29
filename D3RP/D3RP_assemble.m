@@ -17,6 +17,8 @@ function [F, Jm, aux] = D3RP_assemble(y, model, conditions, mesh, bcL, bcR, ts, 
 % Scharfetter-Gummel flux, driven by the electrochemical potential gradient
 % (chemical potential + chargestate x electrostatic potential):
 %   Flux = (D/h)*[B(dW)*c_j - B(-dW)*c_j+1],  dW = q*(phi_j+1-phi_j) + (delta_j+1 - delta_j)
+% with D = model.D_depth, the diffusivity along the depth direction of the
+% wafer (conditions.depth_direction, core/diffusion_coefficients.m).
 % Mediated diffusion: D of a mediated species at face j+1/2 is
 %   D*(a_j + a_j+1)/2, a = model.med.A*c (mediator activity)
 % Poisson:  -(eps/h)(psi_j+1-psi_j) + (eps/h)(psi_j-psi_j-1) - e*V_j*sum_i q_i c_ij = 0
@@ -65,13 +67,13 @@ dphi = phi(2:J) - phi(1:J-1);
 xarg = q*dphi + del(:, 2:J) - del(:, 1:J-1);
 [Bp, dBp] = kinetic_bernoulli(xarg);
 [Bm, dBm] = kinetic_bernoulli(-xarg);
-Dh = model.D*(1./h);
+Dh = model.D_depth*(1./h);
 med = model.med;
 hasMed = med.n > 0;
 if hasMed
     am = med.A*c;
     amf = 0.5*(am(:, 1:J-1) + am(:, 2:J));
-    Dh(med.sp, :) = (model.D(med.sp)*(1./h)).*amf;
+    Dh(med.sp, :) = (model.D_depth(med.sp)*(1./h)).*amf;
 end
 cL = c(:, 1:J-1);
 cR = c(:, 2:J);
@@ -261,7 +263,7 @@ vMedR = [];
 if hasMed
     spk = med.sp(med.pk);
     Phi = Bp(spk, :).*cL(spk, :) - Bm(spk, :).*cR(spk, :);
-    Vm = (0.5*model.D(spk).*med.pw).*Phi.*(1./h);
+    Vm = (0.5*model.D_depth(spk).*med.pw).*Phi.*(1./h);
     vMedL = Vm.*dcdw(med.pm, 1:J-1);
     vMedR = Vm.*dcdw(med.pm, 2:J);
     rA = (1 + spk) + offL;

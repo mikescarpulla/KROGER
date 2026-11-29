@@ -45,7 +45,10 @@ ambient_left_edit = local_row(input_panel, 0.705, '  front face', '', 'Ambient a
 ambient_right_edit = local_row(input_panel, 0.67, '  back face', '', 'Ambient at the back face during the anneal');
 closed_names_edit = local_row(input_panel, 0.635, 'closed elements', '', 'Elements that cannot leave the wafer (their totals stay fixed), separated by spaces');
 closed_totals_edit = local_row(input_panel, 0.60, 'their totals (cm^-3)', '', 'One total for each closed element');
-thickness_edit = local_row(input_panel, 0.565, 'thickness (um)', '200');
+direction_help = 'Thickness (um), and the crystallographic direction of the depth (the diffusion direction): (hkl) = normal to a wafer cut on (hkl), e.g. (001) or (-201); [uvw] = lattice direction, e.g. [010]. Used when the setup has diffusion_anisotropy_flag = On; empty = none';
+uicontrol(input_panel, 'Style', 'text', 'String', 'thickness (um), direction', 'TooltipString', direction_help, 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.565 0.40 0.03]);
+thickness_edit = uicontrol(input_panel, 'Style', 'edit', 'String', '200', 'TooltipString', 'thickness (um)', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.43 0.565 0.26 0.035]);
+direction_edit = uicontrol(input_panel, 'Style', 'edit', 'String', '', 'TooltipString', direction_help, 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.71 0.565 0.27 0.035]);
 mesh_help = 'Mesh: first cell at the surface h0 (nm), growth ratio between cells, largest cell hmax (um)';
 uicontrol(input_panel, 'Style', 'text', 'String', 'mesh h0, ratio, hmax', 'TooltipString', mesh_help, 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.53 0.40 0.03]);
 h0_edit = uicontrol(input_panel, 'Style', 'edit', 'String', '1', 'TooltipString', 'h0 (nm)', 'Units', 'normalized', 'Position', [0.43 0.53 0.17 0.035]);
@@ -141,6 +144,7 @@ end
         set(anneal_edit, 'String', local_text(input_conditions, 'T_anneal', '900'));
         set(init_T_edit, 'String', local_text(input_conditions, 'T_init', '1173'));
         set(thickness_edit, 'String', local_text(input_conditions, 'thickness_um', '200'));
+        set(direction_edit, 'String', local_text(input_conditions, 'depth_direction', ''));
         set(h0_edit, 'String', local_text(input_conditions, 'mesh_h0_nm', '1'));
         set(ratio_edit, 'String', local_text(input_conditions, 'mesh_ratio', '1.15'));
         set(hmax_edit, 'String', local_text(input_conditions, 'mesh_hmax_um', '5'));
@@ -230,6 +234,11 @@ end
             error('Give one total for each element that cannot leave.')
         end
         run_conditions.thickness_um = local_number(thickness_edit, 'Thickness (um)');
+        run_conditions.depth_direction = strtrim(get(direction_edit, 'String'));
+        hasDirection = ~isempty(run_conditions.depth_direction);
+        if hasDirection
+            run_conditions.depth_direction = local_direction(run_conditions);
+        end
         run_conditions.mesh_h0_nm = local_number(h0_edit, 'Mesh h0 (nm)');
         run_conditions.mesh_ratio = local_number(ratio_edit, 'Mesh ratio');
         run_conditions.mesh_hmax_um = local_number(hmax_edit, 'Mesh hmax (um)');
@@ -655,6 +664,20 @@ end
 choice = find(strcmp(get(menu, 'String'), conditions.(field)));
 if ~isempty(choice)
     set(menu, 'Value', choice(1));
+end
+end
+
+
+function direction = local_direction(run_conditions)
+% checks the depth direction of the anneal (core/crystal_direction_vector.m)
+direction = run_conditions.depth_direction;
+hasLattice = isfield(run_conditions, 'lattice_constants_A') && isfield(run_conditions, 'lattice_angles_deg');
+if hasLattice
+    try
+        crystal_direction_vector(direction, run_conditions.lattice_constants_A, run_conditions.lattice_angles_deg);
+    catch direction_error
+        error('Direction: %s', direction_error.message)
+    end
 end
 end
 

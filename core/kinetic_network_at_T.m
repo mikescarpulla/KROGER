@@ -15,6 +15,8 @@ model.bands = sp.bands;
 model.g = sp.g;
 model.lnN = sp.lnN;
 model.D = sp.D;
+model.D_axes = sp.D_axes;
+model.D_depth = sp.D_depth;
 model.vth = sp.vth;
 model.car_E = sp.car_E;
 rx = model.rx;
@@ -29,7 +31,7 @@ if any(isDiff)
     i1 = rx.diffpair(isDiff, 1);
     i2 = rx.diffpair(isDiff, 2);
     rc = rx.rc(isDiff);
-    Dsum = model.D(i1) + model.D(i2);
+    Dsum = diffusion_capture_coefficient(model.D_axes(i1, :) + model.D_axes(i2, :));
     fC = ones(numel(rc), 1);
     useC = rx.coul(isDiff) ~= 0;
     if any(useC)

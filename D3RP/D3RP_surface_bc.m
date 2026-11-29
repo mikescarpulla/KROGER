@@ -62,14 +62,14 @@ ccar = carrier_concentrations(EFs, kT, b.Ec, b.Ev, b.Nc, b.Nv, conditions);
 for i = 1:Ns
     isCar = model.carrier(i) > 0;
     if isCar
-        isMobileCar = model.D(i) > 0;
+        isMobileCar = model.D_depth(i) > 0;
         if isMobileCar
             bc.type(i) = 1;
             bc.c(i) = ccar(model.carrier(i));
         end
         continue
     end
-    isMobile = model.D(i) > 0;
+    isMobile = model.D_depth(i) > 0;
     els = find(model.dm(i, :) ~= 0);
     canExchange = isMobile && all(~isnan(mu(els)));
     if canExchange

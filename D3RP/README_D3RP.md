@@ -20,10 +20,10 @@ Every input quantity is stored in exactly one place. The code reads it from ther
 
 | Struct | Holds | Built by |
 |---|---|---|
-| `conditions` | constants, T, pO₂, bands, statistics flags, ε, site densities, the electronic-carrier list (`carrier_*` vectors: kinds, levels, DOS ratios, sites, masses, mobilities), geometry, boundary conditions, solver controls, run-time kinetic options | the `Set_*` scripts |
-| `defects` | per chargestate: q, E_form, dm, site prefactors, D₀, E_m, diffusion mediator. Per defect: complex constituents, relaxation parent | defect DB builder |
+| `conditions` | constants, T, pO₂, bands, statistics flags, ε, site densities, lattice constants, the electronic-carrier list (`carrier_*` vectors: kinds, levels, DOS ratios, sites, masses, mobilities), geometry (thickness, mesh, crystallographic depth direction), boundary conditions, solver controls, run-time kinetic options | the `Set_*` scripts |
+| `defects` | per chargestate: q, E_form, dm, site prefactors, D₀, E_m and the direction they refer to, the shape of the diffusion tensor, diffusion mediator. Per defect: complex constituents, relaxation parent | defect DB builder |
 | `rxns` | the reaction network and every reaction parameter: σ, k₀, capture radii, barriers (incl. V_Ga relaxation and STH trapping), kb model | reaction DB builder |
-| `model` | derived only: species list, g(T), N(T), D(T), band edges at T, sparse stoichiometry, rate constants at T | `kinetic_network` (rebuilt for each run, never saved) |
+| `model` | derived only: species list, g(T), N(T), D(T) (capture, principal axes, along the depth), band edges at T, sparse stoichiometry, rate constants at T | `kinetic_network` (rebuilt for each run, never saved) |
 | `D3RP_sol` | results only (profiles, time series, initial state, solver statistics) | `KROGER.D3RP1D` |
 
 Consequences:
@@ -52,6 +52,8 @@ General program:
 | `D3RP_surface_bc.m`, `D3RP_mesh.m`, `D3RP_initial_profile.m` | boundary values, mesh, t = 0 state with band bending |
 | `D3RP_assemble.m` | residual and analytic Jacobian of the coupled system |
 | `D3RP_transient.m` | BDF2/BDF1 time stepping, chord-Newton, error control, growth-element bookkeeping, moving surface |
+| `D3RP_report_diffusion.m` | prints the depth direction and the diffusivities of the anisotropic defects at the start of a run |
+| KROGER `core`: `diffusion_coefficients.m`, `diffusion_capture_coefficient.m`, `crystal_direction_vector.m` | diffusion tensors at T from the database: along the depth direction (fluxes) and for 3D capture (reactions); Miller indices → directions in the crystal frame |
 | `D3RP_postprocess.m`, `D3RP_plot_results.m` | band diagrams, quasi-Fermi levels, family totals, local μ, conservation checks |
 | `D3RP_qfl_steady_state.m` | quasi-Fermi-level engine: steady-state defect chargestates and self-trapped carriers for given EF_n, EF_p (see below) |
 
@@ -60,11 +62,11 @@ General program:
 | file | role |
 |---|---|
 | `D3RP_Ga2O3_Master_Script.m` | top-level script: constants → databases → conditions → run → save/plot |
-| `D3RP_Ga2O3_Set_Material_Conditions.m` | bands (Varshni, Ec/Ev partition), Nc/Nv, statistics flag, ε, masses, mobilities, site densities, STH sites and E_relax |
+| `D3RP_Ga2O3_Set_Material_Conditions.m` | bands (Varshni, Ec/Ev partition), Nc/Nv, statistics flag, ε, masses, mobilities, lattice constants, site densities, STH sites and E_relax |
 | `D3RP_Ga2O3_Set_Thermo_Conditions.m` | T_anneal, ambient (pO₂) at each face and its μ function, initial state, fixed Sn |
-| `D3RP_Ga2O3_Set_Kinetic_Conditions.m` | defects to simulate, mediated-diffusion switch |
+| `D3RP_Ga2O3_Set_Kinetic_Conditions.m` | defects to simulate, mediated-diffusion switch, anisotropic-diffusion switch |
 | `D3RP_Ga2O3_QFL_Master_Script.m`, `D3RP_Ga2O3_Set_QFL_Conditions.m` | quasi-Fermi-level scenario |
-| `D3RP_Ga2O3_Set_Geometry_BC.m` | thickness, mesh, symmetry, surface E_F, surface exchange, surface growth (Ga), output times |
+| `D3RP_Ga2O3_Set_Geometry_BC.m` | crystallographic depth direction, thickness, mesh, symmetry, surface E_F, surface exchange, surface growth (Ga), output times |
 | `D3RP_Ga2O3_Build_Database.m` | builds the defect database (KROGER format plus diffusion fields) |
 | `D3RP_Ga2O3_Build_Reactions.m` | builds and curates the reaction database |
 | `D3RP_Ga2O3_chem_potentials.m` | μ_O, μ_Ga from G_O2, G_Ga2O3, G_Ga (Ga2O3 thermochemistry) |
@@ -80,7 +82,27 @@ CdTe case: `D3RP_CdTe_Te_precipitates_example.m` (Te precipitates; placeholder p
 
 ## Physics
 
-**Species.** Every electronic carrier of the carrier list (default e⁻, h⁺, STH₁, STH₂) and every chargestate of every simulated defect. Each has charge q, prefactor N, standard energy g(T) and diffusivity D. For defects, N = `cs_tot_prefactor` and D = `cs_Do`·exp(−`cs_Emigration`/kT); band carriers use D = μkT/q (Einstein); localized carriers use a hopping D (default immobile).
+**Species.** Every electronic carrier of the carrier list (default e⁻, h⁺, STH₁, STH₂) and every chargestate of every simulated defect. Each has charge q, prefactor N, standard energy g(T) and diffusivity D. For defects, N = `cs_tot_prefactor` and D = `cs_Do`·exp(−`cs_Emigration`/kT) along the chargestate's reference direction; with anisotropic diffusion on, the tensor follows from it (next paragraph). Band carriers use D = μkT/q (Einstein); localized carriers use a hopping D (default immobile).
+
+**Crystallographic direction and anisotropic diffusion** (`conditions.depth_direction`, `conditions.diffusion_anisotropy_flag`; `core/diffusion_coefficients.m`). The depth coordinate x of the 1D model points along a crystallographic direction, given in Miller notation: `'(hkl)'` is the normal of a wafer cut on (hkl) and `'[uvw]'` a lattice direction. For β-Ga₂O₃ the superlattice experiments diffuse along `'[010]'` (= the (010) normal, along b) and the wafer anneals along `'(001)'` or `'(-201)'`; the Ga₂O₃ setup defaults to `'(001)'`. β-Ga₂O₃ is monoclinic, so the (001) and (−201) normals are not lattice axes: with β = 103.83°, the (001) normal lies 13.83° from c toward a*, and the (−201) normal 36.19° from c toward −a* (the two planes are 50.02° apart).
+
+- **Tensors.** The database gives each diffusion tensor in the orthonormal crystal frame e₁ = a*, e₂ = b, e₃ = c (`core/crystal_direction_vector.m`; the lattice constants are in `conditions`). Its principal values are D_i(T) ∝ P_i·exp(−E_i/kT) (`cs_D_axes_prefactor`, `cs_D_axes_Eact`). The scale comes from `cs_Do`, `cs_Emigration`, which give D along `cs_D_reference_direction` n_ref: D_i = D_ref·s_i/Σ_j n_ref,j²·s_j.
+- **Only ratios of computed diffusivities enter.** First-principles diffusivities (master equations of the hop network, Lee, Varley, Scarpulla and Ertekin) are self-diffusivities: the hop-network diffusivity times a defect concentration from DFT formation enthalpies alone. That concentration is the same for every direction at a given T, so it cancels in P_i and E_i, while the absolute values are not used: KROGER computes the concentrations (with vibrational entropy, the Fermi level and the ambient), and the scale comes from the database D. With the 'Quantum' per-atom vibrational term every configuration of a defect gets the same vibrational free energy, so the relative populations inside the hop network, and with them the ratios, are those of the DFT enthalpies.
+- **Fluxes** use D_depth = n·D·n along the depth direction n: in a laterally uniform wafer the gradient is along n, and the lateral flux components have no divergence.
+- **Reactions** are 3D. A sink of radius r_c in an anisotropic medium becomes, after the scaling x_i → x_i/√D_i, an ellipsoid, so the diffusion-limited rate is k = 4π r_c D_cap with D_cap = √(D₁D₂D₃)/R_F(1/D₁, 1/D₂, 1/D₃) (R_F: Carlson elliptic integral; `core/diffusion_capture_coefficient.m`). A pair reacts with D_cap of the sum of the two tensors; equal principal values give back D_A + D_B. A quasi-1D diffuser explores the volume slowly: V_Ga at 1273 K has D_c = 1.1e-7 but D_cap = 2.1e-9 cm²/s. The Coulomb factor uses the isotropic Coulomb energy at r_c (an approximation).
+- **Not included.** The off-diagonal a*–c element (not reported for V_Ga and Ga_i). It is bounded by |D₁₃| ≤ √(D₁₁D₃₃); `examples/E19_diffusion_direction_Ga2O3.m` prints the resulting uncertainty of D_depth: a few % for V_Ga, up to ~40 % for Ga_i along (−201), and up to ~2× for O_i and the V_Ga–Sn_Ga pair along (001) and (−201), whose a* and c values are nearly equal. Carrier mobilities and ε stay isotropic.
+- `'Off'` (the default when the field is missing; the CdTe setups) makes every tensor isotropic: D = `cs_Do`·exp(−`cs_Emigration`/kT) everywhere, bit-identical to the isotropic program.
+
+The Ga₂O₃ tensors (at 1273 K; ratios to the (001) value; `E19` prints the full table at 1273 and 1373 K):
+
+| defect | tensor source | reference (database D) | [010] | (001) | (−201) |
+|---|---|---|---|---|---|
+| V_Ga (all configurations and charge states) | Lee et al., V_Ga³⁻ | c, E_m = 1.0 eV | 3.6e-4 | 1 | 0.69 |
+| Ga_i³⁺ | Lee et al. | c, E_m = 0.8 eV | 0.21 | 1 | 0.72 |
+| O_i⁰ | McKnight, Lee, Ertekin; equal prefactors assumed | b, E_m = 1.0 eV | 2.0e3 | 1 | 0.87 |
+| O_i⁻, O_i²⁻ | same, O_i²⁻ values | b | 5.3e3 | 1 | 1.0 |
+| V_Ga–Sn_Ga pairs | Frodason et al. NEB barriers; equal prefactors assumed | (001) normal, the SIMS fit | 7.6 | 1 | 0.89 |
+| V_O, other complexes, Sn_Ga | no data: isotropic | — | 1 | 1 | 1 |
 
 **Electronic carriers** (`conditions.carrier_*`, shared with KROGER through `core/carrier_list.m`). Any number of each kind, specified as parallel vectors in `conditions`:
 
@@ -358,7 +380,8 @@ Issues fixed relative to the PVRD engine:
 
 Per chargestate:
 
-- `cs_Do` (cm²/s) and `cs_Emigration` (eV)
+- `cs_Do` (cm²/s) and `cs_Emigration` (eV): D along `cs_D_reference_direction`
+- `cs_D_reference_direction` (`'[uvw]'` or `'(hkl)'`), `cs_D_axes_prefactor` and `cs_D_axes_Eact` (num_cs × 3, along a*, b, c): the shape of the diffusion tensor; missing = isotropic
 - `cs_diffusion_mediator_name`
 - `cs_is_placeholder`
 - `cs_source_names`
@@ -376,12 +399,13 @@ Per defect:
 |---|---|---|
 | Sn_Ga⁰ | E_c − 0.05 eV, g = 2 | defect DB builder |
 | D₀ | 10⁻³ cm²/s for the mobile native defects | defect DB builder |
-| E_m(V_Ga) | 1.0 eV (Frodason et al. PRB 107, 024109 (2023): 0.97 eV [001], 2.08 eV [100]/[010]; set by the wafer orientation) | defect DB builder |
-| E_m(Ga_i³⁺) | 0.8 eV (same paper: 0.72–1.02 eV) | defect DB builder |
-| E_m(V_O) | 2.0 eV | defect DB builder |
-| E_m(O_i) | 1.0 eV | defect DB builder |
+| E_m(V_Ga) | 1.0 eV along c (Frodason et al. PRB 107, 024109 (2023): 0.97 eV [001], 2.08 eV [100]/[010]); other directions from the tensor | defect DB builder |
+| E_m(Ga_i³⁺) | 0.8 eV along c (same paper: 0.72–1.02 eV) | defect DB builder |
+| E_m(V_O) | 2.0 eV, isotropic | defect DB builder |
+| E_m(O_i) | 1.0 eV along b (the fast axis; McKnight et al. compute ~0.25 eV there) | defect DB builder |
+| prefactor ratios of the O_i and V_Ga–Sn_Ga tensors | 1 (only plotted, or not computed) | defect DB builder |
 | Sn_Ga | immobile: Sn moves only within V_Ga–Sn_Ga pairs | defect DB builder |
-| V_Ga–Sn_Ga pairs | D = 0.2·exp(−3.0 eV/kT) cm²/s for every configuration and charge state (Frodason et al. APL Mater. 11, 041121 (2023): fit to SIMS at 1050–1250 °C, 3.0 ± 0.4 eV; NEB barriers of the complex 3.15–3.42 eV). At 1000–1100 °C this is within 2× of the vacancy diffusivity Rock et al. (APL Mater. 12, 081101 (2024)) measured in Sn-doped material | defect DB builder |
+| V_Ga–Sn_Ga pairs | D = 0.2·exp(−3.0 eV/kT) cm²/s normal to (001) for every configuration and charge state (Frodason et al. APL Mater. 11, 041121 (2023): fit to SIMS on a (001) substrate at 1050–1250 °C, 3.0 ± 0.4 eV; NEB barriers of the complex 3.42 [100], 3.15 [010], 3.37 eV [001], used for the tensor with equal prefactors). At 1000–1100 °C the (001) value is within 2× of the vacancy diffusivity Rock et al. (APL Mater. 12, 081101 (2024)) measured along [010] in Sn-doped material; the NEB tensor makes the [010] value 7.6× (1273 K) the (001) value, which would put it 5–9× above Rock's | defect DB builder |
 | other complexes | immobile | defect DB builder |
 | σ (SRH) | attractive 10⁻¹⁴, neutral 10⁻¹⁵, repulsive 10⁻¹⁷·100^−(\|q\|−1) cm². The attractive hole value exceeds the hole diffusion limit at 1000 °C (see above) | `rxns_default_sigma`, reaction DB builder |
 | V_Ga relaxation barrier | 0.5 eV | reaction DB builder |
@@ -400,6 +424,14 @@ Per defect:
 The species order of `C` and the family order of `Cfam` are those of `kinetic_species(defects, conditions, conditions.T_anneal)` (`names`, `fam_names`).
 
 ## Validation performed (GNU Octave 8, this release)
+
+- **Crystallographic direction and anisotropic diffusion** (`examples/E19_diffusion_direction_Ga2O3.m`, `E05`, `E11`).
+  - Miller indices → directions: [010] = (010) normal = b; the (001) normal is 13.83° (β − 90°) from c; [102] lies in the (−201) plane; the (001)/(−201) angle (50.02°) matches the monoclinic interplanar-angle formula.
+  - The capture diffusivity equals the ellipsoid-capacitance integral to 2e-16 and the closed-form capacitances of prolate and oblate spheroids (one or two slow axes).
+  - n_ref·D·n_ref along each reference direction gives back the database D exactly.
+  - With `diffusion_anisotropy_flag = 'Off'` the network (205 reactions: kf, kb, D) is bit-identical to the isotropic program. With 'On', 90 diffusion-limited rate constants fall, by up to 113× (O_i²⁻).
+  - `kinetic_network_at_T` equals a fresh build in all 48 numeric fields of the model and its reactions (`E05`).
+  - `E11` along (001) passes every check (449 steps). The O interstitials are slower normal to (001) and capture slowly, so the quenched-in O vacancies drain on a ~6e14 s time scale instead of ~6e12 s.
 
 - After the reaction layer moved to `core` (generic names, current database field names) and precipitate support was added, the full 1 h Ga₂O₃ anneal is bit-identical to the previous release (517 steps, growth 1.38743904 nm), as are the rate constants and the QFL tests.
 
@@ -421,7 +453,7 @@ The species order of `C` and the family order of `Cfam` are those of `kinetic_sp
   - Sn conserved to 9e-16; wafer charge neutral; Ga balance closes to ~1e-5 of the Ga moved.
   - The front surface advances 1.39 nm as V_Ga are injected.
   - Run time: 460 steps, 188 s in Octave (MATLAB is typically faster).
-  - With the placeholder E_m(V_Ga) = 1.0 eV the V_Ga front crosses the half wafer in ~10³ s. With the [010] barrier of 2.08 eV it would move far more slowly.
+  - With the placeholder E_m(V_Ga) = 1.0 eV the V_Ga front crosses the half wafer in ~10³ s (isotropic; along (001) D is 0.94 of that). Along [010] the tensor gives 3.6e-4 of the (001) value at 1273 K.
 - **Asymmetric faces** (pO₂ = 1 vs 1e-6 atm, different E_F pinning). The floating potential difference stays ~1e-5 V (conductive wafer). One face grows and the other recedes by ~0.55 nm, with Ga conserved.
 
 ## Performance notes

@@ -38,6 +38,13 @@ conditions.FD_blend_kT = 1;
 % dielectric constant (static; beta-Ga2O3 is anisotropic, ~10-12.4)
 conditions.eps_r = 10.0;
 
+% monoclinic lattice (C2/m, unique axis b; Ahman et al., Acta Cryst. C 52,
+% 1336 (1996)).  It defines the crystal frame e1 = a*, e2 = b, e3 = c of the
+% diffusion tensors in the defect database and converts Miller indices to
+% directions (core/crystal_direction_vector.m).
+conditions.lattice_constants_A = [12.214 3.0371 5.7981];   % a b c (Angstrom)
+conditions.lattice_angles_deg = [90 103.83 90];            % alpha beta gamma
+
 % site densities (cm^-3), same order as KROGER: Ga1 Ga2 O1 O2 O3 ia ib ic i
 conditions.num_sites = [1.91e22; 1.91e22; 1.91e22; 1.91e22; 1.91e22; 1.91e22; 1.91e22; 1.91e22; 1.91e22];
 

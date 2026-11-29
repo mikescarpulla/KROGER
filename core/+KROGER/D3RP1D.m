@@ -1,7 +1,11 @@
 function D3RP_sol = D3RP1D(conditions, defects, rxns, precips)
 % KROGER.D3RP1D - defect drift-diffusion-reaction-Poisson in 1D.  Runs one
 % isothermal anneal of a wafer:
-%   1) builds the model (species + reaction network from rxns) at T_anneal
+%   1) builds the model (species + reaction network from rxns) at T_anneal;
+%      the depth coordinate is along conditions.depth_direction (Miller
+%      notation, '(001)', '(-201)', '[010]'), which sets the diffusivities of
+%      the fluxes when conditions.diffusion_anisotropy_flag = 'On'
+%      (core/diffusion_coefficients.m)
 %   2) sets the initial bulk state (conditions.init_mode):
 %        'equilibrium' : full equilibrium at T_anneal and ambient_init
 %        'fullquench'  : full equilibrium at T_init and ambient_init (e.g. growth),
@@ -27,9 +31,15 @@ if exist('D3RP_transient', 'file') ~= 2
     addpath(fullfile(fileparts(fileparts(fileparts(mfilename('fullpath')))), 'D3RP'));
 end
 T = conditions.T_anneal;
+isAnisotropic = isfield(conditions, 'diffusion_anisotropy_flag') && strcmp(conditions.diffusion_anisotropy_flag, 'On');
+noDepth = ~isfield(conditions, 'depth_direction') || isempty(conditions.depth_direction);
+if isAnisotropic && noDepth
+    error('KROGER.D3RP1D: diffusion_anisotropy_flag = ''On'' needs conditions.depth_direction, the crystallographic direction of the depth (e.g. ''(001)'', ''(-201)'' or ''[010]'')')
+end
 model = kinetic_network(defects, conditions, T, rxns);
 rc = model.rxn_counts;
 fprintf('KROGER.D3RP1D model at %.1f K: %d species, %d reactions (rxns database: %d closed, %d frozen, %d zero rate, %d with species not simulated)\n', T, model.Ns, model.R, rc.closed, rc.frozen, rc.zero_rate, rc.not_simulated);
+D3RP_report_diffusion(model, defects, conditions, T);
 
 [cbulk, E_ref, c_init_T_init] = D3RP_initial_bulk(model, conditions, defects, rxns, T, conditions.init_mode);
 fprintf('Initial bulk: EF = %.4f eV (Ec - EF = %.4f eV), n = %.3e cm-3\n', E_ref, model.bands.Ec - E_ref, cbulk(model.ie));

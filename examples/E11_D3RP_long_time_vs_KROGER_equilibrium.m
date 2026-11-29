@@ -1,21 +1,24 @@
 %% E11_D3RP_long_time_vs_KROGER_equilibrium.m
-% A 10 um beta-Ga2O3 wafer (Sn 1e18 cm^-3) is annealed by KROGER.D3RP1D at
-% 1273 K for 1e7 s, starting from a full quench from 2073 K (far from
-% equilibrium at 1273 K).  The wafer centre is then compared with KROGER
-% equilibrium solves on the same defect database and carriers:
+% A 10 um beta-Ga2O3 wafer (Sn 1e18 cm^-3), cut on (001) (the default
+% depth direction of the Ga2O3 setup, with anisotropic diffusion), is
+% annealed by KROGER.D3RP1D at 1273 K for 1e7 s, starting from a full quench
+% from 2073 K (far from equilibrium at 1273 K).  The wafer centre is then
+% compared with KROGER equilibrium solves on the same defect database and
+% carriers:
 %   (a) the centre has stopped changing;
 %   (b) full equilibrium with the ambient (mu_Ga, mu_O of the surfaces,
 %       the local Sn total fixed), from kinetic_equilibrium and from
 %       KROGER.EQ (Newton, Sn fixed): the families without V_O are close
 %       (a few percent).  O vacancies quenched in from 2073 K remain,
 %       mostly bound in the immobile V_Ga1,ib-V_O1 complex (~1.6e16 cm^-3,
-%       200 times its equilibrium value); they relax on a ~1e13 s time
+%       200 times its equilibrium value); they relax on a ~6e14 s time
 %       scale, and their charge shifts EF and the other families slightly.
 %   (c) local equilibrium at the local composition: KROGER.EQ
 %       with the Ga, O and Sn totals of the centre fixed (fixed-composition
 %       Newton).  Every species matches, including the complexes and free
 %       V_O1, except the families held at their surface value by
-%       diffusion: the O interstitials (D = 1.1e-7 cm^2/s), and V_O2 and
+%       diffusion: the O interstitials (D = 5.6e-11 cm^2/s normal to (001);
+%       they diffuse fast only along b, 1.1e-7 cm^2/s), and V_O2 and
 %       V_O3, which no local reaction produces (no complex holds them and
 %       no reaction converts V_O1 into them).  The recombination of O
 %       interstitials with the V_O released by the complexes is what slowly

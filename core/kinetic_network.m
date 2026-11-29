@@ -120,7 +120,7 @@ for r = 1:rxns.num_rxns
         if noRc
             error('kinetic_network: reaction %d (%s) needs a capture_radius', r, rxns.rxn_names{r})
         end
-        Dsum = D(ir(1)) + D(ir(2));
+        Dsum = diffusion_capture_coefficient(sp.D_axes(ir(1), :) + sp.D_axes(ir(2), :));
         isImmobile = Dsum <= 0;
         if isImmobile
             nZero = nZero + 1;

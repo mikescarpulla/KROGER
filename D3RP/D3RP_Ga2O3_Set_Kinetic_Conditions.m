@@ -17,3 +17,9 @@ conditions.kinetic_defect_list = {};
 % With 'Off' the mediator names are ignored and cs_Do is an ordinary D0.
 conditions.mediated_diffusion_flag = 'Off';
 conditions.mediated_diffusion_norm = 'site_fraction';
+
+% anisotropic diffusion: 'On' uses the diffusion tensors of the defect
+% database (crystal frame a*, b, c; core/diffusion_coefficients.m): fluxes
+% along conditions.depth_direction (D3RP_Ga2O3_Set_Geometry_BC) and 3D
+% capture rates from the whole tensor.  'Off' = isotropic, D = cs_Do*exp(-cs_Emigration/kBT).
+conditions.diffusion_anisotropy_flag = 'On';

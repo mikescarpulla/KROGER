@@ -4,7 +4,11 @@
 % (a .mat file holding the struct 'defects', newer KROGER field names plus
 % aliases) with the extra per-chargestate fields KROGER.D3RP1D needs:
 %   cs_Do   diffusion prefactor (cm2/s), one per chargestate
-%   cs_Emigration  migration energy (eV), one per chargestate
+%   cs_Emigration  migration energy (eV), one per chargestate; with cs_Do
+%              they give D along cs_D_reference_direction
+%   cs_D_reference_direction, cs_D_axes_prefactor, cs_D_axes_Eact
+%              shape of the (anisotropic) diffusion tensor in the crystal
+%              frame e1 = a*, e2 = b, e3 = c (core/diffusion_coefficients.m)
 %   cs_diffusion_mediator_name  mediator of the chargestate's diffusion
 %              ('' = none; used only with mediated_diffusion_flag = 'On')
 %   cs_is_placeholder  true where a value was invented (see notes below)
@@ -47,7 +51,7 @@ D0_def = 1e-3;     % cm2/s, ~ a^2*nu0/6 with a ~ 3 A, nu0 ~ 1e13 s-1
 Em_VGa = 1.0;      % Frodason et al. PRB 107, 024109 (2023): 0.97 eV for V_Ga^3- along [001] (2.08 eV along [100],[010])
 Em_Gai = 0.8;      % Frodason et al. (2023): 0.72-1.02 eV for Ga_i^3+ depending on direction
 Em_VO = 2.0;       % placeholder; Kyrtsos et al. PRB 95, 245202 (2017): V_O barriers ~1 eV above V_Ga on average
-Em_Oi = 1.0;       % placeholder
+Em_Oi = 1.0;       % placeholder (D along b, the fast axis; see the anisotropy below)
 % Sn moves only as part of a V_Ga-Sn_Ga pair: isolated Sn_Ga is immobile and
 % the V_Ga-Sn_Ga complexes diffuse, forming from and dissociating into
 % V_Ga + Sn_Ga by reaction (Frodason et al., APL Mater. 11, 041121 (2023);
@@ -56,11 +60,50 @@ Em_Oi = 1.0;       % placeholder
 D0_VGaSn = 0.2;    % cm2/s, Frodason et al. (2023): fit to SIMS profiles, 1050-1250 C in O2
 Em_VGaSn = 3.0;    % eV, same fit (3.0 +/- 0.4 eV; NEB barriers of the complex 3.15-3.42 eV)
 
+%% anisotropy of diffusion (beta-Ga2O3 is monoclinic, unique axis b)
+% The tensors are diagonal in the frame e1 = a*, e2 = b, e3 = c; D_i(T) is
+% proportional to P_i*exp(-E_i/kBT) and the scale is set by D0, Em along the
+% reference direction.  Only ratios of computed diffusivities are used: the
+% DFT self-diffusivities are hop-network diffusivities times concentrations
+% from formation enthalpies, and the concentration cancels in a ratio
+% between directions at the same T (KROGER supplies the concentrations).
+% The same ratios are used for every configuration and charge state of a
+% defect.  Off-diagonal (a*-c) elements were not reported and are left out.
+%   V_Ga, Ga_i: Lee, Varley, Scarpulla and Ertekin, master diffusion
+%     equations for split defects (arXiv:2402.09354): V_Ga^3- at 600 K
+%     D(a*, b, c) = 6.19e-17, 9.07e-18, 6.61e-10 cm2/s, effective barriers
+%     1.76, 1.78, 0.79 eV; Ga_i^3+ 7.42e-12, 2.34e-9, 2.43e-8 cm2/s and
+%     1.15, 0.68, 0.61 eV.  Prefactor ratios P_i follow from these.  The
+%     reference direction is c, the fast axis that Em_VGa (Frodason [001],
+%     0.97 eV) and Em_Gai describe.
+axes_prefactor_VGa = [13.2 2.84 1];
+axes_Eact_VGa = [0.97 0.99 0];
+axes_prefactor_Gai = [10.5 0.373 1];
+axes_Eact_Gai = [0.54 0.07 0];
+reference_direction_c = '[001]';
+%   O_i: McKnight, Lee and Ertekin, PRB 112, 024112 (2025): barriers along
+%     (a*, b, c) 1.17, 0.28, 1.11 eV (O_i^0) and 1.18, 0.24, 1.18 eV
+%     (O_i^2-; used for O_i^- too).  Their prefactors are only plotted:
+%     equal prefactors are ASSUMED.  Reference direction b, the fast axis.
+axes_prefactor_Oi = [1 1 1];
+axes_Eact_Oi = [0.89 0 0.83; 0.94 0 0.94; 0.94 0 0.94];   % rows: q = 0, -1, -2
+reference_direction_b = '[010]';
+%   V_Ga-Sn_Ga: Frodason et al. (2023) NEB barriers of the complex 3.42
+%     ([100], used for a*), 3.15 ([010]) and 3.37 eV ([001]); equal
+%     prefactors ASSUMED.  Reference: the normal of the (001) substrate of
+%     their SIMS fit (D0_VGaSn, Em_VGaSn).
+axes_prefactor_VGaSn = [1 1 1];
+axes_Eact_VGaSn = [0.05 -0.22 0];
+reference_direction_VGaSn = '(001)';
+
 qVGa = [1 0 -1 -2 -3];
 db = defects_db_new(src);
 
 %% unrelaxed Ga vacancies
 o = struct('D0', D0_def, 'Em', Em_VGa, 'note', 'unrelaxed Ga vacancy');
+o.D_reference_direction = reference_direction_c;
+o.D_axes_prefactor = axes_prefactor_VGa;
+o.D_axes_Eact = axes_Eact_VGa;
 db = defects_db_add_defect(db, src, 'V_{Ga1}', 'V_{GaI}', qVGa, o);
 db = defects_db_add_defect(db, src, 'V_{Ga2}', 'V_{GaII}', qVGa, o);
 
@@ -69,6 +112,9 @@ db = defects_db_add_defect(db, src, 'V_{Ga2}', 'V_{GaII}', qVGa, o);
 %% ia site (between a Ga1 and a Ga2 site)
 o = struct('D0', D0_def, 'Em', Em_VGa, 'relax_parent', 'V_{Ga1}');
 o.note = 'split vacancy, Varley database';
+o.D_reference_direction = reference_direction_c;
+o.D_axes_prefactor = axes_prefactor_VGa;
+o.D_axes_Eact = axes_Eact_VGa;
 db = defects_db_add_defect(db, src, 'V_{Ga1,ib}', 'V_{GaI,ib}', qVGa, o);
 db = defects_db_add_defect(db, src, 'V_{Ga1,ic}', 'V_{GaI,ic}', qVGa, o);
 o.relax_parent = 'V_{Ga2}';
@@ -82,10 +128,16 @@ db = defects_db_add_defect(db, src, 'V_{O3}', 'V_{OIII}', [2 1 0], o);
 
 %% Ga interstitial (3+ only)
 o = struct('D0', D0_def, 'Em', Em_Gai, 'note', 'Ga interstitial 3+ only');
+o.D_reference_direction = reference_direction_c;
+o.D_axes_prefactor = axes_prefactor_Gai;
+o.D_axes_Eact = axes_Eact_Gai;
 db = defects_db_add_defect(db, src, 'Ga_{i}', 'Ga_{i}', 3, o);
 
 %% O interstitial (Varley database chargestates 0, -1, -2)
 o = struct('D0', D0_def, 'Em', Em_Oi, 'note', 'O interstitial, Varley database');
+o.D_reference_direction = reference_direction_b;
+o.D_axes_prefactor = axes_prefactor_Oi;
+o.D_axes_Eact = axes_Eact_Oi;
 db = defects_db_add_defect(db, src, 'O_{i}', 'O_{i}', [0 -1 -2], o);
 
 %% Sn donor on the Ga2 (octahedral) site, +1 and 0
@@ -109,6 +161,9 @@ db = defects_db_add_defect(db, src, 'Sn_{Ga}', 'Sn_{GaII}', [1 0], o);
 % V_Ga-Sn_Ga pairs: mobile, the same D for every configuration and charge
 % state (Frodason et al. fit one complex, (V_Ga-Sn_Ga)^2-)
 o = struct('D0', D0_VGaSn, 'Em', Em_VGaSn, 'is_complex', true);
+o.D_reference_direction = reference_direction_VGaSn;
+o.D_axes_prefactor = axes_prefactor_VGaSn;
+o.D_axes_Eact = axes_Eact_VGaSn;
 o.constituents = {'V_{Ga2}', 'Sn_{Ga}'};
 o.note = 'Varley database; mobile pair, D from Frodason et al. APL Mater. 11, 041121 (2023)';
 db = defects_db_add_defect(db, src, 'V_{Ga2}-Sn_{Ga}', 'V_{GaII}-Sn_{GaII}', [1 0 -1 -2], o);

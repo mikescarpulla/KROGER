@@ -3,6 +3,13 @@
 % beta-Ga2O3 anneal.  The numerical solver controls are set by
 % D3RP_Set_Solver_Defaults.
 
+% crystallographic direction of the depth coordinate (the diffusion
+% direction), in Miller notation (core/crystal_direction_vector.m):
+%   '(hkl)' normal to a wafer cut on (hkl): '(001)', '(-201)', '(010)'
+%   '[uvw]' a lattice direction: '[010]' (= the (010) normal, along b)
+% Used with diffusion_anisotropy_flag = 'On' (D3RP_Ga2O3_Set_Kinetic_Conditions).
+conditions.depth_direction = '(001)';
+
 % wafer thickness and mesh (refined geometrically at both surfaces)
 conditions.thickness_um = 650;
 conditions.mesh_h0_nm = 0.5;      % first spacing at each surface (resolve the Debye length)

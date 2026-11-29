@@ -1,7 +1,10 @@
 %% E05_kinetic_network_at_T.m
 % kinetic_network_at_T re-evaluates the temperature-dependent parts of a
 % reaction network without rebuilding it (used by KROGER.DK at every
-% time step of a cooling profile).  It must equal a fresh build.
+% time step of a cooling profile).  It must equal a fresh build: every
+% numeric field of the model and of its reactions (rate constants of the
+% diffusion-limited reactions use the capture diffusivity of the summed
+% diffusion tensors of the two reactants, core/diffusion_capture_coefficient.m).
 
 clear
 clc
@@ -18,13 +21,23 @@ for k = 1:numel(T_list)
     tic;
     m2 = kinetic_network(defects, conditions, T, rxns);
     t2 = toc;
-    f = fieldnames(m2);
+    structs = {m1, m2; m1.rx, m2.rx};
+    level_names = {'model', 'model.rx'};
     worst = 0;
     worst_name = 'none';
-    for j = 1:numel(f)
-        a = m2.(f{j});
-        if isnumeric(a) && isfield(m1, f{j}) && isequal(size(a), size(m1.(f{j})))
-            b = m1.(f{j});
+    n_compared = 0;
+    for level = 1:2
+        s1 = structs{level, 1};
+        s2 = structs{level, 2};
+        f = fieldnames(s2);
+        for j = 1:numel(f)
+            a = s2.(f{j});
+            isComparable = isnumeric(a) && isfield(s1, f{j}) && isequal(size(a), size(s1.(f{j})));
+            if ~isComparable
+                continue
+            end
+            n_compared = n_compared + 1;
+            b = s1.(f{j});
             ok = isfinite(a) & isfinite(b);
             same_inf = isequal(isfinite(a), isfinite(b));
             d = 0;
@@ -36,10 +49,11 @@ for k = 1:numel(T_list)
             end
             if d > worst
                 worst = d;
-                worst_name = f{j};
+                worst_name = [level_names{level} '.' f{j}];
             end
         end
     end
-    fprintf('\nT = %d K: re-evaluation %.3f s, fresh build %.3f s (largest difference in field "%s")\n', T, t1, t2, worst_name);
+    fprintf('\nT = %d K: re-evaluation %.3f s, fresh build %.3f s (%d numeric fields of the model and its reactions; largest difference in "%s")\n', T, t1, t2, n_compared, worst_name);
     report_check('max relative difference over all numeric fields', worst, 1e-12);
 end
+

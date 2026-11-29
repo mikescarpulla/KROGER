@@ -12,7 +12,15 @@ function sp = kinetic_species(defects, conditions, T, useAll)
 %          localized carriers; core/carrier_degeneracy.m)
 %   defect chargestate: g = cs_Eform - dG_vib(T)  (KROGER vib-entropy flag;
 %          'Quantum' scaled by conditions.vibent_f_S),
-%          N = cs_tot_prefactor, D = cs_Do*exp(-cs_Emigration/kBT)
+%          N = cs_tot_prefactor, D from cs_Do*exp(-cs_Emigration/kBT) and,
+%          with conditions.diffusion_anisotropy_flag = 'On', the shape of
+%          its diffusion tensor (core/diffusion_coefficients.m):
+%            sp.D       3D capture diffusivity (reaction and precipitate rates)
+%            sp.D_axes  principal values along e1, e2, e3 (a*, b, c), Ns x 3;
+%                       a pair reacts with the capture diffusivity of the
+%                       sum of the two tensors
+%            sp.D_depth along conditions.depth_direction (KROGER.D3RP1D fluxes)
+%          all equal to cs_Do*exp(-cs_Emigration/kBT) for isotropic tensors
 %
 % useAll = true ignores conditions.kinetic_defect_list and includes
 % every defect of the database (used to evaluate reaction energies for
@@ -68,6 +76,8 @@ fam = zeros(K, 1);
 carrier = (1:K)';
 vth = NaN(K, 1);
 D = zeros(K, 1);
+D_axes = zeros(K, 3);
+D_depth = zeros(K, 1);
 mth = local_vec(conditions, 'carrier_mstar_th', K, NaN);
 mu300 = local_vec(conditions, 'carrier_mu300', K, NaN);
 muTexp = local_vec(conditions, 'carrier_mu_Texp', K, 0);
@@ -85,6 +95,8 @@ for k = 1:K
     else
         D(k) = hopD0(k)*exp(-hopEm(k)/kT);
     end
+    D_axes(k, :) = D(k);
+    D_depth(k) = D(k);
 end
 fam_names = {};
 fam_members = {};
@@ -97,6 +109,7 @@ if noPrimary
 end
 
 %% defect chargestates
+diffusion = diffusion_coefficients(defects, conditions, T);
 cs_map = zeros(defects.num_cs, 1);
 def_map = zeros(defects.num_defects, 1);
 for kd = 1:numel(dsel)
@@ -114,7 +127,9 @@ for kd = 1:numel(dsel)
         q(end+1, 1) = defects.cs_q(k);
         g(end+1, 1) = defects.cs_Eform(k) - dGvib_per_atom*sum(defects.cs_dm(k, :));
         lnN(end+1, 1) = log(defects.cs_tot_prefactor(k));
-        D(end+1, 1) = defects.cs_Do(k)*exp(-defects.cs_Emigration(k)/kT);
+        D(end+1, 1) = diffusion.D_capture(k);
+        D_axes(end+1, :) = diffusion.D_axes(k, :);
+        D_depth(end+1, 1) = diffusion.D_depth(k);
         dm(end+1, :) = defects.cs_dm(k, :);
         fam(end+1, 1) = f;
         carrier(end+1, 1) = 0;
@@ -133,6 +148,8 @@ sp.q = q;
 sp.g = g;
 sp.lnN = lnN;
 sp.D = D;
+sp.D_axes = D_axes;
+sp.D_depth = D_depth;
 sp.dm = dm;
 sp.fam = fam;
 sp.carrier = carrier;

@@ -10,6 +10,9 @@ function defects = defects_db_load(src)
 %
 % Kinetic fields, created with defaults if missing:
 %   cs_Do, cs_Emigration            diffusion (per chargestate)
+%   cs_D_reference_direction, cs_D_axes_prefactor, cs_D_axes_Eact
+%                                  shape of the diffusion tensor (default
+%                                  isotropic; core/diffusion_coefficients.m)
 %   cs_diffusion_mediator_name     mediator of each chargestate ('' = none);
 %                                  converted from cs_diffusion_mediator_index
 %                                  (KROGER SQ format) if only that is present
@@ -80,6 +83,22 @@ D0 = double(local_col(local_get(d, {'cs_Do', 'cs_D_Doo'})));
 Em = double(local_col(local_get(d, {'cs_Emigration', 'cs_D_Emig'})));
 defects.cs_Do = local_expand(D0, defects, cs_defect_ID, 0);
 defects.cs_Emigration = local_expand(Em, defects, cs_defect_ID, 1);
+% shape of the diffusion tensor (core/diffusion_coefficients.m); isotropic by default
+reference_directions = local_get(d, {'cs_D_reference_direction'});
+if isempty(reference_directions)
+    reference_directions = repmat({''}, ncs, 1);
+end
+defects.cs_D_reference_direction = local_names(reference_directions);
+axes_prefactor = local_get(d, {'cs_D_axes_prefactor'});
+if isempty(axes_prefactor)
+    axes_prefactor = ones(ncs, 3);
+end
+axes_Eact = local_get(d, {'cs_D_axes_Eact'});
+if isempty(axes_Eact)
+    axes_Eact = zeros(ncs, 3);
+end
+defects.cs_D_axes_prefactor = double(axes_prefactor);
+defects.cs_D_axes_Eact = double(axes_Eact);
 
 % mediated diffusion: mediator names (KROGER SQ files store indices)
 mn = local_get(d, {'cs_diffusion_mediator_name'});
