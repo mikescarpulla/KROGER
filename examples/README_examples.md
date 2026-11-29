@@ -51,11 +51,11 @@ The Ga2O3 chemical potentials need the thermochemistry G functions (G_O2_gv, G_G
 
 ## E11: KROGER.D3RP1D at long times against KROGER equilibrium
 
-Setup: a 10 µm β-Ga2O3 wafer with 1e18 cm⁻³ Sn, pO2 = 1 atm on both faces, 1273 K. It starts from a full quench from 2073 K and runs to 1e7 s (447 steps, about 95 s in Octave). The centre node is compared with three KROGER solves on the same database, carriers and band parameters:
+Setup: a 10 µm β-Ga2O3 wafer with 1e18 cm⁻³ Sn, pO2 = 1 atm on both faces, 1273 K. It starts from a full quench from 2073 K and runs to 1e7 s (432 steps, about 85 s in Octave). The centre node is compared with three KROGER solves on the same database, carriers and band parameters:
 
 | check | result |
 |---|---|
-| (a) The centre has stopped changing (3e6 → 1e7 s) | max \|d ln c\| = 1.1e-6 |
+| (a) The centre has stopped changing (3e6 → 1e7 s) | max \|d ln c\| = 3.7e-5 (Sn still redistributes slowly through the mobile V_Ga–Sn_Ga pairs: 9.98e17 cm⁻³ at the centre) |
 | (b) Full equilibrium with the ambient (Sn total fixed): `kinetic_equilibrium` and `KROGER.EQ` (Newton, 10 iterations) | Ec − EF differs by 6.4e-4 eV, and the families outside the O-vacancy families by up to 1.7e-2 in ln c (tolerances 2e-3 eV and 5e-2): the quenched-in vacancies that remain shift the charge balance. The two KROGER solvers agree with each other to 5e-13 |
 | (c) Local equilibrium at the centre's own Ga, O and Sn totals: `KROGER.EQ`, fixed-composition Newton (18 iterations) | Ec − EF agrees to 4e-5 eV; every species except O_i, V_O2 and V_O3 agrees to 7e-4 in ln c. μ_Ga equals the ambient value; μ_O is 0.59 eV lower |
 

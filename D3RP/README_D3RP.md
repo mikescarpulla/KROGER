@@ -124,7 +124,7 @@ In total: 66 species and 205 reactions.
 
 The face value is the average of the two nodes. Diffusion-limited reactions of a mediated species use D_eff, so their kf and kb scale with the local mediator. Mediation changes mobility only, never thermodynamics: with it on, the kinetics change but the equilibrium state is the same. KROGER SQ files that give the mediator as `cs_diffusion_mediator_index` are converted to names on load.
 
-Mediated diffusion neglects the flux of the mediator that the exchange carries. When that matters, model the mobile pair explicitly instead: make the complex (e.g. V_Ga2–Sn) mobile in the defect database. It then forms and dissociates by reaction and diffuses with its own D.
+Mediated diffusion neglects the flux of the mediator that the exchange carries. When that matters, model the mobile pair explicitly instead: make the complex (e.g. V_Ga2–Sn) mobile in the defect database. It then forms and dissociates by reaction and diffuses with its own D. The Ga₂O₃ database does this for Sn: isolated Sn_Ga is immobile and the V_Ga–Sn_Ga pairs diffuse, the mechanism of Frodason et al. (APL Mater. 11, 041121 (2023)) and Rock et al. (APL Mater. 12, 081101 (2024)). Treating the pair as the mobile species includes the correlation of the Sn and vacancy jumps.
 
 **Poisson.** −∇·(ε∇ψ) = e Σ q_i c_i, solved simultaneously with all species (no Gummel splitting).
 
@@ -375,13 +375,14 @@ Per defect:
 | Item | Current value | Where |
 |---|---|---|
 | Sn_Ga⁰ | E_c − 0.05 eV, g = 2 | defect DB builder |
-| D₀ | 10⁻³ cm²/s for all mobile defects | defect DB builder |
+| D₀ | 10⁻³ cm²/s for the mobile native defects | defect DB builder |
 | E_m(V_Ga) | 1.0 eV (Frodason et al. PRB 107, 024109 (2023): 0.97 eV [001], 2.08 eV [100]/[010]; set by the wafer orientation) | defect DB builder |
 | E_m(Ga_i³⁺) | 0.8 eV (same paper: 0.72–1.02 eV) | defect DB builder |
 | E_m(V_O) | 2.0 eV | defect DB builder |
 | E_m(O_i) | 1.0 eV | defect DB builder |
-| E_m(Sn_Ga) | 3.2 eV | defect DB builder |
-| complexes | immobile | defect DB builder |
+| Sn_Ga | immobile: Sn moves only within V_Ga–Sn_Ga pairs | defect DB builder |
+| V_Ga–Sn_Ga pairs | D = 0.2·exp(−3.0 eV/kT) cm²/s for every configuration and charge state (Frodason et al. APL Mater. 11, 041121 (2023): fit to SIMS at 1050–1250 °C, 3.0 ± 0.4 eV; NEB barriers of the complex 3.15–3.42 eV). At 1000–1100 °C this is within 2× of the vacancy diffusivity Rock et al. (APL Mater. 12, 081101 (2024)) measured in Sn-doped material | defect DB builder |
+| other complexes | immobile | defect DB builder |
 | σ (SRH) | attractive 10⁻¹⁴, neutral 10⁻¹⁵, repulsive 10⁻¹⁷·100^−(\|q\|−1) cm². The attractive hole value exceeds the hole diffusion limit at 1000 °C (see above) | `rxns_default_sigma`, reaction DB builder |
 | V_Ga relaxation barrier | 0.5 eV | reaction DB builder |
 | r_c | 5 Å | reaction DB builder |

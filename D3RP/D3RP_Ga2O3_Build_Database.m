@@ -48,7 +48,13 @@ Em_VGa = 1.0;      % Frodason et al. PRB 107, 024109 (2023): 0.97 eV for V_Ga^3-
 Em_Gai = 0.8;      % Frodason et al. (2023): 0.72-1.02 eV for Ga_i^3+ depending on direction
 Em_VO = 2.0;       % placeholder; Kyrtsos et al. PRB 95, 245202 (2017): V_O barriers ~1 eV above V_Ga on average
 Em_Oi = 1.0;       % placeholder
-Em_Sn = 3.2;       % placeholder (gives D ~ 1e-14 cm2/s at 1200 C with D0 = 1e-3)
+% Sn moves only as part of a V_Ga-Sn_Ga pair: isolated Sn_Ga is immobile and
+% the V_Ga-Sn_Ga complexes diffuse, forming from and dissociating into
+% V_Ga + Sn_Ga by reaction (Frodason et al., APL Mater. 11, 041121 (2023);
+% Rock et al., APL Mater. 12, 081101 (2024)).  Treating the pair as the
+% mobile species includes the correlation of the Sn and vacancy jumps.
+D0_VGaSn = 0.2;    % cm2/s, Frodason et al. (2023): fit to SIMS profiles, 1050-1250 C in O2
+Em_VGaSn = 3.0;    % eV, same fit (3.0 +/- 0.4 eV; NEB barriers of the complex 3.15-3.42 eV)
 
 qVGa = [1 0 -1 -2 -3];
 db = defects_db_new(src);
@@ -86,25 +92,33 @@ db = defects_db_add_defect(db, src, 'O_{i}', 'O_{i}', [0 -1 -2], o);
 k1 = find(strcmp(src.cs_names, 'Sn^{+1}_{GaII}'));
 E_Sn_p1 = src.cs_Eform(k1);
 E_Sn_0 = E_Sn_p1 + (Ec0 - Ed_Sn);
-o = struct('D0', D0_def, 'Em', Em_Sn, 'ph_q', 0, 'ph_Eform', E_Sn_0, 'degen_elec_q', 0, 'degen_elec_val', 2);
-o.note = 'Sn_GaII donor; 0 state PLACEHOLDER (shallow level Ec0-Ed_Sn, spin degeneracy 2)';
+% immobile: Sn moves only within the V_Ga-Sn_Ga complexes below
+o = struct('D0', 0, 'Em', 0, 'ph_q', 0, 'ph_Eform', E_Sn_0, 'degen_elec_q', 0, 'degen_elec_val', 2);
+o.note = 'Sn_GaII donor, immobile (moves within V_Ga-Sn_Ga complexes); 0 state PLACEHOLDER (shallow level Ec0-Ed_Sn, spin degeneracy 2)';
 % mediated diffusion example (active only with mediated_diffusion_flag = 'On'):
-% Sn moving by exchange with Ga vacancies on the Ga2 site, D_Sn proportional
-% to the V_Ga2 site fraction; cs_Do is then D at unit vacancy site fraction
+% The alternative, Sn moving by exchange with Ga vacancies on the Ga2 site
+% (mediated diffusion, D_Sn proportional to the V_Ga2 site fraction; cs_Do
+% is then D at unit vacancy site fraction), neglects the vacancy flux that
+% the exchange carries; the mobile complexes above are used instead.
 %   o.mediator = 'V_{Ga2}';
 %   o.D0 = 1e-1;
 %   o.Em = 1.0;
 db = defects_db_add_defect(db, src, 'Sn_{Ga}', 'Sn_{GaII}', [1 0], o);
 
-%% complexes (immobile; formed by diffusion-limited reaction of constituents)
-o = struct('D0', 0, 'Em', 0, 'is_complex', true);
+%% complexes, formed by diffusion-limited reaction of their constituents
+% V_Ga-Sn_Ga pairs: mobile, the same D for every configuration and charge
+% state (Frodason et al. fit one complex, (V_Ga-Sn_Ga)^2-)
+o = struct('D0', D0_VGaSn, 'Em', Em_VGaSn, 'is_complex', true);
 o.constituents = {'V_{Ga2}', 'Sn_{Ga}'};
-o.note = 'Varley database';
+o.note = 'Varley database; mobile pair, D from Frodason et al. APL Mater. 11, 041121 (2023)';
 db = defects_db_add_defect(db, src, 'V_{Ga2}-Sn_{Ga}', 'V_{GaII}-Sn_{GaII}', [1 0 -1 -2], o);
 o.constituents = {'V_{Ga1,ib}', 'Sn_{Ga}'};
 db = defects_db_add_defect(db, src, 'V_{Ga1,ib}-Sn_{Ga}', 'V_{GaI,ib}-Sn_{Ga}', [0 -1 -2], o);
 o.constituents = {'V_{Ga1,ic}', 'Sn_{Ga}'};
 db = defects_db_add_defect(db, src, 'V_{Ga1,ic}-Sn_{Ga}', 'V_{GaI,ic}-Sn_{Ga}', [0 -1 -2], o);
+% the other complexes: immobile (no data)
+o = struct('D0', 0, 'Em', 0, 'is_complex', true);
+o.note = 'Varley database';
 o.constituents = {'Sn_{Ga}', 'V_{O3}'};
 db = defects_db_add_defect(db, src, 'Sn_{Ga}-V_{O3}', 'Sn_{GaII}-V_{OIII}', [2 1 0 -1], o);
 o.constituents = {'V_{Ga1,ib}', 'V_{O1}'};
