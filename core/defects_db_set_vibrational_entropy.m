@@ -1,8 +1,10 @@
 function defects = defects_db_set_vibrational_entropy(defects, names, tables)
 % Stores tables of formation vibrational entropy vs temperature in a defect
 % database (field cs_formation_vibrational_entropy, read by
-% core/defect_vibrational_TdS.m).  A chargestate with a table uses it in
-% place of the per-atom estimate.
+% core/defect_vibrational_TdS.m): dS_vib(T) = S_vib(lattice with one defect)
+% - S_vib(perfect lattice).  A chargestate with a table uses it in place of
+% the per-atom estimate of that difference; only the -T*dS_vib term of its
+% formation free energy changes (the dm*mu term does not).
 %   defects : defect database (struct 'defects' of a KROGER .mat file)
 %   names   : a chargestate name ('V_{Ga2}^{-3}') or a defect name (all its
 %             chargestates), or a cell of such names
