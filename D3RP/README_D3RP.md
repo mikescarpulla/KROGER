@@ -1,6 +1,8 @@
-# D3RP — Defect Drift Diffusion Reaction Poisson in 1D (KROGER2 framework)
+# KROGER.D3RP1D — Defect Drift Diffusion Reaction Poisson in 1D (KROGER2 framework)
 
-This folder adds a 1D, isothermal, time-dependent simulator to KROGER2, for any material in the KROGER database format; β-Ga₂O₃ and CdTe are worked examples. It tracks point defects (every charge state), electrons, holes and self-trapped holes (STH) across a wafer during an anneal. It reads the KROGER defect database `.mat` format (struct `defects`) and uses the same conventions: formation energies `cs_Eform + q·EF − dm·μ − ΔG_vib`, the 0 K-VBM energy scale, T-dependent bands, and thermochemical μ from KROGER's G functions. The reaction network is read from a reaction database (struct `rxns`), the format started in the development version of KROGER (`SQ_rxns_development`). Poisson's equation is solved fully coupled with every continuity equation.
+The solver is `KROGER.D3RP1D` (`core/+KROGER/D3RP1D.m`). This folder (`D3RP/`) holds its helper functions (`D3RP_*.m`), the β-Ga₂O₃ and CdTe setups, databases and scripts; `KROGER.D3RP1D` puts it on the path when it runs.
+
+KROGER.D3RP1D adds a 1D, isothermal, time-dependent simulator to KROGER2, for any material in the KROGER database format; β-Ga₂O₃ and CdTe are worked examples. It tracks point defects (every charge state), electrons, holes and self-trapped holes (STH) across a wafer during an anneal. It reads the KROGER defect database `.mat` format (struct `defects`) and uses the same conventions: formation energies `cs_Eform + q·EF − dm·μ − ΔG_vib`, the 0 K-VBM energy scale, T-dependent bands, and thermochemical μ from KROGER's G functions. The reaction network is read from a reaction database (struct `rxns`), the format started in the development version of KROGER (`SQ_rxns_development`). Poisson's equation is solved fully coupled with every continuity equation.
 
 ## Quick start
 
@@ -22,7 +24,7 @@ Every input quantity is stored in exactly one place. The code reads it from ther
 | `defects` | per chargestate: q, E_form, dm, site prefactors, D₀, E_m, diffusion mediator. Per defect: complex constituents, relaxation parent | defect DB builder |
 | `rxns` | the reaction network and every reaction parameter: σ, k₀, capture radii, barriers (incl. V_Ga relaxation and STH trapping), kb model | reaction DB builder |
 | `model` | derived only: species list, g(T), N(T), D(T), band edges at T, sparse stoichiometry, rate constants at T | `kinetic_network` (rebuilt for each run, never saved) |
-| `D3RP_sol` | results only (profiles, time series, initial state, solver statistics) | `D3RP_run_anneal` |
+| `D3RP_sol` | results only (profiles, time series, initial state, solver statistics) | `KROGER.D3RP1D` |
 
 Consequences:
 
@@ -43,7 +45,7 @@ General program:
 
 | file | role |
 |---|---|
-| `D3RP_run_anneal.m` | runs one anneal: model, initial state, mesh, surfaces, time integration, postprocessing |
+| `core/+KROGER/D3RP1D.m` | `KROGER.D3RP1D`: runs one anneal: model, initial state, mesh, surfaces, time integration, postprocessing |
 | `D3RP_Set_Solver_Defaults.m` | default time-integration and Newton controls |
 | `D3RP_constant_ambient_mu.m` | ambient with fixed element chemical potentials (the ambient value is the μ vector) |
 | `D3RP_initial_bulk.m` | 0D bulk state at any T: equilibrium, full quench or user totals (used by the anneal and by the QFL engine) |
@@ -90,8 +92,8 @@ CdTe case: `D3RP_CdTe_Te_precipitates_example.m` (Te precipitates; placeholder p
 | `carrier_band_ref`, `carrier_dE` | level = E_c or E_v plus dE, in electron energy: +E_relax above E_v for an STH, −E_relax below E_c for an STE, +ΔE above E_c for a higher CB valley |
 | `carrier_N_ratio` | band carriers: DOS = ratio·N_c or ratio·N_v (valley DOS, heavy/light-hole split) |
 | `carrier_site_index`, `carrier_degen` | localized carriers: site density `num_sites(index)` and the degeneracy g of an occupied site |
-| `carrier_mstar_th`, `carrier_mu300`, `carrier_mu_Texp` | band carriers (D3RP only): thermal-velocity mass, mobility at 300 K, its T exponent |
-| `carrier_hop_D0`, `carrier_hop_Em` | localized carriers (D3RP only): hopping diffusion (0 = immobile) |
+| `carrier_mstar_th`, `carrier_mu300`, `carrier_mu_Texp` | band carriers (KROGER.D3RP1D only): thermal-velocity mass, mobility at 300 K, its T exponent |
+| `carrier_hop_D0`, `carrier_hop_Em` | localized carriers (KROGER.D3RP1D only): hopping diffusion (0 = immobile) |
 
 Statistics for localized carriers: lattice gas, c = N_sites·g·e^η/(1 + g·e^η). The activity correction is δ = −ln(1 − c/N_sites) in closed form, so c can never exceed the site density. Every reaction that produces a carrier is reduced by exp(−δ): Pauli blocking for band carriers, site exclusion for localized ones. This keeps detailed balance exact for every carrier kind. The default network couples each listed carrier automatically (see Reactions).
 
@@ -142,16 +144,16 @@ The hybrid's speed advantage was measured on the 650 µm, 1000 °C, 1 h case:
 - **Whole run.** Full FD took 263 s, 463 steps and 1900 LU factorizations; the hybrid took 195–202 s, 460 steps and 1463. The difference comes from Newton convergence along the step sequence (40 vs 26 Newton failures), not from evaluating the statistics; the cause has not been isolated.
 - **Results.** Bulk E_F agrees to 0.01 meV, surface growth is 1.3848 vs 1.3874 nm, and all concentrations agree within 1.4×10⁻³. For comparison, two FD runs whose statistics agree to 10⁻¹⁵ differ by 9×10⁻⁴, so the hybrid-vs-FD difference is at the level set by the time-integration tolerance (rtol = 0.02).
 
-Conclusion: for these anneals the hybrid is about 30 % faster, and its error is below the integration tolerance and below 0.7 meV in E_F by construction. It remains the default. Use 'FD' for strongly degenerate cases or when D3RP must match KROGER's 0D 'FD' results exactly.
+Conclusion: for these anneals the hybrid is about 30 % faster, and its error is below the integration tolerance and below 0.7 meV in E_F by construction. It remains the default. Use 'FD' for strongly degenerate cases or when KROGER.D3RP1D must match KROGER's 0D 'FD' results exactly.
 
-**Fermi–Dirac functions: shared with KROGER.** D3RP now uses KROGER's own `core/n_Fermi_Dirac.m` and `core/eta_Fermi_Dirac.m`, vectorized with their call signatures unchanged:
+**Fermi–Dirac functions: shared with KROGER.** KROGER.D3RP1D now uses KROGER's own `core/n_Fermi_Dirac.m` and `core/eta_Fermi_Dirac.m`, vectorized with their call signatures unchanged:
 
 - `n_Fermi_Dirac` keeps the Mohankumar–Natarajan algorithm for −2 ≤ η ≤ 40, uses the exact alternating series below −2 and the Sommerfeld expansion above 40, and returns dn/dη = N·F₋₁/₂ as a second output.
 - The Sommerfeld branch matters: the cost of the pole correction grows like √η. Newton iterates in the transport solver can briefly reach η ~ 10⁴, which had made a short anneal 3× slower.
 - `eta_Fermi_Dirac` uses the exact inverse series for n/N < e⁻² and Newton otherwise.
 - Against the previous scalar versions they agree to 4e-13 (F₁/₂) and 2e-12 (inverse), and are 80× and 30× faster on vectors.
 
-The carrier statistics (`carrier_degeneracy`, `carrier_lnr_from_eta`) are also core functions, so KROGER's equilibrium and full-quench solvers and D3RP use the same code.
+The carrier statistics (`carrier_degeneracy`, `carrier_lnr_from_eta`) are also core functions, so KROGER's equilibrium and full-quench solvers and KROGER.D3RP1D use the same code.
 
 ### Reactions
 
@@ -300,7 +302,7 @@ Charge neutrality is not imposed, because the quasi-Fermi levels are inputs.
 
 ## Precipitates (clusters) in the 1D model
 
-`D3RP_run_anneal(conditions, defects, rxns, precips)` takes an optional struct array of precipitate definitions (`core/precips_new.m`). The size distribution of each type is appended at every node as immobile, neutral pseudo-species (`core/precips_attach.m`). These pseudo-species are solved fully coupled with transport, reactions and Poisson. Nucleation, growth and dissolution (`core/precips_rates.m`) use the local monomer and carrier concentrations.
+`KROGER.D3RP1D(conditions, defects, rxns, precips)` takes an optional struct array of precipitate definitions (`core/precips_new.m`). The size distribution of each type is appended at every node as immobile, neutral pseudo-species (`core/precips_attach.m`). These pseudo-species are solved fully coupled with transport, reactions and Poisson. Nucleation, growth and dissolution (`core/precips_rates.m`) use the local monomer and carrier concentrations.
 
 Near a surface, monomers escape to the surface, so the precipitates there dissolve and a denuded zone forms. Deeper in the wafer they absorb the supersaturated monomers. Two optional inputs:
 

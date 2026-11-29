@@ -1,8 +1,8 @@
 %% D3RP_Ga2O3_Build_Database.m
-% Builds the defect database used by the D3RP (drift-diffusion-reaction)
+% Builds the defect database used by the KROGER.D3RP1D (drift-diffusion-reaction)
 % simulation from a KROGER defect database, and saves it in KROGER format
 % (a .mat file holding the struct 'defects', newer KROGER field names plus
-% aliases) with the extra per-chargestate fields D3RP needs:
+% aliases) with the extra per-chargestate fields KROGER.D3RP1D needs:
 %   cs_Do   diffusion prefactor (cm2/s), one per chargestate
 %   cs_Emigration  migration energy (eV), one per chargestate
 %   cs_diffusion_mediator_name  mediator of the chargestate's diffusion

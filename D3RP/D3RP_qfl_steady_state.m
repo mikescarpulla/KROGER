@@ -14,7 +14,7 @@ function qfl = D3RP_qfl_steady_state(conditions, defects, rxns)
 %     between chargestates of one defect (SRH, any number of band
 %     carriers), self-trapping/detrapping and polaron recombination.  Rates
 %     are mass action with detailed-balance reverse rates and Pauli/site
-%     exclusion factors, exactly as in the D3RP transport model.
+%     exclusion factors, exactly as in the KROGER.D3RP1D transport model.
 %   - reactions that change the defect identity (complex formation,
 %     Frenkel pairs, relaxation, ...) are frozen; reactions among band
 %     carriers only (band-to-band, interband) do not change the unknowns

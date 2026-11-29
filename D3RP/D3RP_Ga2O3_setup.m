@@ -1,5 +1,5 @@
 function [conditions, defects, rxns] = D3RP_Ga2O3_setup()
-% The beta-Ga2O3 D3RP problem: physical constants, the defect and reaction
+% The beta-Ga2O3 KROGER.D3RP1D problem: physical constants, the defect and reaction
 % databases, and the D3RP_Ga2O3_Set_* scripts (material, thermo, kinetic,
 % geometry and surfaces) followed by the default solver controls.  Used by
 % D3RP_Ga2O3_Master_Script, the kinetic-SQ Ga2O3 script and the examples;

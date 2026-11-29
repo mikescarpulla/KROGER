@@ -1,5 +1,5 @@
 %% D3RP_Ga2O3_Master_Script.m
-% Drift-diffusion-reaction (D3RP) simulation of point defects, electrons,
+% Drift-diffusion-reaction (KROGER.D3RP1D) simulation of point defects, electrons,
 % holes and self-trapped holes in a beta-Ga2O3 wafer during an isothermal
 % anneal, built on the KROGER defect-database format.
 %
@@ -35,7 +35,7 @@ addpath(fullfile('..', 'core'))
 [conditions, defects, rxns] = D3RP_Ga2O3_setup();
 
 %% run the anneal
-D3RP_sol = D3RP_run_anneal(conditions, defects, rxns);
+D3RP_sol = KROGER.D3RP1D(conditions, defects, rxns);
 
 %% save and plot
 save_fname = sprintf('D3RP_Ga2O3_T%dK_pO2_%g_t%gs.mat', round(conditions.T_anneal), conditions.ambient_left, conditions.t_out(end));

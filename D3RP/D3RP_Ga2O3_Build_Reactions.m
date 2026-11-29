@@ -1,6 +1,6 @@
 %% D3RP_Ga2O3_Build_Reactions.m
 % Builds the reaction database (struct 'rxns' in a .mat file) used by the
-% D3RP simulation.  rxns is the master list of the reaction network:
+% KROGER.D3RP1D simulation.  rxns is the master list of the reaction network:
 % the simulation uses exactly the open, non-frozen reactions stored in it,
 % and every reaction parameter is stored only there.
 %

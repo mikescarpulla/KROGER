@@ -1,7 +1,7 @@
 function model = precips_attach(model, precips_cells, precips_data)
 % Appends the precipitate cell populations of precips_cells (precips_setup) to the species
 % list of a kinetic network, as immobile, neutral pseudo-species, so that a
-% transport code (D3RP) carries them as ordinary unknowns at every
+% transport code (KROGER.D3RP1D) carries them as ordinary unknowns at every
 % node.  Their sources come from precips_rates, not from the mass-action
 % network (the reaction matrices get zero columns for them).  precips_data: the
 % tables of precips_at_T at the model temperature (the model is isothermal).

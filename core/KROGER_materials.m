@@ -17,7 +17,7 @@ function materials = KROGER_materials()
 %                        conditions = f(conditions, defects, value)), default_value
 %                        and default_values (MATLAB expressions)
 %   kinetic_setup        function [conditions, defects, rxns(, precips)] = f()
-%                        for KROGER.SQ, KROGER.DK and D3RP; '' = none
+%                        for KROGER.SQ, KROGER.DK and KROGER.D3RP1D; '' = none
 %   ambient_mu_function  ambient of the kinetic codes (D3RP_surface_bc);
 %                        '' = the one set by kinetic_setup
 %   ambient_description  what the ambient value is (shown in the GUI)

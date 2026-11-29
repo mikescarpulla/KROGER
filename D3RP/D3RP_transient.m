@@ -1,5 +1,6 @@
 function sol = D3RP_transient(model, conditions, defects, mesh, bcL, bcR, Y0)
-% Isothermal time integration of the coupled D3RP-Poisson system.
+% Isothermal time integration of the coupled drift-diffusion-reaction-
+% Poisson system of KROGER.D3RP1D.
 %  - variable-step BDF2 (BDF1 for the first step, after a mesh change, or
 %    after repeated Newton failures)
 %  - damped Newton iterations on (psi/kBT, ln c) with a sparse direct solver

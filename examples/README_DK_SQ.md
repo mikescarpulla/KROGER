@@ -11,7 +11,7 @@ The KROGER solvers are a MATLAB package (`core/+KROGER`), called as `KROGER.<nam
 
 Problems built on DK: SQ (continuous cooling), radiation damage (Frenkel pairs), ion implantation (atoms with their carriers), illumination (electron-hole pairs, trap photoionization), and the relaxation of any initial state (e.g. a quench).
 
-The precipitates (`core/precips_*.m`) are defect clusters with a size distribution. Nucleation, attachment and detachment kinetics apply to each, in DK and in the 1D model `D3RP`.
+The precipitates (`core/precips_*.m`) are defect clusters with a size distribution. Nucleation, attachment and detachment kinetics apply to each, in DK and in the 1D model `KROGER.D3RP1D`.
 
 The reaction layer that both codes share lives in `core`:
 
@@ -115,7 +115,7 @@ A precipitate type is defined with `precips = precips_new(name)` and its fields.
   - k is lagged in the 0D integrator: it is evaluated at the start of each step. In 1D it is evaluated at the current state, with its derivative left out of the Jacobian.
 - **Emission.** Detachment follows by detailed balance with G(N), the monomer's energy and the carriers.
 - **Charge.** Precipitates are neutral. The monomer's charge is released as band carriers on attachment (holes for q > 0, electrons for q < 0) and taken back on emission, so charge and atoms are conserved.
-- **Nucleation.** Two growth monomers form a dimer. The rate is 4πr_nuc(D_a + D_b)·f_C(q_a, q_b), where the Debye–Smoluchowski factor f_C suppresses like-charged pairs. The reverse rate follows by detailed balance with G(2). Heterogeneous nucleation is represented by seed populations (`DK_init_precips` / `SQ_init_precips`, and `precips_init_cells` in D3RP).
+- **Nucleation.** Two growth monomers form a dimer. The rate is 4πr_nuc(D_a + D_b)·f_C(q_a, q_b), where the Debye–Smoluchowski factor f_C suppresses like-charged pairs. The reverse rate follows by detailed balance with G(2). Heterogeneous nucleation is represented by seed populations (`DK_init_precips` / `SQ_init_precips`, and `precips_init_cells` in KROGER.D3RP1D).
 
 **Size grid and fluxes.** Sizes 2..`N_explicit` are cells of width 1. Above them, cell widths grow as (`bin_ratio` − 1)·N up to `N_max`. Each cell has one variable, its number density C_k, represented at its centre size. Between cells k and k+1 (spacing h, per-step attachment A and detachment B summed over monomers), the flux of the size-space Fokker–Planck equation is the exponential-fitting (Scharfetter–Gummel) form used for carriers:
 
@@ -137,7 +137,7 @@ Each monomer's share of U and D is its share of A or B.
 **Placement.** Precipitates are added to a network with `precips_setup` (structure), `precips_at_T` (tables at T) and `precips_rates` (rates and analytic Jacobian blocks).
 
 - KROGER.DK appends the cell variables to its state.
-- `D3RP_run_anneal(conditions, defects, rxns, precips)` appends them as immobile, neutral pseudo-species at every node (`precips_attach`). They are solved fully coupled with transport and Poisson.
+- `KROGER.D3RP1D(conditions, defects, rxns, precips)` appends them as immobile, neutral pseudo-species at every node (`precips_attach`). They are solved fully coupled with transport and Poisson.
 
 ## 3. Validation (GNU Octave 8)
 

@@ -1,5 +1,5 @@
 %% E12_D3RP_CdTe_denuded_zone.m
-% D3RP with precipitates: a 200 um CdTe wafer, quenched from
+% KROGER.D3RP1D with precipitates: a 200 um CdTe wafer, quenched from
 % equilibrium at 1173 K (Te-rich), annealed at 900 K for 1000 s with
 % 1e12 cm^-3 seed Te precipitates of ~1000 atoms.  Near the surfaces Te_i
 % escape and the precipitates dissolve (a denuded zone); in the interior
@@ -47,7 +47,7 @@ k = find(precips_cells0.cell_a <= 1000 & precips_cells0.cell_b >= 1000);
 seed(k) = 1e12;
 conditions.precips_init_cells = seed;
 tic;
-sol = D3RP_run_anneal(conditions, defects, rxns, precips);
+sol = KROGER.D3RP1D(conditions, defects, rxns, precips);
 fprintf('1D CdTe at 900 K with Te precipitates: %.0f s, %d steps\n', toc, sol.nsteps);
 P = sol.prof(end);
 iTi = find(strcmp(m0.fam_names, 'Te_{I,split}'));

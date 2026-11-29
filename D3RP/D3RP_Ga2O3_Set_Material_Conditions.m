@@ -63,7 +63,7 @@ conditions.carrier_dE = [0 0 0.4 0.4];
 conditions.carrier_N_ratio = [1 1 NaN NaN];
 conditions.carrier_site_index = [NaN NaN 3 4];      % O1, O2 in conditions.num_sites
 conditions.carrier_degen = [1 1 1 1];
-% transport (D3RP only)
+% transport (KROGER.D3RP1D only)
 %   band carriers: thermal-velocity mass (m0) for SRH sigma*vth, mobility
 %   mu = mu300*(T/300)^mu_Texp (cm2/Vs), D = mu*kBT/q (Einstein)
 %   localized carriers: hopping D = hop_D0*exp(-hop_Em/kBT) (0 = immobile)

@@ -4,7 +4,7 @@ function KROGER_gui_open_results(results_file)
 %   variable results  (KROGER_loop_calculation: KROGER.EQ,
 %                      KROGER.FQ, sweeps)                -> KROGER_loop_viewer
 %   variable sol      (KROGER.SQ, KROGER.DK)             -> KROGER_gui_DK
-%   variable D3RP_sol (D3RP_run_anneal)                   -> KROGER_gui_D3RP
+%   variable D3RP_sol (KROGER.D3RP1D)                      -> KROGER_gui_D3RP
 % Without an argument a file is chosen in a dialog.
 if nargin < 1
     [file_name, path_name] = uigetfile('*.mat', 'KROGER results');

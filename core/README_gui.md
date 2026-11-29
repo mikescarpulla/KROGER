@@ -5,7 +5,7 @@ addpath('C:\...\KROGER\core')
 KROGER_gui
 ```
 
-The main window defines the problem. Every calculation has its own window, launched from the main window, that runs the calculation and then shows, plots and saves the results. The calculation windows run the same core functions you would call from a script (`KROGER_loop_calculation`, `KROGER.DK`, `D3RP_run_anneal`), so a run in the GUI and a run from a script give the same results files.
+The main window defines the problem. Every calculation has its own window, launched from the main window, that runs the calculation and then shows, plots and saves the results. The calculation windows run the same core functions you would call from a script (`KROGER_loop_calculation`, `KROGER.DK`, `KROGER.D3RP1D`), so a run in the GUI and a run from a script give the same results files.
 
 The thermochemistry G functions are not in the repository. The window puts a `G_thermo_files` folder next to `core` on the path if there is one. Otherwise, when **Load the problem** misses a G function (Ga₂O₃ in O₂, for example), the window asks for the folder that holds it, adds it to the path, and remembers it for later sessions as the MATLAB preference `KROGER/G_functions_folder` (`rmpref('KROGER')` forgets it).
 
@@ -32,7 +32,7 @@ The thermochemistry G functions are not in the repository. The window puts a `G_
 | Variable sweep | `KROGER_gui_sweep` | `KROGER_loop_calculation` over one to three variables |
 | KROGER.SQ: continuous cooling | `KROGER_gui_DK(..., 'SQ')` | `KROGER.SQ` through T(t), with precipitates |
 | KROGER.DK: defect kinetics | `KROGER_gui_DK(..., 'DK')` | `KROGER.DK` with generation sources and light |
-| D3RP: profiles vs depth | `KROGER_gui_D3RP` (in `D3RP/`) | `D3RP_run_anneal` of a wafer |
+| KROGER.D3RP1D: profiles vs depth | `KROGER_gui_D3RP` (in `D3RP/`) | `KROGER.D3RP1D` anneal of a wafer |
 | Open results... | `KROGER_gui_open_results` | opens any saved results file in its window |
 
 ### Full or partial equilibrium, and full quench
@@ -118,7 +118,7 @@ You can also choose log-spaced or linear output times.
 
 The analysis adds the generation rates and the light intensity to the quantities, and plots against time on a log axis by default. `examples/E16`–`E18` do the same from scripts.
 
-### D3RP: profiles vs depth
+### KROGER.D3RP1D: profiles vs depth
 
 These are the inputs:
 
@@ -176,7 +176,7 @@ In MATLAB R2025b on Windows, started in MATLAB's `bin` folder as a new session i
 - **Calculation windows:** full equilibrium, full quench and constrained equilibrium of β-Ga₂O₃ with [Sn] = 3e18 cm⁻³ at pO₂ = 0.2 atm from 2100 to 500 K; release of unticked constraints; refusal of an unwritable results file before the run.
 - **Viewer:** every stage and table with one line per selected item, the sum of items, log scales, every dimension held, To workspace, Save .mat and text.
 - **Sweep:** pO₂ × Sn total, and the surface plot.
-- **Kinetic windows:** KROGER.SQ for Ga₂O₃ and for CdTe with Te precipitates; KROGER.DK for Ga₂O₃ with an e–h pair source and for CdTe with band-to-band light (dbt); D3RP for a 20 µm Ga₂O₃ wafer. Every quantity was plotted in each.
+- **Kinetic windows:** KROGER.SQ for Ga₂O₃ and for CdTe with Te precipitates; KROGER.DK for Ga₂O₃ with an e–h pair source and for CdTe with band-to-band light (dbt); KROGER.D3RP1D for a 20 µm Ga₂O₃ wafer. Every quantity was plotted in each.
 - **Open results:** each kind of results file.
 
 Earlier, under GNU Octave 8, the same windows were exercised and the data behind each plot were checked against the saved results.

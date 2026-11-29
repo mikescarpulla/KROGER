@@ -1,5 +1,5 @@
 function conditions = KROGER_physical_constants(conditions)
-% Physical constants used by KROGER, D3RP and the kinetic codes, set in one
+% Physical constants used by KROGER, KROGER.D3RP1D and the kinetic codes, set in one
 % place.  conditions = KROGER_physical_constants() starts a new conditions
 % struct; KROGER_physical_constants(conditions) adds them to an existing one.
 %   q    elementary charge (C)

@@ -3,7 +3,7 @@
 % anneal temperature, with local reactions only (core/+KROGER/DK.m):
 % capture/emission, complexes, Frenkel pairs, and diffusion of every mobile
 % chargestate to the wafer surfaces as a sink reaction with sink strength
-% pi^2/L^2.  Uses the defect and reaction databases of D3RP.
+% pi^2/L^2.  Uses the defect and reaction databases of KROGER.D3RP1D.
 %
 % Mike Scarpulla group / KROGER, November 2026
 
@@ -13,7 +13,7 @@ clc
 addpath(fullfile('..', 'core'))
 addpath(fullfile('..', 'D3RP'))
 
-%% constants, databases and material conditions (shared with D3RP: D3RP_Ga2O3_setup.m)
+%% constants, databases and material conditions (shared with KROGER.D3RP1D: D3RP_Ga2O3_setup.m)
 [conditions, defects, rxns] = D3RP_Ga2O3_setup();
 
 %% temperature history: piecewise linear (s, K)

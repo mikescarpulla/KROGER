@@ -2,7 +2,7 @@ function cl = carrier_list(Ec, Ev, Nc, Nv, conditions)
 % Electronic carriers of the material at one temperature: band carriers
 % (any number of conduction-band valleys and valence bands) and localized
 % carriers (self-trapped electrons and holes, small polarons on lattice
-% sites).  Used by carrier_concentrations.m and by D3RP.
+% sites).  Used by carrier_concentrations.m and by KROGER.D3RP1D.
 %
 % Ec, Ev, Nc, Nv : band edges (eV, KROGER scale) and effective densities of
 %                  states (cm^-3) of the reference CB and VB at this T

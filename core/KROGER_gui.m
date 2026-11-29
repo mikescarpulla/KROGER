@@ -18,7 +18,7 @@ function figure_handle = KROGER_gui()
 %   KROGER.DK: defect kinetics       KROGER_gui_DK(..., 'DK'): time evolution with
 %                                    generation sources (radiation damage,
 %                                    implantation, e-h pairs) and illumination
-%   D3RP: profiles vs depth          KROGER_gui_D3RP: 1D drift-diffusion-
+%   KROGER.D3RP1D: profiles vs depth KROGER_gui_D3RP: 1D drift-diffusion-
 %                                    reaction-Poisson anneal of a wafer
 %   Open results                     any saved results file, in its window
 % Materials are listed in core/KROGER_materials.m.  "Problem from the
@@ -81,7 +81,7 @@ status_text = uicontrol(figure_handle, 'Style', 'text', 'String', 'Choose a mate
 
 %% right: the calculations
 uicontrol(figure_handle, 'Style', 'text', 'String', 'Calculations', 'FontWeight', 'bold', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.55 0.94 0.43 0.03]);
-calculation_names = {'KROGER.EQ: 0D full or partial equilibrium (constraints) problems', 'KROGER.FQ: equilibrium + full quench', 'Variable sweep (KROGER.EQ, KROGER.FQ)', 'KROGER.SQ: continuous cooling', 'KROGER.DK: defect kinetics', 'D3RP: profiles vs depth', 'Open results...'};
+calculation_names = {'KROGER.EQ: 0D full or partial equilibrium (constraints) problems', 'KROGER.FQ: equilibrium + full quench', 'Variable sweep (KROGER.EQ, KROGER.FQ)', 'KROGER.SQ: continuous cooling', 'KROGER.DK: defect kinetics', 'KROGER.D3RP1D: profiles vs depth', 'Open results...'};
 calculation_help = {
     'Equilibrium at each temperature: full, or partial with fixed element totals, fixed defect concentrations or a material setting (e.g. pO2).'
     'Equilibrium at each temperature, then defect totals frozen and chargestates/carriers re-equilibrated at the quench T.'

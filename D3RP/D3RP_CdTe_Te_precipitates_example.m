@@ -63,7 +63,7 @@ conditions.precips_init_cells = seed;
 conditions.precips_k2_other = 0;              % other sinks (dislocations), cm^-2
 
 %% run
-D3RP_sol = D3RP_run_anneal(conditions, defects, rxns, precips);
+D3RP_sol = KROGER.D3RP1D(conditions, defects, rxns, precips);
 P = D3RP_sol.prof(end);
 iTi = find(strcmp(m0.fam_names, 'Te_{I,split}'));
 for xq = [0 1 5 10 20 40 100]

@@ -1,5 +1,5 @@
 function D3RP_plot_results(D3RP_sol, defects, conditions, varargin)
-% Plots of a D3RP anneal (D3RP_sol from D3RP_run_anneal,
+% Plots of a KROGER.D3RP1D anneal (D3RP_sol from KROGER.D3RP1D,
 % with the defects and conditions of that run, which give the species names):
 %  fig 1: band diagram (EC, EV, EFn, EFp) vs depth at selected times
 %  fig 2: depth profiles of defect-family totals at the final time

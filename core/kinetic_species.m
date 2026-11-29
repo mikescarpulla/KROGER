@@ -1,5 +1,5 @@
 function sp = kinetic_species(defects, conditions, T, useAll)
-% Builds the species list of the D3RP model at temperature T (K):
+% Builds the species list of the kinetic models at temperature T (K):
 % band electrons and holes, self-trapped holes and every chargestate of the
 % simulated defects, with their thermodynamic and transport properties.
 % Only quantities derived at T are returned; inputs (T, constants, flags)

@@ -1,6 +1,6 @@
 function figure_handle = KROGER_gui_D3RP(settings, results_file)
-% Window for D3RP calculations (1D drift-diffusion-reaction-Poisson anneal of
-% a wafer, D3RP_run_anneal) as functions of depth and time, and their
+% Window for KROGER.D3RP1D calculations (1D drift-diffusion-reaction-Poisson anneal of
+% a wafer, KROGER.D3RP1D) as functions of depth and time, and their
 % analysis, launched from KROGER_gui.
 %   KROGER_gui_D3RP(settings)              set up and run
 %   KROGER_gui_D3RP([], results_file)      analyze a saved run
@@ -29,10 +29,10 @@ rxns = [];
 precips = [];
 quantity_names = {'Defect families vs depth', 'Chargestates and carriers vs depth', 'Bands and Fermi levels vs depth', 'Element chemical potentials vs depth', 'Precipitate number density vs depth', 'Precipitate mean radius vs depth', 'Atoms (units) in precipitates vs depth', 'Precipitate size distribution at a depth', 'Depth-integrated family totals vs time', 'Element totals vs time', 'Precipitate number density vs time at a depth'};
 
-figure_handle = figure('Name', 'KROGER: D3RP profiles vs depth', 'NumberTitle', 'off', 'MenuBar', 'none', 'ToolBar', 'figure', 'Units', 'normalized', 'Position', [0.05 0.05 0.9 0.88]);
+figure_handle = figure('Name', 'KROGER.D3RP1D: profiles vs depth', 'NumberTitle', 'off', 'MenuBar', 'none', 'ToolBar', 'figure', 'Units', 'normalized', 'Position', [0.05 0.05 0.9 0.88]);
 
 %% left: the calculation
-input_panel = uipanel('Parent', figure_handle, 'Title', 'D3RP anneal', 'Units', 'normalized', 'Position', [0.005 0.01 0.33 0.98]);
+input_panel = uipanel('Parent', figure_handle, 'Title', 'KROGER.D3RP1D: anneal', 'Units', 'normalized', 'Position', [0.005 0.01 0.33 0.98]);
 problem_text = uicontrol(input_panel, 'Style', 'text', 'String', 'No kinetic problem loaded (analysis only).', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.95 0.96 0.045]);
 anneal_edit = local_row(input_panel, 0.915, 'anneal temperature (K)', '900');
 times_edit = local_row(input_panel, 0.88, 'output times (s)', 'logspace(-6, 3, 19)');
@@ -70,8 +70,8 @@ seed_size_edit = local_row(input_panel, 0.285, 'seed size (units)', '1000');
 grid_edit = local_row(input_panel, 0.25, 'size grid', '', 'Precipitate size grid: explicit sizes, max size, bin ratio');
 uicontrol(input_panel, 'Style', 'text', 'String', 'Defects to simulate (selected)', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.215 0.96 0.03]);
 defect_list = uicontrol(input_panel, 'Style', 'listbox', 'String', {}, 'Max', 2, 'Min', 0, 'Units', 'normalized', 'Position', [0.02 0.12 0.96 0.095]);
-file_edit = local_row(input_panel, 0.08, 'results file', KROGER_results_file('default', 'KROGER_D3RP_results.mat'));
-uicontrol(input_panel, 'Style', 'pushbutton', 'String', 'Run the anneal', 'FontWeight', 'bold', 'Units', 'normalized', 'Position', [0.02 0.035 0.96 0.04], 'Callback', @on_run);
+file_edit = local_row(input_panel, 0.08, 'results file', KROGER_results_file('default', 'KROGER_D3RP1D_results.mat'));
+uicontrol(input_panel, 'Style', 'pushbutton', 'String', 'Run KROGER.D3RP1D: anneal', 'FontWeight', 'bold', 'Units', 'normalized', 'Position', [0.02 0.035 0.96 0.04], 'Callback', @on_run);
 status_text = uicontrol(input_panel, 'Style', 'text', 'String', '', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.0 0.96 0.033]);
 
 %% right: the analysis
@@ -177,9 +177,9 @@ end
         drawnow
         try
             if isempty(run_precips)
-                run_sol = D3RP_run_anneal(run_conditions, kinetic_defects, rxns);
+                run_sol = KROGER.D3RP1D(run_conditions, kinetic_defects, rxns);
             else
-                run_sol = D3RP_run_anneal(run_conditions, kinetic_defects, rxns, run_precips);
+                run_sol = KROGER.D3RP1D(run_conditions, kinetic_defects, rxns, run_precips);
             end
         catch run_error
             set(status_text, 'String', ['The anneal failed: ' run_error.message]);
@@ -277,7 +277,7 @@ end
 
     %% the analysis
     function on_load(~, ~)
-        [file_name, path_name] = uigetfile('*.mat', 'D3RP results');
+        [file_name, path_name] = uigetfile('*.mat', 'KROGER.D3RP1D results');
         if isequal(file_name, 0)
             return
         end
@@ -288,11 +288,11 @@ end
     function load_results(file_name)
         loaded = load(file_name);
         if ~isfield(loaded, 'D3RP_sol') || ~isfield(loaded.D3RP_sol, 'prof')
-            errordlg('This file has no D3RP result (variable D3RP_sol).', 'KROGER');
+            errordlg('This file has no KROGER.D3RP1D result (variable D3RP_sol).', 'KROGER');
             return
         end
         if ~isfield(loaded.D3RP_sol, 'fam_names')
-            errordlg('This D3RP result is from before the GUI (no species names): rerun it.', 'KROGER');
+            errordlg('This KROGER.D3RP1D result is from before the GUI (no species names): rerun it.', 'KROGER');
             return
         end
         loaded_element_names = {};
@@ -434,7 +434,7 @@ end
         end
         assignin('base', 'extracted', extracted);
         assignin('base', 'D3RP_sol', D3RP_sol);
-        fprintf('KROGER D3RP: the plotted data are in "extracted", the full result in "D3RP_sol"\n');
+        fprintf('KROGER.D3RP1D: the plotted data are in "extracted", the full result in "D3RP_sol"\n');
     end
 
 end
@@ -463,7 +463,7 @@ end
 
 function rows = local_element_rows(D3RP_sol, element_names)
 % the elements that occur in the simulated defects (the defect database can
-% list more elements than the D3RP problem uses)
+% list more elements than the KROGER.D3RP1D problem uses)
 rows = (1:numel(element_names))';
 hasTotals = isfield(D3RP_sol, 'element_totals') && size(D3RP_sol.element_totals, 1) == numel(element_names);
 if hasTotals
@@ -515,7 +515,7 @@ extracted.fixed_values = {D3RP_sol.t(output_index)};
 names = items(selected);
 extracted.items = names(:)';
 extracted.separate_items = true;
-extracted.label = ['D3RP: ' label];
+extracted.label = ['KROGER.D3RP1D: ' label];
 extracted.units = units;
 end
 
@@ -557,7 +557,7 @@ extracted.axis_values = {D3RP_sol.t(:)};
 names = items(selected);
 extracted.items = names(:)';
 extracted.separate_items = true;
-extracted.label = ['D3RP: ' label];
+extracted.label = ['KROGER.D3RP1D: ' label];
 extracted.units = units;
 end
 
@@ -615,7 +615,7 @@ end
 
 
 function conditions = local_solver_defaults(conditions)
-% the default D3RP solver controls (a script that sets fields of conditions)
+% the default KROGER.D3RP1D solver controls (a script that sets fields of conditions)
 D3RP_Set_Solver_Defaults
 end
 

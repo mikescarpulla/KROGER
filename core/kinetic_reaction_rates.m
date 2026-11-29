@@ -1,6 +1,6 @@
 function [Ef, Eb, rate, Rp, gross, sR] = kinetic_reaction_rates(rx, c, lnc, delcar)
 % Mass-action rates of the reaction network of kinetic_network, for one or
-% many points (columns).  Shared by the 1D D3RP model and the 0D
+% many points (columns).  Shared by the 1D model KROGER.D3RP1D and the 0D
 % kinetic SQ (KROGER.DK.m).
 %   c, lnc  : Ns x J concentrations and their logs
 %   delcar  : K x J degeneracy corrections of the electronic carriers

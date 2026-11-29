@@ -1,5 +1,5 @@
 function [conditions, defects, rxns, precips] = CdTe_kinetic_setup(insert_negative_U)
-% CdTe problem for the kinetic codes (KROGER.DK, D3RP, precipitates):
+% CdTe problem for the kinetic codes (KROGER.DK, KROGER.D3RP1D, precipitates):
 % physical constants, the native-defect database CdTe_Intuon_natives.mat,
 % band, carrier and transport parameters (placeholders), the standard
 % reaction network (rxns_generate) and a Te precipitate definition

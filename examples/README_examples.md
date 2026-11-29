@@ -4,7 +4,7 @@ Each `E##_*.m` script sets up one problem, runs it and prints `[PASS]`/`[FAIL]` 
 
 ```matlab
 run_all_examples        % E01-E10, E13-E18 (E17 if the dbt optics package is on the path): about 6 min
-run_all_examples(1:18)  % adds the two D3RP runs, about 13 min more
+run_all_examples(1:18)  % adds the two KROGER.D3RP1D runs, about 13 min more
 ```
 
 The times below are for Octave 8 on one core; MATLAB is usually 2–5× faster.
@@ -21,8 +21,8 @@ The examples have no helpers of their own; they use the same functions as the re
 | `core/report_check.m` | prints one PASS/FAIL line of a check |
 | `core/ambient_mu_table.m` | tabulates an ambient chemical-potential function vs T for `KROGER.DK` |
 | `Ga2O3/KROGER_Ga2O3_default_conditions.m` | a complete, non-interactive KROGER β-Ga2O3 problem: `KROGER_Set_Ga2O3_Material_Conditions`, O2 at 1 atm (`Ga_O_Ga2O3_chem_potentials_from_conditions`), impurities absent, FD carriers with STH |
-| `D3RP/D3RP_Ga2O3_setup.m` | the D3RP β-Ga2O3 problem: databases and the `D3RP_Ga2O3_Set_*` scripts (also used by `D3RP_Ga2O3_Master_Script`) |
-| `CdTe/CdTe_kinetic_setup.m` | the CdTe problem for the kinetic codes: native defects (optionally with the negative-U intermediates), placeholder band and transport parameters, standard reaction network, Te precipitate definition (also used by the CdTe kinetic-SQ script and the D3RP CdTe example) |
+| `D3RP/D3RP_Ga2O3_setup.m` | the β-Ga2O3 problem of KROGER.D3RP1D (also used by KROGER.SQ and KROGER.DK): databases and the `D3RP_Ga2O3_Set_*` scripts (also used by `D3RP_Ga2O3_Master_Script`) |
+| `CdTe/CdTe_kinetic_setup.m` | the CdTe problem for the kinetic codes: native defects (optionally with the negative-U intermediates), placeholder band and transport parameters, standard reaction network, Te precipitate definition (also used by the CdTe kinetic-SQ script and the KROGER.D3RP1D CdTe example) |
 
 The Ga2O3 chemical potentials need the thermochemistry G functions (G_O2_gv, G_Ga2O3_ls, G_Ga_ls) on the path. They are not distributed with the repository, so the Ga2O3 examples (E01–E06, E11, E13) need them added first (E13 adds a `G_thermo_files` folder next to `core` if there is one).
 
@@ -40,8 +40,8 @@ The Ga2O3 chemical potentials need the thermochemistry G functions (G_O2_gv, G_G
 | 08 | `E08_Te_precipitates_closed_900K` | Closed CdTe crystal quenched 1173 → 900 K, held 1e5 s, with 1e12 cm⁻³ seed precipitates | Te conserved to 2e-9. Te_i falls from 1.4e14 to 7.8e11 cm⁻³, within 3 % of solubility × Gibbs–Thomson (7.6e11). Ostwald ripening: precipitate number 1e12 → 1.7e10, mean radius 8.3 nm | 25 s |
 | 09 | `E09_Te_precipitates_on_cooling` | CdTe cooled 1173 → 300 K at 1 K/s: a 2 µm film, and a 2 mm wafer with and without precipitation | Film: Te_i escape (6.7e6 cm⁻³ left), no precipitates. Wafer: Te_i leave equilibrium below 1119 K; 1.9e13 cm⁻³ of Te goes into sub-nm clusters (7.9e12 cm⁻³, r ≈ 0.27 nm), leaving 8.2e13 Te_i instead of 1.0e14 | 110 s |
 | 10 | `E10_negative_U_intermediates` | Negative-U intermediates for V_Te and Te_Cd: inserted states, equilibrium, cooling | Adds V_Te⁺¹ (2.187 eV) and Te_Cd⁻¹ (4.245 eV); 39 → 49 reactions. EF unchanged (≤ 2e-7 eV); V_Te total +11 % at 1173 K. On cooling, the V_Te states follow quasi-equilibrium to 1e-6 (without the intermediate they are 15 % off) | 5 s |
-| 11 | `E11_D3RP_long_time_vs_KROGER_equilibrium` | D3RP: a 10 µm Ga2O3 wafer (Sn 1e18) at 1273 K, starting from a full quench from 2073 K and run to 1e7 s. The wafer centre is compared with full and local (fixed-composition) KROGER equilibrium | see the section below | ~2.5 min |
-| 12 | `E12_D3RP_CdTe_denuded_zone` | D3RP with precipitates: a 200 µm CdTe wafer at 900 K for 1000 s with seed precipitates | see the section below | ~10 min |
+| 11 | `E11_D3RP_long_time_vs_KROGER_equilibrium` | KROGER.D3RP1D: a 10 µm Ga2O3 wafer (Sn 1e18) at 1273 K, starting from a full quench from 2073 K and run to 1e7 s. The wafer centre is compared with full and local (fixed-composition) KROGER equilibrium | see the section below | ~2.5 min |
+| 12 | `E12_D3RP_CdTe_denuded_zone` | KROGER.D3RP1D with precipitates: a 200 µm CdTe wafer at 900 K for 1000 s with seed precipitates | see the section below | ~10 min |
 | 13 | `E13_loop_Ga2O3_pO2_and_Sn` | `KROGER_loop_calculation` over pO₂ (5 values) and the Sn total (3e17 and 3e18 cm⁻³) at 1500–1000 K, with V_Ga, V_Ga–V_O and V_O groups; extraction and export. The checks follow the looped values, so other pO₂ or Sn values can be looped | Arrays [6, num_items, 5, 2]; a loop point equals a direct solve exactly; Sn totals held to 7e-11; V_Ga vs pO₂ and V_Ga(pO₂, T) extracted and exported (text and .mat). Open `KROGER_loop_Ga2O3_pO2_Sn.mat` (in `tempdir`) with `KROGER_loop_viewer` | 20 s |
 | 14 | `E14_loop_CdTe_stoichiometry` | `KROGER_loop_calculation` over [Te]/([Te]+[Cd]) = ½ ± 2e-5 at 1173 and 1073 K (fixed-composition Newton) | All points solve; composition held to 4e-16 (the constraint on x is exact, so it holds at any sweep width: 2e-15 for ½ − 2e-5 to ½ + 2e-4). V_Cd rises and V_Te falls with x; the Te-rich composition (x − ½ = 1.0e-5 at 1173 K) lies inside the sweep | 3 s |
 | 15 | `E15_precipitate_size_distribution` | Continuous cooling of CdTe with 1e10 cm⁻³ Te seed precipitates (1173 → 900 K at 10 K/s, 2 mm wafer); size distribution from `precips_size_distribution(sol.precips_size_grid, sol.z(:, k))`, exported as a histogram | The histogram sums to the number density and the atoms in precipitates of `KROGER.DK` (exact); number per nm of radius integrates back to the number density; all bins exported | 35 s |
@@ -49,7 +49,7 @@ The Ga2O3 chemical potentials need the thermochemistry G functions (G_O2_gv, G_G
 | 17 | `E17_DK_illumination` | `KROGER.DK` with the dbt optics package: CdTe at 300 K lit for 100 s by 1e12 photons cm⁻² s⁻¹ at 2.0 eV (band-to-band generation and V_Cd, Te_Cd photoionization), then dark for 1e7 s | Generation rate equals `DK_light_rates` (1.6e16 cm⁻³ s⁻¹); steady state under the light (n = p = 1.3e13 cm⁻³, dark 5.4e5); neutral; returns to the dark equilibrium to 2e-8 | 4 s |
 | 18 | `E18_DK_implantation` | `KROGER.DK`: 1e17 cm⁻³ Te implanted as Te_i⁰ into closed CdTe at 900 K (1e14 cm⁻³ s⁻¹ for 1000 s) with 1e12 cm⁻³ seed precipitates | Te added = dose to 5e-9; Cd unchanged (8e-16); neutral; all but 2e-6 of the implanted Te ends up in the precipitates (mean radius 9.4 nm) | 50 s |
 
-## E11: D3RP at long times against KROGER equilibrium
+## E11: KROGER.D3RP1D at long times against KROGER equilibrium
 
 Setup: a 10 µm β-Ga2O3 wafer with 1e18 cm⁻³ Sn, pO2 = 1 atm on both faces, 1273 K. It starts from a full quench from 2073 K and runs to 1e7 s (427 steps, about 140 s). The centre node is compared with three KROGER solves on the same database, carriers and band parameters:
 
@@ -61,7 +61,7 @@ Setup: a 10 µm β-Ga2O3 wafer with 1e18 cm⁻³ Sn, pO2 = 1 atm on both faces, 
 
 So the centre is in equilibrium in every respect except one. About 4.5e14 cm⁻³ of O vacancies quenched in from 2073 K remain, mostly bound in the immobile V_Ga1,ib–V_O1 complex (4.6e14 against 2.3e12 at equilibrium), with free V_O1 200 times its ambient value. The O interstitials diffuse fast (1.1e-7 cm²/s), so they stay at the surface value, which is 200 times their local Frenkel equilibrium with this V_O excess. Their recombination with V_O is the only path that removes the excess: 8e3 cm⁻³/s, a time scale of 5.5e10 s. That is what the script prints.
 
-The run stops at 1e7 s for a practical reason. Past about 1e8 s, D3RP cannot take steps longer than about 1e7 s. With dt ≥ 1e7 s the chord/Newton iteration diverges even with a fresh Jacobian, so the step is cut back again and again. Reaching the full equilibrium (≥ 1e12 s) would take millions of steps. Global convergence for very long steps needs a residual line search or a switch to a steady-state solve. Not done yet.
+The run stops at 1e7 s for a practical reason. Past about 1e8 s, KROGER.D3RP1D cannot take steps longer than about 1e7 s. With dt ≥ 1e7 s the chord/Newton iteration diverges even with a fresh Jacobian, so the step is cut back again and again. Reaching the full equilibrium (≥ 1e12 s) would take millions of steps. Global convergence for very long steps needs a residual line search or a switch to a steady-state solve. Not done yet.
 
 ## E12: CdTe denuded zone
 
@@ -81,4 +81,4 @@ The Te_i escape to the surface and the precipitates within about 10 µm dissolve
 
 - **The V_Ga1,ib–V_O1 complex is the slowest part of Ga2O3 equilibration.** It does not diffuse and holds most of the excess O vacancies. In E06(B), with sinks 10 nm away, it keeps its 1273 K content (2.3e12 against 3.3e10 at equilibrium at 1000 K) while every mobile species is at equilibrium. In E11 it is the reservoir that only O-interstitial recombination can empty.
 - `glp_simplex: unable to recover undefined or non-optimal solution` in E03 (Octave only) is glpk reporting the infeasible LP that the example sets up on purpose.
-- Octave prints `lu: function may fail when called with less than 4 output arguments and a sparse input` during D3RP runs. It does not apply to MATLAB and does not affect the result.
+- Octave prints `lu: function may fail when called with less than 4 output arguments and a sparse input` during KROGER.D3RP1D runs. It does not apply to MATLAB and does not affect the result.

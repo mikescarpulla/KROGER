@@ -1,6 +1,6 @@
 function isLeftOut = KROGER_kinetic_defects_left_out(kinetic_defects, excluded_defect_names)
-% The defects of a kinetic problem (KROGER.SQ, KROGER.DK, D3RP) that the
-% KROGER main window leaves out.  A kinetic database can name its defects
+% The defects of a kinetic problem (KROGER.SQ, KROGER.DK, KROGER.D3RP1D)
+% that the KROGER main window leaves out.  A kinetic database can name its defects
 % differently from the 0D database the main window uses (the Ga2O3 D3RP
 % database has V_{Ga1} for the V_{GaI} of the Varley database); databases
 % built with defects_db_add_defect keep the 0D name in defect_source_names.

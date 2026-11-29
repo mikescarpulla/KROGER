@@ -1,5 +1,5 @@
 %% D3RP_Set_Solver_Defaults.m
-% Default time-integration and Newton controls of the D3RP solver (any
+% Default time-integration and Newton controls of KROGER.D3RP1D (any
 % material).  Run it before changing individual entries in a scenario script.
 
 % time integration and Newton controls
