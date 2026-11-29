@@ -160,7 +160,13 @@ while t < t_end*(1 - 1e-12)
     for it = 1:sv.newton_maxit
         if refresh
             [F, Jm] = D3RP_assemble(ynew, model, conditions, mesh, bcL, bcR, ts, true);
-            [LL, UU, PP] = lu(Jm);    % node-major ordering is banded: no column permutation (least fill)
+            % the rows are equilibrated (largest entry 1) before the LU: the
+            % Jacobian is badly conditioned (fast reactions next to slow
+            % transport), and without it the updates of the potential are
+            % inaccurate and Newton diverges for steps of ~1 ms and longer.
+            % The node-major ordering is banded: no column permutation.
+            row_scale = 1./full(max(abs(Jm), [], 2));
+            [LL, UU, PP] = lu(spdiags(row_scale, 0, numel(row_scale), numel(row_scale))*Jm);
             nFact = nFact + 1;
             refresh = false;
             haveLU = true;
@@ -179,7 +185,7 @@ while t < t_end*(1 - 1e-12)
         % limited, convergence test), so MATLAB's near-singular warning, which
         % otherwise floods the command window thousands of times, is silenced
         warning_state = warning('off', 'MATLAB:nearlySingularMatrix');
-        dy = -(UU\(LL\(PP*F)));
+        dy = -(UU\(LL\(PP*(row_scale.*F))));
         warning(warning_state);
         bad = any(~isfinite(dy));
         if bad
@@ -203,9 +209,19 @@ while t < t_end*(1 - 1e-12)
         wpre = cpre./(cpre + sv.atol_conc);
         dyU = dy(isU);
         clippedU = any((abs(dyU) > sv.du_limit) & (wpre > 1e-6));
+        clipped = clippedU || (dp > sv.dphi_limit);
+        % a step from a reused (chord) factorization that would have to be
+        % clipped is not applied: the Jacobian is nearly singular, so the
+        % factorization of a slightly different state can give a step that
+        % is wrong by orders of magnitude, and applying it clipped leads to
+        % limit cycles.  The Jacobian is refreshed and the step recomputed.
+        reusedJacobian = ~justFactored;
+        if clipped && reusedJacobian
+            refresh = true;
+            continue
+        end
         dy(isU) = max(min(dyU, sv.du_limit), -sv.du_limit);
         dy(isPhi) = max(min(dy(isPhi), sv.dphi_limit), -sv.dphi_limit);
-        clipped = clippedU || (dp > sv.dphi_limit);
         yold = ynew;
         ynew = ynew + dy;
         ynew(isU) = max(min(ynew(isU), sv.u_max), wmin);

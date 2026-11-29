@@ -6,19 +6,20 @@
 %   (a) the centre has stopped changing;
 %   (b) full equilibrium with the ambient (mu_Ga, mu_O of the surfaces,
 %       the local Sn total fixed), from kinetic_equilibrium and from
-%       KROGER.EQ (Newton, Sn fixed): every family matches
-%       except the O-vacancy families.  Those hold O vacancies quenched in
-%       from 2073 K, mostly bound in the immobile V_Ga1,ib-V_O1 complex,
-%       which relax on a 1e10-1e11 s time scale (dissociation of the
-%       complex and out-diffusion of the few free V_O).
+%       KROGER.EQ (Newton, Sn fixed): the families without V_O are close
+%       (a few percent).  O vacancies quenched in from 2073 K remain,
+%       mostly bound in the immobile V_Ga1,ib-V_O1 complex (~1.6e16 cm^-3,
+%       200 times its equilibrium value); they relax on a ~1e13 s time
+%       scale, and their charge shifts EF and the other families slightly.
 %   (c) local equilibrium at the local composition: KROGER.EQ
 %       with the Ga, O and Sn totals of the centre fixed (fixed-composition
-%       Newton).  Every species matches, including the O-vacancy families,
-%       except the O interstitials: fast diffusion (D = 1.1e-7 cm^2/s)
-%       holds them at the surface value, 200 times above local Frenkel
-%       equilibrium with the excess V_O.  Their recombination with the
-%       V_O released by the complexes is what slowly drains the quenched-in
-%       vacancies; the script prints the resulting time scale.
+%       Newton).  Every species matches, including the complexes and free
+%       V_O1, except the families held at their surface value by
+%       diffusion: the O interstitials (D = 1.1e-7 cm^2/s), and V_O2 and
+%       V_O3, which no local reaction produces (no complex holds them and
+%       no reaction converts V_O1 into them).  The recombination of O
+%       interstitials with the V_O released by the complexes is what slowly
+%       drains the quenched-in vacancies; the script prints the time scale.
 
 clear
 clc
@@ -60,14 +61,18 @@ eqk = kinetic_equilibrium(model, conditions, T, mu, iSn, Sn_mid);
 dEF_mid = P.EC(end) - P.EFn(end);
 fprintf('\n(a) kinetic_equilibrium at the centre (Sn = %.4e cm^-3)\n', Sn_mid);
 fprintf('    Ec - EF: KROGER.D3RP1D %.6f eV, equilibrium %.6f eV\n', dEF_mid, model.bands.Ec - eqk.EF);
-report_check('|Ec - EF| difference (eV)', abs(dEF_mid - (model.bands.Ec - eqk.EF)), 1e-4);
+% the O vacancies quenched in from 2073 K that are still present (mostly in
+% the charged V_Ga1,ib-V_O1 complex, ~1.6e16 cm^-3 at 1e7 s) shift the
+% charge balance, so the centre is only close to the ambient equilibrium:
+% loose tolerances here; the tight comparison is (c)
+report_check('|Ec - EF| difference (eV)', abs(dEF_mid - (model.bands.Ec - eqk.EF)), 2e-3);
 slowFam = ~cellfun(@isempty, strfind(model.fam_names, 'V_{O'));
 slow = false(model.Ns, 1);
 for f = find(slowFam(:))'
     slow(model.fam_members{f}) = true;
 end
 fastBig = big & ~slow(:);
-report_check('max |ln(c_D3RP/c_eq)|, families without V_O (c > 1e8)', max(abs(log(c_mid(fastBig)./eqk.c(fastBig)))), 1e-2);
+report_check('max |ln(c_D3RP/c_eq)|, families without V_O (c > 1e8)', max(abs(log(c_mid(fastBig)./eqk.c(fastBig)))), 5e-2);
 
 %% (b) the KROGER engine on the same database and carriers
 S = load(fullfile('..', 'D3RP', 'Ga2O3_D3RP_defects_11262026.mat'));
@@ -108,9 +113,9 @@ c_mid_cs = c_mid(model.cs_map(1:kdb.num_cs));
 bigK = c_mid_cs > 1e8;
 fprintf('\n(b) KROGER KROGER.EQ (Newton, Sn fixed): %d iterations\n', eqK.newton_iterations);
 fprintf('    Ec - EF: KROGER.D3RP1D %.6f eV, KROGER.EQ %.6f eV\n', dEF_mid, model.bands.Ec - eqK.EFn);
-report_check('|Ec - EF| difference KROGER.D3RP1D vs KROGER.EQ (eV)', abs(dEF_mid - (model.bands.Ec - eqK.EFn)), 1e-4);
+report_check('|Ec - EF| difference KROGER.D3RP1D vs KROGER.EQ (eV)', abs(dEF_mid - (model.bands.Ec - eqK.EFn)), 2e-3);
 fastK = bigK & ~slow(model.cs_map(1:kdb.num_cs));
-report_check('max |ln(c_D3RP/c_KROGER)|, families without V_O (c > 1e8)', max(abs(log(c_mid_cs(fastK)./eqK.cs(fastK)'))), 1e-2);
+report_check('max |ln(c_D3RP/c_KROGER)|, families without V_O (c > 1e8)', max(abs(log(c_mid_cs(fastK)./eqK.cs(fastK)'))), 5e-2);
 report_check('KROGER vs kinetic_equilibrium: max |ln ratio|', max(abs(log(eqk.c(model.cs_map(bigK)) ./ eqK.cs(bigK)'))), 1e-8);
 
 %% (c) local equilibrium at the local Ga, O and Sn content
@@ -125,15 +130,20 @@ eqL = KROGER.EQ(kl, kdb);
 fprintf('\n(c) KROGER with the centre Ga, O, Sn defect totals fixed (%.3e, %.3e, %.3e cm^-3): %d Newton iterations\n', tot_mid(iGa), tot_mid(iO), tot_mid(iSn), eqL.newton_iterations);
 fprintf('    mu_Ga, mu_O: local %.4f, %.4f eV; ambient %.4f, %.4f eV\n', eqL.mu(iGa), eqL.mu(iO), mu_Ga, mu_O);
 report_check('|Ec - EF| difference KROGER.D3RP1D vs local equilibrium (eV)', abs(dEF_mid - (model.bands.Ec - eqL.EFn)), 1e-4);
+% families held at their surface value by diffusion: the O interstitials
+% (fast), and the O vacancies on the sites that no local reaction fills
+% (no complex holds V_O2 or V_O3, and no reaction converts V_O1 into them);
+% local equilibrium, with one mu_O for every O site, does not apply to them
 oiFam = ~cellfun(@isempty, strfind(model.fam_names, 'O_{i}'));
-oi = false(model.Ns, 1);
-for f = find(oiFam(:))'
-    oi(model.fam_members{f}) = true;
+heldFam = oiFam(:) | strcmp(model.fam_names(:), 'V_{O2}') | strcmp(model.fam_names(:), 'V_{O3}');
+held = false(model.Ns, 1);
+for f = find(heldFam)'
+    held(model.fam_members{f}) = true;
 end
-notOi = bigK & ~oi(model.cs_map(1:kdb.num_cs));
-report_check('max |ln(c_D3RP/c_local)|, all but O_i families (c > 1e8)', max(abs(log(c_mid_cs(notOi)./eqL.cs(notOi)'))), 1e-2);
-isOi = bigK & oi(model.cs_map(1:kdb.num_cs));
-fprintf('    O_i families: KROGER.D3RP1D / local equilibrium = %s (ambient equilibrium: %s)\n', mat2str((c_mid_cs(isOi)./eqL.cs(isOi)')', 3), mat2str((c_mid_cs(isOi)./eqK.cs(isOi)')', 4));
+notHeld = bigK & ~held(model.cs_map(1:kdb.num_cs));
+report_check('max |ln(c_D3RP/c_local)|, all but O_i, V_O2, V_O3 (c > 1e8)', max(abs(log(c_mid_cs(notHeld)./eqL.cs(notHeld)'))), 1e-2);
+isHeld = bigK & held(model.cs_map(1:kdb.num_cs));
+fprintf('    O_i, V_O2, V_O3 chargestates: KROGER.D3RP1D / local equilibrium = %s (/ ambient equilibrium: %s)\n', mat2str((c_mid_cs(isHeld)./eqL.cs(isHeld)')', 3), mat2str((c_mid_cs(isHeld)./eqK.cs(isHeld)')', 4));
 
 %% the families at the centre
 fprintf('\nlargest families and the O-vacancy families at the centre (cm^-3)\n');

@@ -20,7 +20,10 @@ conditions.solver.newton_floor = 1e-5;    % accept when a fresh-Jacobian update 
 conditions.solver.newton_slow = 15;       % do not grow dt after a step that needed more iterations than this
 conditions.solver.du_limit = 5;         % max change of ln(c) per Newton update
 conditions.solver.dphi_limit = 20;      % max change of psi/kBT per Newton update
-conditions.solver.c_shift = 1;         % c0 in the variables w = ln(c + c0) (cm^-3)
+conditions.solver.c_shift = 1e3;       % c0 in the variables w = ln(c + c0) (cm^-3); far below
+                                        % atol_conc.  Species below c0 behave almost linearly in w, so
+                                        % Newton converges for trace species (with c0 = 1 it cycles on
+                                        % species at 1-1000 cm^-3, e.g. O_i in Ga2O3 at long times)
 conditions.solver.u_max = log(1e26);
 conditions.solver.conservation_fixer = 'On'; % keep exact totals of elements that cannot leave (e.g. dopants)
 conditions.solver.verbose = 1;
