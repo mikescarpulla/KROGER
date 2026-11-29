@@ -27,7 +27,7 @@ function rl = rxns_add(rl, reac, prod, rate_type, par, name, category)
 %   name       : label of the reaction (optional)
 %   category   : 'SRH_e', 'SRH_h', 'band_to_band', 'interband',
 %                'self_trapping', 'polaron_recombination', 'relaxation',
-%                'complex', 'frenkel', 'user' (default)
+%                'complex', 'frenkel', 'complex_frenkel', 'user' (default)
 if nargin < 5
     par = struct();
 end

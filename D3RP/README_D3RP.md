@@ -89,20 +89,26 @@ CdTe case: `D3RP_CdTe_Te_precipitates_example.m` (Te precipitates; placeholder p
 - **Tensors.** The database gives each diffusion tensor in the orthonormal crystal frame e₁ = a*, e₂ = b, e₃ = c (`core/crystal_direction_vector.m`; the lattice constants are in `conditions`). Its principal values are D_i(T) ∝ P_i·exp(−E_i/kT) (`cs_D_axes_prefactor`, `cs_D_axes_Eact`). The scale comes from `cs_Do`, `cs_Emigration`, which give D along `cs_D_reference_direction` n_ref: D_i = D_ref·s_i/Σ_j n_ref,j²·s_j.
 - **Only ratios of computed diffusivities enter.** First-principles diffusivities (master equations of the hop network, Lee, Varley, Scarpulla and Ertekin) are self-diffusivities: the hop-network diffusivity times a defect concentration from DFT formation enthalpies alone. That concentration is the same for every direction at a given T, so it cancels in P_i and E_i, while the absolute values are not used: KROGER computes the concentrations (with vibrational entropy, the Fermi level and the ambient), and the scale comes from the database D. With the 'Quantum' per-atom vibrational term every configuration of a defect gets the same vibrational free energy, so the relative populations inside the hop network, and with them the ratios, are those of the DFT enthalpies.
 - **Fluxes** use D_depth = n·D·n along the depth direction n: in a laterally uniform wafer the gradient is along n, and the lateral flux components have no divergence.
-- **Reactions** are 3D. A sink of radius r_c in an anisotropic medium becomes, after the scaling x_i → x_i/√D_i, an ellipsoid, so the diffusion-limited rate is k = 4π r_c D_cap with D_cap = √(D₁D₂D₃)/R_F(1/D₁, 1/D₂, 1/D₃) (R_F: Carlson elliptic integral; `core/diffusion_capture_coefficient.m`). A pair reacts with D_cap of the sum of the two tensors; equal principal values give back D_A + D_B. A quasi-1D diffuser explores the volume slowly: V_Ga at 1273 K has D_c = 1.1e-7 but D_cap = 2.1e-9 cm²/s. The Coulomb factor uses the isotropic Coulomb energy at r_c (an approximation).
-- **Not included.** The off-diagonal a*–c element (not reported for V_Ga and Ga_i). It is bounded by |D₁₃| ≤ √(D₁₁D₃₃); `examples/E19_diffusion_direction_Ga2O3.m` prints the resulting uncertainty of D_depth: a few % for V_Ga, up to ~40 % for Ga_i along (−201), and up to ~2× for O_i and the V_Ga–Sn_Ga pair along (001) and (−201), whose a* and c values are nearly equal. Carrier mobilities and ε stay isotropic.
+- **Reactions** are 3D. A sink of radius r_c in an anisotropic medium becomes, after the scaling x_i → x_i/√D_i, an ellipsoid, so the diffusion-limited rate is k = 4π r_c D_cap with D_cap = √(D₁D₂D₃)/R_F(1/D₁, 1/D₂, 1/D₃) (R_F: Carlson elliptic integral; `core/diffusion_capture_coefficient.m`). A pair reacts with D_cap of the sum of the two tensors; equal principal values give back D_A + D_B. A quasi-1D diffuser explores the volume slowly: V_Ga at 1273 K has D_c = 1.1e-7 but D_cap = 1.0e-9 cm²/s, and O_i⁰ has D_b = 2.7e-4 but D_cap = 3.5e-6 cm²/s. The Coulomb factor uses the isotropic Coulomb energy at r_c (an approximation).
+- **Not included.** The off-diagonal a*–c element (not reported for V_Ga and Ga_i). It is bounded by |D₁₃| ≤ √(D₁₁D₃₃); `examples/E19_diffusion_direction_Ga2O3.m` prints the resulting uncertainty of D_depth: a few % for V_Ga, up to ~40 % for Ga_i along (−201), and up to ~2× for O_i along (001) and (−201), whose a* and c values are nearly equal. Carrier mobilities and ε stay isotropic.
 - `'Off'` (the default when the field is missing; the CdTe setups) makes every tensor isotropic: D = `cs_Do`·exp(−`cs_Emigration`/kT) everywhere, bit-identical to the isotropic program.
 
 The Ga₂O₃ tensors (at 1273 K; ratios to the (001) value; `E19` prints the full table at 1273 and 1373 K):
 
 | defect | tensor source | reference (database D) | [010] | (001) | (−201) |
 |---|---|---|---|---|---|
-| V_Ga (all configurations and charge states) | Lee et al., V_Ga³⁻ | c, E_m = 1.0 eV | 3.6e-4 | 1 | 0.69 |
+| V_Ga (all configurations and charge states) | Lee et al., V_Ga³⁻; b axis fitted to Rock et al. (below) | c, E_m = 1.0 eV | 2.9e-6 (Lee: 3.6e-4) | 1 | 0.69 |
 | Ga_i³⁺ | Lee et al. | c, E_m = 0.8 eV | 0.21 | 1 | 0.72 |
-| O_i⁰ | McKnight, Lee, Ertekin; equal prefactors assumed | b, E_m = 1.0 eV | 2.0e3 | 1 | 0.87 |
-| O_i⁻, O_i²⁻ | same, O_i²⁻ values | b | 5.3e3 | 1 | 1.0 |
-| V_Ga–Sn_Ga pairs | Frodason et al. NEB barriers; equal prefactors assumed | (001) normal, the SIMS fit | 7.6 | 1 | 0.89 |
+| O_i⁰ | McKnight, Lee, Ertekin; equal prefactors assumed | b: their D_Oi, 0.28 eV | 2.0e3 | 1 | 0.87 |
+| O_i⁻, O_i²⁻ | same, O_i²⁻ values | b: their D_Oi, 0.24 eV | 5.3e3 | 1 | 1.0 |
+| V_Ga–Sn_Ga pairs | isotropic: Frodason's (001) fit and Rock's [010] values agree within 0.5–1.5× | (001) normal, the SIMS fit | 1 | 1 | 1 |
 | V_O, other complexes, Sn_Ga | no data: isotropic | — | 1 | 1 | 1 |
+
+**Experiments over computed ratios.** Where a measurement constrains a diffusivity, it is weighted above the computed tensors (`examples/E20_vacancy_diffusion_vs_experiments.m` repeats the comparison and the fit):
+
+- **V_Ga–Sn_Ga pairs.** Frodason et al. fit D = 0.2·exp(−3.0 eV/kT) to SIMS on a (001) substrate; Rock et al. measured the vacancy diffusivity along [010] in Sn-doped (010) wafers (4e-13, 4e-13, 1.3e-12 cm²/s at 1000, 1050, 1100 °C, linear reaction-diffusion model, described as time-averaged lower bounds) and found it close to the pair D. The two directions agree within 0.5–1.5×, so the pair tensor is isotropic. (The NEB barriers with equal prefactors would have made [010] 7.6× faster.)
+- **Free V_Ga along b.** In KROGER equilibrium at Rock's conditions (Sn 4e18 cm⁻³, 1 atm O₂) 25–39 % of the V_Ga are free. Lee's b/c ratio then makes the effective [010] vacancy diffusivity, Σ D·c/Σ c over the V_Ga-containing species (fast exchange between free and paired), 25–50× larger than Rock's values. The b-axis prefactor is a weighted fit instead: Rock's values with a factor-2 uncertainty, Lee's ratio (P_b = 2.84) as a prior with a factor-100 uncertainty, and Lee's b − c activation energy (0.99 eV) kept for the temperature dependence, which the three points do not fix. The fit gives P_b = 0.023: free V_Ga move along [010] about as fast as the pairs (3.0e-13 cm²/s at 1273 K), and the effective D is 0.7–1.8× Rock's. Along c and normal to (001) the free V_Ga stay ≥ 10⁵× faster, consistent with Rock's statement that Frodason's free V_Ga are at least 10³× faster than the vacancies they measured. The fit rests on the free fraction, which follows from the binding free energies of the Varley complexes; stronger binding would allow a faster b axis.
+- **O_i** have no direct measurement. Their D along b is McKnight et al.'s isolated-interstitial diffusivity, D_Oi = 2.30e-4 (O_i⁰) and 6.33e-5 cm²/s (O_i²⁻) at 1200 K with 0.28 and 0.24 eV: a hop-network defect diffusivity without a defect concentration, so it can be used as an absolute value.
 
 **Electronic carriers** (`conditions.carrier_*`, shared with KROGER through `core/carrier_list.m`). Any number of each kind, specified as parallel vectors in `conditions`:
 
@@ -129,7 +135,7 @@ The default database contains:
 - Sn_Ga in charge states +1 and 0
 - six complexes from the Varley database: V_Ga2–Sn, V_Ga1,ib–Sn, V_Ga1,ic–Sn, Sn–V_O3, V_Ga1,ib–V_O1 and O_i–Sn
 
-In total: 66 species and 205 reactions.
+In total: 66 species and 269 reactions.
 
 **Driving forces.** Every species moves down the gradient of its own electrochemical potential:
 
@@ -209,6 +215,7 @@ The standard network (`rxns_generate`) contains:
 6. **Relaxation** of unrelaxed V_Ga into its split configurations.
 7. **Complex formation** A^qa + B^qb ⇌ AB^(qa+qb) for all charge combinations with at least one mobile partner, diffusion limited.
 8. **Frenkel pairs** V^q + I^q′ ⇌ (q+q′) h⁺ (or e⁻; the first band hole/electron of the list), for V_Ga/Ga_i and V_O/O_i.
+9. **Frenkel pairs inside complexes** (`complex_frenkel`) X^qx + AB^qc ⇌ A^qa + carriers: an interstitial (or vacancy) X fills the vacancy (or interstitial) B of a complex AB = A + B, the reverse of a Frenkel pair forming next to A. In Ga₂O₃: O_i + (V_Ga1,ib–V_O1) ⇌ V_Ga1,ib, O_i + (Sn_Ga–V_O3) ⇌ Sn_Ga, V_O + (O_i–Sn_Ga) ⇌ Sn_Ga, Ga_i + (V_Ga–Sn_Ga) ⇌ Sn_Ga and Ga_i + (V_Ga1,ib–V_O1) ⇌ V_O1 (64 reactions, ΔG between −2.5 and −9.8 eV). qa is the chargestate of A closest to qx + qc and band carriers take the rest, so each pair of reactant chargestates has one reaction and is captured once. Without these, a vacancy held in an immobile complex can leave only by dissociation, against its binding energy (~4 eV for V_Ga1,ib–V_O1).
 
 ### Carrier capture: cross section or diffusion limited?
 
@@ -342,7 +349,7 @@ The profiles gain the fields `precips_number`, `precips_units` and `precips_mean
 | Field | Size | Meaning |
 |---|---|---|
 | `num_rxns`, `format_version` | scalar | |
-| `rxn_names`, `rxn_category`, `notes` | N×1 cell | label; 'SRH_e', 'SRH_h', 'band_to_band', 'interband', 'self_trapping', 'polaron_recombination', 'relaxation', 'complex', 'frenkel', 'user' |
+| `rxn_names`, `rxn_category`, `notes` | N×1 cell | label; 'SRH_e', 'SRH_h', 'band_to_band', 'interband', 'self_trapping', 'polaron_recombination', 'relaxation', 'complex', 'frenkel', 'complex_frenkel', 'user' |
 | `reactant_names`, `reactants`, `r_stoich` | N×k_r | species names (authoritative), their indices, stoichiometric coefficients |
 | `product_names`, `products`, `p_stoich` | N×k_p | same for products; k_p ≥ 1 so the SQ-draft N×1 layout still fits |
 | `rate_type` | N×1 cell | 'diffusion', 'SRH' or 'arrhenius' |
@@ -402,10 +409,11 @@ Per defect:
 | E_m(V_Ga) | 1.0 eV along c (Frodason et al. PRB 107, 024109 (2023): 0.97 eV [001], 2.08 eV [100]/[010]); other directions from the tensor | defect DB builder |
 | E_m(Ga_i³⁺) | 0.8 eV along c (same paper: 0.72–1.02 eV) | defect DB builder |
 | E_m(V_O) | 2.0 eV, isotropic | defect DB builder |
-| E_m(O_i) | 1.0 eV along b (the fast axis; McKnight et al. compute ~0.25 eV there) | defect DB builder |
-| prefactor ratios of the O_i and V_Ga–Sn_Ga tensors | 1 (only plotted, or not computed) | defect DB builder |
+| O_i a*/c prefactors relative to b | 1 (only plotted by McKnight et al.) | defect DB builder |
+| O_i⁻ diffusion | the O_i²⁻ values | defect DB builder |
 | Sn_Ga | immobile: Sn moves only within V_Ga–Sn_Ga pairs | defect DB builder |
-| V_Ga–Sn_Ga pairs | D = 0.2·exp(−3.0 eV/kT) cm²/s normal to (001) for every configuration and charge state (Frodason et al. APL Mater. 11, 041121 (2023): fit to SIMS on a (001) substrate at 1050–1250 °C, 3.0 ± 0.4 eV; NEB barriers of the complex 3.42 [100], 3.15 [010], 3.37 eV [001], used for the tensor with equal prefactors). At 1000–1100 °C the (001) value is within 2× of the vacancy diffusivity Rock et al. (APL Mater. 12, 081101 (2024)) measured along [010] in Sn-doped material; the NEB tensor makes the [010] value 7.6× (1273 K) the (001) value, which would put it 5–9× above Rock's | defect DB builder |
+| V_Ga–Sn_Ga pairs | D = 0.2·exp(−3.0 eV/kT) cm²/s, isotropic, for every configuration and charge state (Frodason et al. APL Mater. 11, 041121 (2023): fit to SIMS on a (001) substrate at 1050–1250 °C, 3.0 ± 0.4 eV). At 1000–1100 °C it is within 0.5–1.5× of the vacancy diffusivity Rock et al. (APL Mater. 12, 081101 (2024)) measured along [010] in Sn-doped material | defect DB builder |
+| free V_Ga along b | P_b = 0.023 relative to c: fit to Rock's [010] values (see above) | defect DB builder |
 | other complexes | immobile | defect DB builder |
 | σ (SRH) | attractive 10⁻¹⁴, neutral 10⁻¹⁵, repulsive 10⁻¹⁷·100^−(\|q\|−1) cm². The attractive hole value exceeds the hole diffusion limit at 1000 °C (see above) | `rxns_default_sigma`, reaction DB builder |
 | V_Ga relaxation barrier | 0.5 eV | reaction DB builder |
@@ -429,9 +437,11 @@ The species order of `C` and the family order of `Cfam` are those of `kinetic_sp
   - Miller indices → directions: [010] = (010) normal = b; the (001) normal is 13.83° (β − 90°) from c; [102] lies in the (−201) plane; the (001)/(−201) angle (50.02°) matches the monoclinic interplanar-angle formula.
   - The capture diffusivity equals the ellipsoid-capacitance integral to 2e-16 and the closed-form capacitances of prolate and oblate spheroids (one or two slow axes).
   - n_ref·D·n_ref along each reference direction gives back the database D exactly.
-  - With `diffusion_anisotropy_flag = 'Off'` the network (205 reactions: kf, kb, D) is bit-identical to the isotropic program. With 'On', 90 diffusion-limited rate constants fall, by up to 113× (O_i²⁻).
+  - With `diffusion_anisotropy_flag = 'Off'` the network (then 205 reactions: kf, kb, D) was bit-identical to the isotropic program on the same database.
   - `kinetic_network_at_T` equals a fresh build in all 48 numeric fields of the model and its reactions (`E05`).
-  - `E11` along (001) passes every check (449 steps). The O interstitials are slower normal to (001) and capture slowly, so the quenched-in O vacancies drain on a ~6e14 s time scale instead of ~6e12 s.
+  - `E11` along (001) passes every check (453 steps).
+- **Frenkel pairs inside complexes** (`complex_frenkel`, 64 reactions). Regenerating the reaction database reproduces the previous 205 reactions exactly. In `E11` the O interstitials now fill the O vacancies of V_Ga1,ib–V_O1 from the surfaces; the healed layer is supply-limited (O_i ~4e7 cm⁻³ in 1 atm O₂, n-type): 0.25 µm deep after 1e7 s normal to (001), the whole 10 µm wafer by ~1e6 s along [010].
+- **Experiment-weighted diffusion** (`examples/E20_vacancy_diffusion_vs_experiments.m`): the pair D normal to (001) equals Frodason's fit; the effective [010] vacancy D is 0.69, 1.76 and 1.26 × Rock's values at 1000, 1050 and 1100 °C.
 
 - After the reaction layer moved to `core` (generic names, current database field names) and precipitate support was added, the full 1 h Ga₂O₃ anneal is bit-identical to the previous release (517 steps, growth 1.38743904 nm), as are the rate constants and the QFL tests.
 

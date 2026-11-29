@@ -11,18 +11,22 @@
 %       KROGER.EQ (Newton, Sn fixed): the families without V_O are close
 %       (a few percent).  O vacancies quenched in from 2073 K remain,
 %       mostly bound in the immobile V_Ga1,ib-V_O1 complex (~1.6e16 cm^-3,
-%       200 times its equilibrium value); they relax on a ~6e14 s time
-%       scale, and their charge shifts EF and the other families slightly.
+%       200 times its equilibrium value), and their charge shifts EF and
+%       the other families slightly.  O interstitials from the surfaces
+%       fill them (O_i + V_Ga1,ib-V_O1 -> V_Ga1,ib), but O_i are scarce
+%       (~4e7 cm^-3 in equilibrium with 1 atm O2 in this n-type wafer,
+%       mostly O_i^2-, which the negative complex repels) and fast only
+%       along b.  Normal to (001) a healed layer therefore grows from each
+%       surface, limited by the O_i supply: ~0.25 um at 1e7 s; the script
+%       prints its depth and when it would reach the centre (~4e9 s).  In a
+%       (010) wafer the O_i move along b and the whole 10 um heal by ~1e6 s.
 %   (c) local equilibrium at the local composition: KROGER.EQ
 %       with the Ga, O and Sn totals of the centre fixed (fixed-composition
-%       Newton).  Every species matches, including the complexes and free
-%       V_O1, except the families held at their surface value by
-%       diffusion: the O interstitials (D = 5.6e-11 cm^2/s normal to (001);
-%       they diffuse fast only along b, 1.1e-7 cm^2/s), and V_O2 and
-%       V_O3, which no local reaction produces (no complex holds them and
-%       no reaction converts V_O1 into them).  The recombination of O
-%       interstitials with the V_O released by the complexes is what slowly
-%       drains the quenched-in vacancies; the script prints the time scale.
+%       Newton).  Every species matches, including the complexes, free V_O1
+%       and the O interstitials (consumed by the complexes before they reach
+%       the centre), except V_O2 and V_O3: they diffuse in from the surfaces
+%       and stay near their surface value, because the scarce O_i are the
+%       only local reaction partners that relate them to V_O1.
 
 clear
 clc
@@ -133,10 +137,11 @@ eqL = KROGER.EQ(kl, kdb);
 fprintf('\n(c) KROGER with the centre Ga, O, Sn defect totals fixed (%.3e, %.3e, %.3e cm^-3): %d Newton iterations\n', tot_mid(iGa), tot_mid(iO), tot_mid(iSn), eqL.newton_iterations);
 fprintf('    mu_Ga, mu_O: local %.4f, %.4f eV; ambient %.4f, %.4f eV\n', eqL.mu(iGa), eqL.mu(iO), mu_Ga, mu_O);
 report_check('|Ec - EF| difference KROGER.D3RP1D vs local equilibrium (eV)', abs(dEF_mid - (model.bands.Ec - eqL.EFn)), 1e-4);
-% families held at their surface value by diffusion: the O interstitials
-% (fast), and the O vacancies on the sites that no local reaction fills
-% (no complex holds V_O2 or V_O3, and no reaction converts V_O1 into them);
+% families held near their surface value by diffusion: V_O2 and V_O3,
+% whose only local reaction partners are the scarce O interstitials, so
 % local equilibrium, with one mu_O for every O site, does not apply to them
+% (the O interstitials are left out of the check as well: they are below
+% the 1e8 cm^-3 threshold at the centre, where the complexes consume them)
 oiFam = ~cellfun(@isempty, strfind(model.fam_names, 'O_{i}'));
 heldFam = oiFam(:) | strcmp(model.fam_names(:), 'V_{O2}') | strcmp(model.fam_names(:), 'V_{O3}');
 held = false(model.Ns, 1);
@@ -166,11 +171,27 @@ for k = show(:)'
     fprintf('  %-26s %11.4e %11.4e %11.4e\n', model.fam_names{k}, fam(k, 1), fam(k, 2), fam(k, 3));
 end
 
-%% time scale of the remaining relaxation: O Frenkel recombination
+%% time scale of the remaining relaxation: O Frenkel recombination, free
+%% (O_i + V_O) and inside complexes (O_i + V_Ga-V_O, O_i + Sn_Ga-V_O,
+%% V_O + O_i-Sn_Ga); each removes one O vacancy
 lnm = log(c_mid);
 [del, ~] = carrier_degeneracy(lnm(model.icar) - model.lnN(model.icar), model.car_is_band, model.car_degen, conditions);
 [~, ~, rate] = kinetic_reaction_rates(model.rx, c_mid, lnm, del);
-isFr = strcmp(model.rx.category(:), 'frenkel') & ~cellfun(@isempty, strfind(model.rx.label(:), 'O_{i}'));
+isFrenkelCategory = strcmp(model.rx.category(:), 'frenkel') | strcmp(model.rx.category(:), 'complex_frenkel');
+isFr = isFrenkelCategory & ~cellfun(@isempty, strfind(model.rx.label(:), 'O_{i}'));
 net_Fr = sum(rate(isFr));
 VO_excess = sum(fam(slowFam, 1) - fam(slowFam, 2));
-fprintf('\nnet O Frenkel recombination at the centre %.2e cm^-3/s; O vacancies in excess %.2e cm^-3 -> time scale %.1e s\n', net_Fr, VO_excess, VO_excess/net_Fr);
+fprintf('\nnet O Frenkel recombination (free and in complexes) at the centre %.2e cm^-3/s; O vacancies in excess %.2e cm^-3\n', net_Fr, VO_excess);
+
+%% the O vacancies are drained from the surfaces: the O_i that diffuse in
+%% fill the V_O of the complexes as fast as they arrive, so a front moves in
+%% (parabolically: it is limited by the O_i supply D*c at the surface)
+complexFam = strcmp(model.fam_names(:), 'V_{Ga1,ib}-V_{O1}');
+complexMembers = model.fam_members{find(complexFam, 1)};
+complex_profile = sum(P.C(:, complexMembers), 2);
+x_um = P.x_um(:);
+iHalf = find(complex_profile > 0.5*complex_profile(end), 1);
+x_front = x_um(iHalf);
+x_centre = x_um(end);
+fprintf('V_Ga1,ib-V_O1 healed (below half its centre value) to %.3f um from the surface at %.1e s;\n', x_front, sol.t(end));
+fprintf('a parabolic front reaches the centre (%.2f um) after about %.1e s\n', x_centre, sol.t(end)*(x_centre/x_front)^2);

@@ -51,7 +51,13 @@ D0_def = 1e-3;     % cm2/s, ~ a^2*nu0/6 with a ~ 3 A, nu0 ~ 1e13 s-1
 Em_VGa = 1.0;      % Frodason et al. PRB 107, 024109 (2023): 0.97 eV for V_Ga^3- along [001] (2.08 eV along [100],[010])
 Em_Gai = 0.8;      % Frodason et al. (2023): 0.72-1.02 eV for Ga_i^3+ depending on direction
 Em_VO = 2.0;       % placeholder; Kyrtsos et al. PRB 95, 245202 (2017): V_O barriers ~1 eV above V_Ga on average
-Em_Oi = 1.0;       % placeholder (D along b, the fast axis; see the anisotropy below)
+% O_i: D along b (the fast axis) for O_i^0, O_i^-, O_i^2-: McKnight, Lee and
+% Ertekin, PRB 112, 024112 (2025), isolated-interstitial (defect)
+% diffusivities, which carry no defect concentration: 2.30e-4 (O_i^0) and
+% 6.33e-5 cm2/s (O_i^2-) at 1200 K with barriers 0.28 and 0.24 eV, so
+% D0 = D(1200 K)*exp(Ea/kB/1200 K).  O_i^- takes the O_i^2- values.
+D0_Oi = [3.45e-3 6.45e-4 6.45e-4];   % cm2/s, q = 0, -1, -2
+Em_Oi = [0.28 0.24 0.24];            % eV
 % Sn moves only as part of a V_Ga-Sn_Ga pair: isolated Sn_Ga is immobile and
 % the V_Ga-Sn_Ga complexes diffuse, forming from and dissociating into
 % V_Ga + Sn_Ga by reaction (Frodason et al., APL Mater. 11, 041121 (2023);
@@ -76,7 +82,18 @@ Em_VGaSn = 3.0;    % eV, same fit (3.0 +/- 0.4 eV; NEB barriers of the complex 3
 %     1.15, 0.68, 0.61 eV.  Prefactor ratios P_i follow from these.  The
 %     reference direction is c, the fast axis that Em_VGa (Frodason [001],
 %     0.97 eV) and Em_Gai describe.
-axes_prefactor_VGa = [13.2 2.84 1];
+%   V_Ga along b: experiment weighted above the computed ratio.  Rock et
+%     al. (APL Mater. 12, 081101 (2024)) measured the vacancy diffusivity
+%     along [010] in Sn-doped (010) wafers at 1000-1100 C in O2 (4e-13,
+%     4e-13, 1.3e-12 cm2/s), close to the V_Ga-Sn_Ga pair D of Frodason et
+%     al.  With the free and paired V_Ga fractions that KROGER gives for Sn
+%     4e18 in 1 atm O2 (25-39 % free), Lee's b/c ratio (P_b = 2.84) makes
+%     that effective D 25-50 times too large.  P_b = 0.023 is the best fit
+%     of Rock's three values (uncertainty a factor 2) with Lee's ratio as a
+%     prior (uncertainty a factor 100); Lee's E_b - E_c = 0.99 eV is kept for
+%     the temperature dependence, which the data do not fix.  Free V_Ga then
+%     move along b about as fast as the pairs.  examples/E20 repeats the fit.
+axes_prefactor_VGa = [13.2 0.023 1];
 axes_Eact_VGa = [0.97 0.99 0];
 axes_prefactor_Gai = [10.5 0.373 1];
 axes_Eact_Gai = [0.54 0.07 0];
@@ -84,16 +101,18 @@ reference_direction_c = '[001]';
 %   O_i: McKnight, Lee and Ertekin, PRB 112, 024112 (2025): barriers along
 %     (a*, b, c) 1.17, 0.28, 1.11 eV (O_i^0) and 1.18, 0.24, 1.18 eV
 %     (O_i^2-; used for O_i^- too).  Their prefactors are only plotted:
-%     equal prefactors are ASSUMED.  Reference direction b, the fast axis.
+%     equal prefactors are ASSUMED.  Reference direction b (D0_Oi, Em_Oi).
 axes_prefactor_Oi = [1 1 1];
 axes_Eact_Oi = [0.89 0 0.83; 0.94 0 0.94; 0.94 0 0.94];   % rows: q = 0, -1, -2
 reference_direction_b = '[010]';
-%   V_Ga-Sn_Ga: Frodason et al. (2023) NEB barriers of the complex 3.42
-%     ([100], used for a*), 3.15 ([010]) and 3.37 eV ([001]); equal
-%     prefactors ASSUMED.  Reference: the normal of the (001) substrate of
-%     their SIMS fit (D0_VGaSn, Em_VGaSn).
+%   V_Ga-Sn_Ga: isotropic, from the experiments.  Frodason's SIMS fit on a
+%     (001) substrate (D0_VGaSn, Em_VGaSn) and Rock's [010] values agree to
+%     within 0.5-1.5 times at 1000-1100 C, so the data show no anisotropy.
+%     (The NEB barriers of the complex, 3.42 [100], 3.15 [010] and 3.37 eV
+%     [001], with equal prefactors would make [010] 7.6 times faster than
+%     (001) at 1273 K.)
 axes_prefactor_VGaSn = [1 1 1];
-axes_Eact_VGaSn = [0.05 -0.22 0];
+axes_Eact_VGaSn = [0 0 0];
 reference_direction_VGaSn = '(001)';
 
 qVGa = [1 0 -1 -2 -3];
@@ -134,7 +153,7 @@ o.D_axes_Eact = axes_Eact_Gai;
 db = defects_db_add_defect(db, src, 'Ga_{i}', 'Ga_{i}', 3, o);
 
 %% O interstitial (Varley database chargestates 0, -1, -2)
-o = struct('D0', D0_def, 'Em', Em_Oi, 'note', 'O interstitial, Varley database');
+o = struct('D0', D0_Oi, 'Em', Em_Oi, 'note', 'O interstitial, Varley database');
 o.D_reference_direction = reference_direction_b;
 o.D_axes_prefactor = axes_prefactor_Oi;
 o.D_axes_Eact = axes_Eact_Oi;

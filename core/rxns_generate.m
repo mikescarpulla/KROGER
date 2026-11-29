@@ -19,6 +19,14 @@ function rl = rxns_generate(defects, conditions, gen)
 %   complex            A^qa + B^qb <-> AB^(qa+qb)    diffusion limited
 %   frenkel            V^q + I^q' <-> (q+q') h+ (or e-)   diffusion limited
 %                      (first band hole / electron of the carrier list)
+%   complex_frenkel    X^qx + AB^qc <-> A^qa + carriers   diffusion limited:
+%                      an interstitial (vacancy) X fills the vacancy
+%                      (interstitial) B of a complex AB = A + B, the reverse
+%                      of a Frenkel pair forming next to A (e.g. O_i +
+%                      (V_Ga-V_O) <-> V_Ga, Ga_i + (V_Ga-Sn_Ga) <-> Sn_Ga).
+%                      qa is the chargestate of A closest to qx + qc; the
+%                      rest goes to band holes or electrons, so each pair
+%                      X^qx, AB^qc has one reaction (one capture rate)
 %
 % gen: generation parameters (used only here; the values end up in rxns,
 % which is then the only place they are stored)
@@ -26,7 +34,7 @@ function rl = rxns_generate(defects, conditions, gen)
 %   r_capture_cm    capture radius of diffusion-limited reactions (cm)
 %   coulomb_flag    1/0, Debye-Smoluchowski factor for charged pairs
 %   complex_dissociation_flag  'DetailedBalance' or 'Eb_attempt'
-%   frenkel_flag    'On'/'Off'
+%   frenkel_flag    'On'/'Off' (Frenkel pairs, free and inside complexes)
 %   B_rad           band-to-band coefficient (cm3/s)
 %   interband_k0    rate constant of interband/intervalley transfer (s^-1)
 %   relax_Ea        barrier of unrelaxed V_Ga -> split configuration (eV)
@@ -206,43 +214,45 @@ for kd = 1:numel(sp.dsel)
     end
 end
 
+%% single-element vacancies and interstitials (Frenkel partners)
+vacancy_families = zeros(1, 0);
+interstitial_families = zeros(1, 0);
+vacancy_elements = zeros(1, 0);
+interstitial_elements = zeros(1, 0);
+for f = 1:nfam
+    d = sp.fam_dbindex(f);
+    isCx = defects.defect_is_complex(d);
+    if isCx
+        continue
+    end
+    row = dm(sp.fam_members{f}(1), :);
+    nz = find(row ~= 0);
+    isSingle = numel(nz) == 1;
+    if ~isSingle
+        continue
+    end
+    isVac = row(nz) == -1;
+    isInt = row(nz) == 1;
+    if isVac
+        vacancy_families(end+1) = f;
+        vacancy_elements(end+1) = nz;
+    elseif isInt
+        interstitial_families(end+1) = f;
+        interstitial_elements(end+1) = nz;
+    end
+end
+
 %% Frenkel pair annihilation / generation
 useFrenkel = strcmp(gen.frenkel_flag, 'On');
 if useFrenkel
-    vacF = zeros(1, 0);
-    intF = zeros(1, 0);
-    vacEl = zeros(1, 0);
-    intEl = zeros(1, 0);
-    for f = 1:nfam
-        d = sp.fam_dbindex(f);
-        isCx = defects.defect_is_complex(d);
-        if isCx
-            continue
-        end
-        row = dm(sp.fam_members{f}(1), :);
-        nz = find(row ~= 0);
-        isSingle = numel(nz) == 1;
-        if ~isSingle
-            continue
-        end
-        isVac = row(nz) == -1;
-        isInt = row(nz) == 1;
-        if isVac
-            vacF(end+1) = f;
-            vacEl(end+1) = nz;
-        elseif isInt
-            intF(end+1) = f;
-            intEl(end+1) = nz;
-        end
-    end
-    for a = 1:numel(vacF)
-        for b = 1:numel(intF)
-            sameEl = vacEl(a) == intEl(b);
+    for a = 1:numel(vacancy_families)
+        for b = 1:numel(interstitial_families)
+            sameEl = vacancy_elements(a) == interstitial_elements(b);
             if ~sameEl
                 continue
             end
-            memV = sp.fam_members{vacF(a)};
-            memI = sp.fam_members{intF(b)};
+            memV = sp.fam_members{vacancy_families(a)};
+            memI = sp.fam_members{interstitial_families(b)};
             for mv = 1:numel(memV)
                 for mi = 1:numel(memI)
                     iV = memV(mv);
@@ -252,18 +262,83 @@ if useFrenkel
                         continue
                     end
                     Qs = q(iV) + q(iI);
-                    if Qs > 0
-                        prods = repmat(names(ih), 1, Qs);
-                    elseif Qs < 0
-                        prods = repmat(names(ie), 1, -Qs);
-                    else
-                        prods = {};
-                    end
+                    prods = local_carriers(Qs, names, ie, ih);
                     par = struct('capture_radius', gen.r_capture_cm, 'coulomb_flag', gen.coulomb_flag);
                     rl = rxns_add(rl, {names{iV}, names{iI}}, prods, 'diffusion', par, sprintf('Frenkel: %s + %s -> 0', names{iV}, names{iI}), 'frenkel');
                 end
             end
         end
     end
+end
+
+%% Frenkel annihilation inside complexes: X + AB <-> A + carriers, where X
+%% is the Frenkel partner (same element, opposite sign) of the constituent B
+if useFrenkel
+    for kd = 1:numel(sp.dsel)
+        d = sp.dsel(kd);
+        isCx = defects.defect_is_complex(d);
+        if ~isCx
+            continue
+        end
+        constituent_families = zeros(1, 2);
+        for kc = 1:2
+            dc = find(strcmp(defects.defect_names, defects.defect_constituents{d, kc}));
+            isSimulated = ~isempty(dc) && sp.def_map(dc(1)) > 0;
+            if isSimulated
+                constituent_families(kc) = sp.def_map(dc(1));
+            end
+        end
+        missing = any(constituent_families == 0);
+        if missing
+            continue
+        end
+        memC = sp.fam_members{sp.def_map(d)};
+        for kept = 1:2
+            filled = 3 - kept;
+            fB = constituent_families(filled);
+            memA = sp.fam_members{constituent_families(kept)};
+            kv = find(vacancy_families == fB);
+            ki = find(interstitial_families == fB);
+            if ~isempty(kv)
+                partner_families = interstitial_families(interstitial_elements == vacancy_elements(kv(1)));
+            elseif ~isempty(ki)
+                partner_families = vacancy_families(vacancy_elements == interstitial_elements(ki(1)));
+            else
+                continue
+            end
+            for fX = partner_families(:)'
+                memX = sp.fam_members{fX};
+                for mc = 1:numel(memC)
+                    for mx = 1:numel(memX)
+                        iC = memC(mc);
+                        iX = memX(mx);
+                        isImmobile = (D(iC) + D(iX)) <= 0;
+                        if isImmobile
+                            continue
+                        end
+                        qTotal = q(iC) + q(iX);
+                        [~, ka] = min(abs(q(memA) - qTotal));
+                        iA = memA(ka);
+                        prods = [{names{iA}}, local_carriers(qTotal - q(iA), names, ie, ih)];
+                        par = struct('capture_radius', gen.r_capture_cm, 'coulomb_flag', gen.coulomb_flag);
+                        rl = rxns_add(rl, {names{iX}, names{iC}}, prods, 'diffusion', par, sprintf('complex Frenkel: %s + %s -> %s', names{iX}, names{iC}, names{iA}), 'complex_frenkel');
+                    end
+                end
+            end
+        end
+    end
+end
+end
+
+
+function prods = local_carriers(charge, names, ie, ih)
+% band holes (charge > 0) or electrons (charge < 0) that carry a charge
+% left over by a reaction
+if charge > 0
+    prods = repmat(names(ih), 1, charge);
+elseif charge < 0
+    prods = repmat(names(ie), 1, -charge);
+else
+    prods = {};
 end
 end
