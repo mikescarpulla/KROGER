@@ -27,6 +27,7 @@ db.cs_Emigration = [];
 db.cs_D_reference_direction = {};
 db.cs_D_axes_prefactor = zeros(0, 3);
 db.cs_D_axes_Eact = zeros(0, 3);
+db.cs_formation_vibrational_entropy = {};
 db.cs_diffusion_mediator_name = {};
 db.cs_is_placeholder = false(0, 1);
 db.defect_names = {};

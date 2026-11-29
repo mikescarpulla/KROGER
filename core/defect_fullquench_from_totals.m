@@ -191,7 +191,7 @@ for j = 1:num_rows  % loops over the rows of frozen defect totals, all quenched 
 
     function [dG_cs_rel] = calc_dG_cs_rel(EF_dummy)
         % formation free energy without the mu terms: dH + q*EF - T*dS_vib
-        dG_cs_rel = dummy_defects.cs_Eform + dummy_defects.cs_q * EF_dummy - vibrational_entropy_TdS(dummy_conditions.kBT_fullquench, dummy_conditions.T_fullquench, dummy_conditions, sum(dummy_defects.cs_dm,2));
+        dG_cs_rel = dummy_defects.cs_Eform + dummy_defects.cs_q * EF_dummy - defect_vibrational_TdS(dummy_defects, dummy_conditions, dummy_conditions.kBT_fullquench, dummy_conditions.T_fullquench);
     end
 
 

@@ -1,25 +1,27 @@
 %% E11_D3RP_long_time_vs_KROGER_equilibrium.m
 % A 10 um beta-Ga2O3 wafer (Sn 1e18 cm^-3), cut on (001) (the default
 % depth direction of the Ga2O3 setup, with anisotropic diffusion), is
-% annealed by KROGER.D3RP1D at 1273 K for 1e7 s, starting from a full quench
-% from 2073 K (far from equilibrium at 1273 K).  The wafer centre is then
-% compared with KROGER equilibrium solves on the same defect database and
-% carriers:
+% annealed by KROGER.D3RP1D at 1273 K in 1 atm O2 for 1e7 s, starting from
+% a full quench from equilibrium at 2073 K in 0.02 atm O2.  With the band
+% edges of the Ga2O3 setup (Eg0 = 5.1 eV, a fraction 0.40 of dEg(T) in the
+% CB, Arnab et al.) V_Ga are suppressed at 2073 K: the wafer starts with
+% 1.6e15 cm^-3 V_Ga and n close to [Sn] (Ec - EF = 0.49 eV).  During the
+% anneal V_Ga diffuse in from the surfaces (Ga leaves through them) to the
+% 1273 K equilibrium, 3.3e17 cm^-3 in all forms, which compensates the Sn
+% (Ec - EF = 1.05 eV).  The wafer centre is then compared with KROGER
+% equilibrium solves on the same defect database and carriers:
 %   (a) the centre has stopped changing;
 %   (b) full equilibrium with the ambient (mu_Ga, mu_O of the surfaces,
 %       the local Sn total fixed), from kinetic_equilibrium and from
-%       KROGER.EQ (Newton, Sn fixed): the families without V_O are close
-%       (a few percent).  O vacancies quenched in from 2073 K remain,
-%       mostly bound in the immobile V_Ga1,ib-V_O1 complex (~1.6e16 cm^-3,
-%       200 times its equilibrium value), and their charge shifts EF and
-%       the other families slightly.  O interstitials from the surfaces
-%       fill them (O_i + V_Ga1,ib-V_O1 -> V_Ga1,ib), but O_i are scarce
-%       (~4e7 cm^-3 in equilibrium with 1 atm O2 in this n-type wafer,
-%       mostly O_i^2-, which the negative complex repels) and fast only
-%       along b.  Normal to (001) a healed layer therefore grows from each
-%       surface, limited by the O_i supply: ~0.25 um at 1e7 s; the script
-%       prints its depth and when it would reach the centre (~4e9 s).  In a
-%       (010) wafer the O_i move along b and the whole 10 um heal by ~1e6 s.
+%       KROGER.EQ (Newton, Sn fixed): the families without V_O agree to a
+%       few 1e-3.  Of the O vacancies quenched in from 2073 K, 2.1e15
+%       cm^-3 remain, bound in the immobile V_Ga1,ib-V_O1 complex (30 times
+%       its equilibrium value).  O interstitials from the surfaces fill them
+%       (O_i + V_Ga1,ib-V_O1 -> V_Ga1,ib), but O_i are scarce (~4e7 cm^-3 in
+%       1 atm O2, mostly O_i^2-, which the negative complex repels) and fast
+%       only along b, so normal to (001) a healed layer grows from each
+%       surface, limited by the O_i supply; the script prints its depth
+%       (~0.6 um at 1e7 s) and when it would reach the centre.
 %   (c) local equilibrium at the local composition: KROGER.EQ
 %       with the Ga, O and Sn totals of the centre fixed (fixed-composition
 %       Newton).  Every species matches, including the complexes, free V_O1

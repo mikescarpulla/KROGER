@@ -13,6 +13,9 @@ function defects = defects_db_load(src)
 %   cs_D_reference_direction, cs_D_axes_prefactor, cs_D_axes_Eact
 %                                  shape of the diffusion tensor (default
 %                                  isotropic; core/diffusion_coefficients.m)
+%   cs_formation_vibrational_entropy  per chargestate [] or a table
+%                                  [T (K), dS_vib (kB)] (default: none, the
+%                                  per-atom estimate; core/defect_vibrational_TdS.m)
 %   cs_diffusion_mediator_name     mediator of each chargestate ('' = none);
 %                                  converted from cs_diffusion_mediator_index
 %                                  (KROGER SQ format) if only that is present
@@ -99,6 +102,21 @@ if isempty(axes_Eact)
 end
 defects.cs_D_axes_prefactor = double(axes_prefactor);
 defects.cs_D_axes_Eact = double(axes_Eact);
+
+% formation vibrational entropy vs T (core/defect_vibrational_TdS.m); none by default
+vibrational_tables = local_get(d, {'cs_formation_vibrational_entropy'});
+if isempty(vibrational_tables)
+    vibrational_tables = cell(ncs, 1);
+end
+badSize = ~iscell(vibrational_tables) || numel(vibrational_tables) ~= ncs;
+if badSize
+    error('defects_db_load: cs_formation_vibrational_entropy must be a cell with one entry per chargestate')
+end
+vibrational_tables = vibrational_tables(:);
+for k = 1:ncs
+    vibrational_tables{k} = defects_db_check_vibrational_entropy(vibrational_tables{k}, defects.cs_names{k});
+end
+defects.cs_formation_vibrational_entropy = vibrational_tables;
 
 % mediated diffusion: mediator names (KROGER SQ files store indices)
 mn = local_get(d, {'cs_diffusion_mediator_name'});

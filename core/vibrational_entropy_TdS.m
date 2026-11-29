@@ -10,8 +10,10 @@ function TdS = vibrational_entropy_TdS(kBT, T, conditions, atoms_added)
 %   '3kB'   : TdS = 3*kBT*atoms_added (classical, s = 1 per mode)
 %   'Off'   : TdS = 0
 % kBT and T must refer to the same temperature (T in K for the mode
-% occupation).  Used by KROGER.EQ, defect_fullquench_from_totals
-% and kinetic_species.
+% occupation).  This is the per-atom estimate; core/defect_vibrational_TdS.m
+% uses it for every chargestate without its own table of formation
+% vibrational entropy vs T (the function KROGER.EQ,
+% defect_fullquench_from_totals and kinetic_species call).
 isQuantum = strcmp(conditions.vib_ent_flag, 'Quantum');
 isClassical = strcmp(conditions.vib_ent_flag, '3kB');
 isOff = strcmp(conditions.vib_ent_flag, 'Off');

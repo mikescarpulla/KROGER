@@ -10,8 +10,9 @@ function sp = kinetic_species(defects, conditions, T, useAll)
 %          electron-like g = E_k, hole-like g = -E_k (delta_i = degeneracy
 %          correction: Fermi-Dirac for band carriers, lattice gas for
 %          localized carriers; core/carrier_degeneracy.m)
-%   defect chargestate: g = cs_Eform - dG_vib(T)  (KROGER vib-entropy flag;
-%          'Quantum' scaled by conditions.vibent_f_S),
+%   defect chargestate: g = cs_Eform - T*dS_vib(T)  (core/defect_vibrational_TdS.m:
+%          the chargestate's table in cs_formation_vibrational_entropy, else
+%          the KROGER per-atom estimate, 'Quantum' scaled by conditions.vibent_f_S),
 %          N = cs_tot_prefactor, D from cs_Do*exp(-cs_Emigration/kBT) and,
 %          with conditions.diffusion_anisotropy_flag = 'On', the shape of
 %          its diffusion tensor (core/diffusion_coefficients.m):
@@ -59,7 +60,7 @@ else
 end
 
 %% vibrational entropy term (same options as KROGER)
-dGvib_per_atom = vibrational_entropy_TdS(kT, T, conditions, 1);   % T*dS_vib per added atom (core/vibrational_entropy_TdS.m)
+TdS_vibrational = defect_vibrational_TdS(defects, conditions, kT, T);   % T*dS_vib of every database chargestate (core/defect_vibrational_TdS.m)
 
 %% electronic carriers (shared KROGER description: core/carrier_list.m)
 % band carriers and localized (self-trapped) carriers, in the order of
@@ -125,7 +126,7 @@ for kd = 1:numel(dsel)
         names{end+1, 1} = defects.cs_names{k};
         code(end+1, 1) = k;
         q(end+1, 1) = defects.cs_q(k);
-        g(end+1, 1) = defects.cs_Eform(k) - dGvib_per_atom*sum(defects.cs_dm(k, :));
+        g(end+1, 1) = defects.cs_Eform(k) - TdS_vibrational(k);
         lnN(end+1, 1) = log(defects.cs_tot_prefactor(k));
         D(end+1, 1) = diffusion.D_capture(k);
         D_axes(end+1, :) = diffusion.D_axes(k, :);

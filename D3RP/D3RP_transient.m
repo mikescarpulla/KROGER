@@ -91,6 +91,7 @@ dt = sv.dt0;
 nsteps = 0;
 nrej = 0;
 nfail = 0;
+nFullNewton = 0;
 consecFail = 0;
 forceBDF1 = false;
 nPosRetry = 0;
@@ -155,97 +156,116 @@ while t < t_end*(1 - 1e-12)
         ratioOK = abs(log((a0/dt)/a0dt_LU)) < log(sv.jac_reuse_ratio);
         refresh = ~(sameSize && ratioOK && lastConvFast);
     end
-    dprev = Inf;
-    itlog = {};
-    for it = 1:sv.newton_maxit
-        if refresh
-            [F, Jm] = D3RP_assemble(ynew, model, conditions, mesh, bcL, bcR, ts, true);
-            % the rows are equilibrated (largest entry 1) before the LU: the
-            % Jacobian is badly conditioned (fast reactions next to slow
-            % transport), and without it the updates of the potential are
-            % inaccurate and Newton diverges for steps of ~1 ms and longer.
-            % The node-major ordering is banded: no column permutation.
-            row_scale = 1./full(max(abs(Jm), [], 2));
-            [LL, UU, PP] = lu(spdiags(row_scale, 0, numel(row_scale), numel(row_scale))*Jm);
-            nFact = nFact + 1;
-            refresh = false;
-            haveLU = true;
-            a0dt_LU = a0/dt;
-            justFactored = true;
-        else
-            F = D3RP_assemble(ynew, model, conditions, mesh, bcL, bcR, ts, false);
-            justFactored = false;
-        end
-        bad = any(~isfinite(F));
-        if bad
-            break
-        end
-        % the Jacobian of log concentrations and potential is badly scaled by
-        % nature (RCOND ~ 1e-19 is common); the step is checked below (finite,
-        % limited, convergence test), so MATLAB's near-singular warning, which
-        % otherwise floods the command window thousands of times, is silenced
-        warning_state = warning('off', 'MATLAB:nearlySingularMatrix');
-        dy = -(UU\(LL\(PP*(row_scale.*F))));
-        warning(warning_state);
-        bad = any(~isfinite(dy));
-        if bad
-            break
-        end
-        du = max(abs(dy(isU)));
-        dp = max(abs(dy(isPhi)));
-        [~, kmax] = max(abs(dy).*isU);
-        ksp = mod(kmax - 1, nv);
-        knode = floor((kmax - 1)/nv) + 1;
-        [~, kpm] = max(abs(dy).*isPhi);
-        pnode = floor((kpm - 1)/nv) + 1;
-        itlog{it} = sprintf('      it %2d  max|du| = %9.3e (%s at node %d)  max|dphi| = %9.3e (node %d)  refresh %d', it, du, model.names{max(ksp, 1)}, knode, dp, pnode, refresh);
-        isDebug = isfield(sv, 'debug') && sv.debug;
-        if isDebug
-            fprintf('%s\n', itlog{it});
-        end
-        % component-wise limiting of the update (log variables and psi/kBT);
-        % clipping only blocks convergence for species that are not negligible
-        cpre = max(exp(ynew(isU)) - c0, 0);
-        wpre = cpre./(cpre + sv.atol_conc);
-        dyU = dy(isU);
-        clippedU = any((abs(dyU) > sv.du_limit) & (wpre > 1e-6));
-        clipped = clippedU || (dp > sv.dphi_limit);
-        % a step from a reused (chord) factorization that would have to be
-        % clipped is not applied: the Jacobian is nearly singular, so the
-        % factorization of a slightly different state can give a step that
-        % is wrong by orders of magnitude, and applying it clipped leads to
-        % limit cycles.  The Jacobian is refreshed and the step recomputed.
-        reusedJacobian = ~justFactored;
-        if clipped && reusedJacobian
+    % a chord iteration that does not converge can be caught in a cycle of
+    % updates (a trace species near its noise floor) that Newton with a fresh
+    % Jacobian at every iteration does not have: the step is then tried once
+    % more from the predictor with full Newton before the time step is cut
+    fullNewton = false;
+    for attempt = 1:2
+        fullNewton = attempt == 2;
+        if fullNewton
+            ynew = yp;
             refresh = true;
-            continue
+            nFullNewton = nFullNewton + 1;
         end
-        dy(isU) = max(min(dyU, sv.du_limit), -sv.du_limit);
-        dy(isPhi) = max(min(dy(isPhi), sv.dphi_limit), -sv.dphi_limit);
-        yold = ynew;
-        ynew = ynew + dy;
-        ynew(isU) = max(min(ynew(isU), sv.u_max), wmin);
-        cc = max(exp(ynew(isU)) - c0, 0);
-        wU = max(cc./(cc + sv.atol_conc), wpre);
-        % actual change (an update pushing a species below c = 0 is projected away)
-        errU = max(abs(ynew(isU) - yold(isU)).*wU);
-        dnow = max(errU, dp/sv.newton_tol_phi*sv.newton_tol);
-        isConv = ~clipped && (errU < sv.newton_tol) && (dp < sv.newton_tol_phi);
-        % roundoff floor: with a fresh Jacobian the update no longer decreases
-        % although it is already tiny -> converged to machine precision
-        freshJac = ~refresh && (it > 1) && justFactored;
-        stalled = freshJac && ~clipped && (max(errU, dp) < sv.newton_floor) && (dnow > 0.5*dprev);
-        if isConv || stalled
-            conv = true;
+        dprev = Inf;
+        itlog = {};
+        for it = 1:sv.newton_maxit
+            if refresh
+                [F, Jm] = D3RP_assemble(ynew, model, conditions, mesh, bcL, bcR, ts, true);
+                % the rows are equilibrated (largest entry 1) before the LU: the
+                % Jacobian is badly conditioned (fast reactions next to slow
+                % transport), and without it the updates of the potential are
+                % inaccurate and Newton diverges for steps of ~1 ms and longer.
+                % The node-major ordering is banded: no column permutation.
+                row_scale = 1./full(max(abs(Jm), [], 2));
+                [LL, UU, PP] = lu(spdiags(row_scale, 0, numel(row_scale), numel(row_scale))*Jm);
+                nFact = nFact + 1;
+                refresh = false;
+                haveLU = true;
+                a0dt_LU = a0/dt;
+                justFactored = true;
+            else
+                F = D3RP_assemble(ynew, model, conditions, mesh, bcL, bcR, ts, false);
+                justFactored = false;
+            end
+            bad = any(~isfinite(F));
+            if bad
+                break
+            end
+            % the Jacobian of log concentrations and potential is badly scaled by
+            % nature (RCOND ~ 1e-19 is common); the step is checked below (finite,
+            % limited, convergence test), so MATLAB's near-singular warning, which
+            % otherwise floods the command window thousands of times, is silenced
+            warning_state = warning('off', 'MATLAB:nearlySingularMatrix');
+            dy = -(UU\(LL\(PP*(row_scale.*F))));
+            warning(warning_state);
+            bad = any(~isfinite(dy));
+            if bad
+                break
+            end
+            du = max(abs(dy(isU)));
+            dp = max(abs(dy(isPhi)));
+            [~, kmax] = max(abs(dy).*isU);
+            ksp = mod(kmax - 1, nv);
+            knode = floor((kmax - 1)/nv) + 1;
+            [~, kpm] = max(abs(dy).*isPhi);
+            pnode = floor((kpm - 1)/nv) + 1;
+            itlog{it} = sprintf('      it %2d  max|du| = %9.3e (%s at node %d)  max|dphi| = %9.3e (node %d)  refresh %d', it, du, model.names{max(ksp, 1)}, knode, dp, pnode, refresh);
+            isDebug = isfield(sv, 'debug') && sv.debug;
+            if isDebug
+                fprintf('%s\n', itlog{it});
+            end
+            % component-wise limiting of the update (log variables and psi/kBT);
+            % clipping only blocks convergence for species that are not negligible
+            cpre = max(exp(ynew(isU)) - c0, 0);
+            wpre = cpre./(cpre + sv.atol_conc);
+            dyU = dy(isU);
+            clippedU = any((abs(dyU) > sv.du_limit) & (wpre > 1e-6));
+            clipped = clippedU || (dp > sv.dphi_limit);
+            % a step from a reused (chord) factorization that would have to be
+            % clipped is not applied: the Jacobian is nearly singular, so the
+            % factorization of a slightly different state can give a step that
+            % is wrong by orders of magnitude, and applying it clipped leads to
+            % limit cycles.  The Jacobian is refreshed and the step recomputed.
+            reusedJacobian = ~justFactored;
+            if clipped && reusedJacobian
+                refresh = true;
+                continue
+            end
+            dy(isU) = max(min(dyU, sv.du_limit), -sv.du_limit);
+            dy(isPhi) = max(min(dy(isPhi), sv.dphi_limit), -sv.dphi_limit);
+            yold = ynew;
+            ynew = ynew + dy;
+            ynew(isU) = max(min(ynew(isU), sv.u_max), wmin);
+            cc = max(exp(ynew(isU)) - c0, 0);
+            wU = max(cc./(cc + sv.atol_conc), wpre);
+            % actual change (an update pushing a species below c = 0 is projected away)
+            errU = max(abs(ynew(isU) - yold(isU)).*wU);
+            dnow = max(errU, dp/sv.newton_tol_phi*sv.newton_tol);
+            isConv = ~clipped && (errU < sv.newton_tol) && (dp < sv.newton_tol_phi);
+            % roundoff floor: with a fresh Jacobian the update no longer decreases
+            % although it is already tiny -> converged to machine precision
+            freshJac = ~refresh && (it > 1) && justFactored;
+            stalled = freshJac && ~clipped && (max(errU, dp) < sv.newton_floor) && (dnow > 0.5*dprev);
+            if isConv || stalled
+                conv = true;
+                break
+            end
+            slowContraction = (dnow > sv.chord_rate*dprev) || clipped;
+            if slowContraction
+                refresh = true;
+            end
+            dprev = dnow;
+            if fullNewton
+                refresh = true;
+            end
+        end
+        if conv
             break
         end
-        slowContraction = (dnow > sv.chord_rate*dprev) || clipped;
-        if slowContraction
-            refresh = true;
-        end
-        dprev = dnow;
     end
-    lastConvFast = conv && (it <= sv.jac_reuse_maxit);
+    lastConvFast = conv && (it <= sv.jac_reuse_maxit) && ~fullNewton;
     if ~conv && (sv.verbose > 1)
         fprintf('    Newton failure at t = %10.4e, dt = %9.3e (order %d):\n', t, dt, p);
         nlog = numel(itlog);
@@ -483,6 +503,7 @@ sol.nodes_removed = nRem;
 sol.nsteps = nsteps;
 sol.nrejected = nrej;
 sol.nfailed = nfail;
+sol.full_newton_retries = nFullNewton;
 sol.n_positivity_retries = nPosRetry;
 sol.n_factorizations = nFact;
 sol.step_stats = stats;

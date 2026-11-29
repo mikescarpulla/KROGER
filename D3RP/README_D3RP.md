@@ -21,7 +21,7 @@ Every input quantity is stored in exactly one place. The code reads it from ther
 | Struct | Holds | Built by |
 |---|---|---|
 | `conditions` | constants, T, pO₂, bands, statistics flags, ε, site densities, lattice constants, the electronic-carrier list (`carrier_*` vectors: kinds, levels, DOS ratios, sites, masses, mobilities), geometry (thickness, mesh, crystallographic depth direction), boundary conditions, solver controls, run-time kinetic options | the `Set_*` scripts |
-| `defects` | per chargestate: q, E_form, dm, site prefactors, D₀, E_m and the direction they refer to, the shape of the diffusion tensor, diffusion mediator. Per defect: complex constituents, relaxation parent | defect DB builder |
+| `defects` | per chargestate: q, E_form, dm, site prefactors, formation vibrational entropy vs T (optional table), D₀, E_m and the direction they refer to, the shape of the diffusion tensor, diffusion mediator. Per defect: complex constituents, relaxation parent | defect DB builder |
 | `rxns` | the reaction network and every reaction parameter: σ, k₀, capture radii, barriers (incl. V_Ga relaxation and STH trapping), kb model | reaction DB builder |
 | `model` | derived only: species list, g(T), N(T), D(T) (capture, principal axes, along the depth), band edges at T, sparse stoichiometry, rate constants at T | `kinetic_network` (rebuilt for each run, never saved) |
 | `D3RP_sol` | results only (profiles, time series, initial state, solver statistics) | `KROGER.D3RP1D` |
@@ -53,6 +53,7 @@ General program:
 | `D3RP_assemble.m` | residual and analytic Jacobian of the coupled system |
 | `D3RP_transient.m` | BDF2/BDF1 time stepping, chord-Newton, error control, growth-element bookkeeping, moving surface |
 | `D3RP_report_diffusion.m` | prints the depth direction and the diffusivities of the anisotropic defects at the start of a run |
+| KROGER `core`: `defect_vibrational_TdS.m`, `vibrational_entropy_TdS.m`, `defects_db_set_vibrational_entropy.m`, `defects_db_check_vibrational_entropy.m` | T·ΔS_vib of every chargestate: its own table vs T, else the per-atom estimate; storing and checking the tables |
 | KROGER `core`: `diffusion_coefficients.m`, `diffusion_capture_coefficient.m`, `crystal_direction_vector.m` | diffusion tensors at T from the database: along the depth direction (fluxes) and for 3D capture (reactions); Miller indices → directions in the crystal frame |
 | `D3RP_postprocess.m`, `D3RP_plot_results.m` | band diagrams, quasi-Fermi levels, family totals, local μ, conservation checks |
 | `D3RP_qfl_steady_state.m` | quasi-Fermi-level engine: steady-state defect chargestates and self-trapped carriers for given EF_n, EF_p (see below) |
@@ -81,6 +82,8 @@ CdTe case: `D3RP_CdTe_Te_precipitates_example.m` (Te precipitates; placeholder p
 | KROGER `core`: `precips_new/_setup/_at_T/_rates/_sink_strength/_attach/_initial/_face_factors.m` | precipitates (clusters) with size-resolved nucleation, growth and dissolution (see below) |
 
 ## Physics
+
+**Formation free energies and temperature.** A chargestate's standard energy is g(T) = E_form − T·ΔS_vib(T) on KROGER's absolute scale (0 = VBM at 0 K), the same in KROGER.EQ, KROGER.FQ and the kinetic codes (`core/defect_vibrational_TdS.m`). ΔS_vib is the chargestate's own table `cs_formation_vibrational_entropy` ([T (K), ΔS_vib (k_B)], linear interpolation in T, held at the end values outside the table) when it has one, and otherwise the per-atom estimate (3 modes of T0 = `vibent_T0` per added atom, `vib_ent_flag`, scaled by `vibent_f_S`). The band edges move with T: Eg(T) by Varshni, a fraction `EcT_fraction` (f) of the change in the CB. With the per-atom estimate every chargestate of a defect has the same ΔS_vib, so the charge transition levels stay fixed on the absolute scale and move relative to the edges only through f, which acts like a term −q·f·ΔEg(T) common to all defects. Tables let each level move on its own, as calculated vibrational entropies will. The β-Ga₂O₃ setup uses Eg(0) = 5.1 eV and f = 0.40 (Arnab et al., their most likely estimate), with which V_Ga are suppressed above ~1500 K; with f = 0 they would stay near [Sn]/3 at every temperature. `defects_db_set_vibrational_entropy(defects, names, tables)` stores tables in a database (save it afterwards); `examples/E21_vibrational_entropy_tables.m` checks them.
 
 **Species.** Every electronic carrier of the carrier list (default e⁻, h⁺, STH₁, STH₂) and every chargestate of every simulated defect. Each has charge q, prefactor N, standard energy g(T) and diffusivity D. For defects, N = `cs_tot_prefactor` and D = `cs_Do`·exp(−`cs_Emigration`/kT) along the chargestate's reference direction; with anisotropic diffusion on, the tensor follows from it (next paragraph). Band carriers use D = μkT/q (Einstein); localized carriers use a hopping D (default immobile).
 
@@ -369,7 +372,7 @@ A reaction whose species are not simulated is left out with a warning; `kinetic_
 ## Numerical method (replacing the PVRD/ASU engine)
 
 - **Unknowns.** ψ/kT and w = ln(c + c₀) per species and node, node-major ordering (banded sparse Jacobian). The shifted log keeps c ≥ 0 and spans 40 decades. It stays well conditioned for negligible species, where plain ln c makes a species' balance degenerate into a spurious constraint on ψ. The default c₀ (`conditions.solver.c_shift`) is 1e3 cm⁻³, far below `atol_conc`. Species below c₀ behave almost linearly in w, so Newton converges for trace species; with c₀ = 1 cm⁻³ it can cycle on species at 1–1000 cm⁻³ (O_i at the centre of a Ga₂O₃ wafer after ~1e3 s, E11).
-- **Coupling.** Fully coupled Newton on all equations including Poisson, using the analytic Jacobian (verified against finite differences, including mediated diffusion) and chord iterations that reuse the LU factorization while they contract. The Jacobian is badly conditioned (fast reactions next to slow transport), so its rows are equilibrated (largest entry 1) before the banded LU; without that, the potential updates are inaccurate and Newton diverges for steps of ~1 ms and longer. A chord step that would have to be clipped is not applied: the Jacobian is refreshed and the step recomputed, because a factorization from a slightly different state can be wrong by orders of magnitude in nearly singular directions.
+- **Coupling.** Fully coupled Newton on all equations including Poisson, using the analytic Jacobian (verified against finite differences, including mediated diffusion) and chord iterations that reuse the LU factorization while they contract. The Jacobian is badly conditioned (fast reactions next to slow transport), so its rows are equilibrated (largest entry 1) before the banded LU; without that, the potential updates are inaccurate and Newton diverges for steps of ~1 ms and longer. A chord step that would have to be clipped is not applied: the Jacobian is refreshed and the step recomputed, because a factorization from a slightly different state can be wrong by orders of magnitude in nearly singular directions. A chord iteration that still does not converge (it can cycle between two updates of a trace species near its noise floor) is retried once from the predictor with full Newton, a fresh Jacobian at every iteration, before the time step is cut (`full_newton_retries` in the solution).
 - **Time stepping.** Variable-step BDF2 with a predictor–corrector local error estimate on ln c (weighted by c/(c+atol)) and ψ/kT. BDF1 is used when BDF2 would demand negative concentrations (positivity check), after mesh changes, and after repeated failures. Outputs land exactly on `t_out`.
 - **Flux discretization.** Scharfetter–Gummel with a robust Bernoulli function; finite volumes give exact discrete conservation of every element.
 - **Mesh.** Geometric refinement at the surfaces (0.5 nm first spacing, which resolves the Debye length and depletion region) up to 5 µm in the interior; about 170 nodes for the 650 µm half-wafer.
@@ -387,6 +390,7 @@ Issues fixed relative to the PVRD engine:
 
 Per chargestate:
 
+- `cs_formation_vibrational_entropy` (num_cs × 1 cell): [] or a table [T (K), ΔS_vib (k_B)] per chargestate, T increasing; missing = none (the per-atom estimate). `defects_db_insert_intermediates` copies the table of the chargestate an intermediate is made from
 - `cs_Do` (cm²/s) and `cs_Emigration` (eV): D along `cs_D_reference_direction`
 - `cs_D_reference_direction` (`'[uvw]'` or `'(hkl)'`), `cs_D_axes_prefactor` and `cs_D_axes_Eact` (num_cs × 3, along a*, b, c): the shape of the diffusion tensor; missing = isotropic
 - `cs_diffusion_mediator_name`
@@ -404,7 +408,7 @@ Per defect:
 
 | Item | Current value | Where |
 |---|---|---|
-| Sn_Ga⁰ | E_c − 0.05 eV, g = 2 | defect DB builder |
+| Sn_Ga⁰ | E_c(0 K) − 0.05 eV = 5.05 eV on the absolute scale, g = 2 (the builder takes Eg0 from the material conditions). Fixed on that scale, the level lies above E_c(T) at anneal temperatures (f = 0.40), so Sn stays ionized; a table ΔS_vib = f·ΔEg(T)/(k_B T) would make it follow the CB | defect DB builder |
 | D₀ | 10⁻³ cm²/s for the mobile native defects | defect DB builder |
 | E_m(V_Ga) | 1.0 eV along c (Frodason et al. PRB 107, 024109 (2023): 0.97 eV [001], 2.08 eV [100]/[010]); other directions from the tensor | defect DB builder |
 | E_m(Ga_i³⁺) | 0.8 eV along c (same paper: 0.72–1.02 eV) | defect DB builder |
@@ -439,8 +443,9 @@ The species order of `C` and the family order of `Cfam` are those of `kinetic_sp
   - n_ref·D·n_ref along each reference direction gives back the database D exactly.
   - With `diffusion_anisotropy_flag = 'Off'` the network (then 205 reactions: kf, kb, D) was bit-identical to the isotropic program on the same database.
   - `kinetic_network_at_T` equals a fresh build in all 48 numeric fields of the model and its reactions (`E05`).
-  - `E11` along (001) passes every check (453 steps).
-- **Frenkel pairs inside complexes** (`complex_frenkel`, 64 reactions). Regenerating the reaction database reproduces the previous 205 reactions exactly. In `E11` the O interstitials now fill the O vacancies of V_Ga1,ib–V_O1 from the surfaces; the healed layer is supply-limited (O_i ~4e7 cm⁻³ in 1 atm O₂, n-type): 0.25 µm deep after 1e7 s normal to (001), the whole 10 µm wafer by ~1e6 s along [010].
+  - `E11` along (001) passes every check (477 steps, 34 full-Newton retries).
+- **Frenkel pairs inside complexes** (`complex_frenkel`, 64 reactions). Regenerating the reaction database reproduces the previous 205 reactions exactly. In `E11` the O interstitials now fill the O vacancies of V_Ga1,ib–V_O1 from the surfaces; the healed layer is supply-limited (O_i ~4e7 cm⁻³ in 1 atm O₂, n-type): 0.63 µm deep after 1e7 s normal to (001) (0.25 µm with f = 0), the whole 10 µm wafer by ~3e6 s along [010].
+- **Band edges of Arnab et al. (Eg(0) = 5.1 eV, f = 0.40) and per-chargestate vibrational entropy tables** (`examples/E21_vibrational_entropy_tables.m`). With f = 0.40, equilibrium V_Ga at Sn 4.5e18 and 0.02 atm O₂ fall from 1.5e18 below 1400 K to 1.8e16 at 2073 K; with f = 0 they stayed near [Sn]/3 at every temperature. `E11` now starts uncompensated (n ≈ [Sn]) and the anneal brings the centre to its compensated 1273 K equilibrium by V_Ga in-diffusion. `E20` is unchanged: the free-V_Ga fraction does not depend on f or Eg(0), because the pairing reaction conserves charge.
 - **Experiment-weighted diffusion** (`examples/E20_vacancy_diffusion_vs_experiments.m`): the pair D normal to (001) equals Frodason's fit; the effective [010] vacancy D is 0.69, 1.76 and 1.26 × Rock's values at 1000, 1050 and 1100 °C.
 
 - After the reaction layer moved to `core` (generic names, current database field names) and precipitate support was added, the full 1 h Ga₂O₃ anneal is bit-identical to the previous release (517 steps, growth 1.38743904 nm), as are the rate constants and the QFL tests.

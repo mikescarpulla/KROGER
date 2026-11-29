@@ -22,6 +22,11 @@ function db = defects_db_add_defect(db, src, new_name, src_name, q_list, opt)
 %                     element of q_list (default [1 1 1] and [0 0 0]:
 %                     isotropic); used with diffusion_anisotropy_flag = 'On'
 %                     (core/diffusion_coefficients.m)
+%     .vibrational_entropy  formation vibrational entropy vs T
+%                     (core/defect_vibrational_TdS.m): an n x 2 table
+%                     [T (K), dS_vib (kB)] for every chargestate, or a cell
+%                     with one table (or []) per element of q_list; default
+%                     none (the per-atom estimate)
 %     .is_complex, .constituents = {'A','B'}   complex of defects A and B
 %     .relax_parent   this defect is a relaxed configuration of relax_parent
 %                     (the relaxation barrier is a reaction property and
@@ -44,6 +49,7 @@ Em = local_opt(opt, 'Em', 1.5);
 D_reference_direction = local_opt(opt, 'D_reference_direction', '');
 D_axes_prefactor = local_opt(opt, 'D_axes_prefactor', [1 1 1]);
 D_axes_Eact = local_opt(opt, 'D_axes_Eact', [0 0 0]);
+vibrational_entropy = local_opt(opt, 'vibrational_entropy', []);
 isComplex = local_opt(opt, 'is_complex', false);
 cons = local_opt(opt, 'constituents', {'', ''});
 rparent = local_opt(opt, 'relax_parent', '');
@@ -76,6 +82,14 @@ end
 isOneRowE = size(D_axes_Eact, 1) == 1;
 if isOneRowE
     D_axes_Eact = repmat(D_axes_Eact, nq, 1);
+end
+isOneTable = ~iscell(vibrational_entropy);
+if isOneTable
+    vibrational_entropy = repmat({vibrational_entropy}, 1, nq);
+end
+badTables = numel(vibrational_entropy) ~= nq;
+if badTables
+    error('defects_db_add_defect: vibrational_entropy of %s needs one table per charge state', new_name)
 end
 badShape = any(D_axes_prefactor(:) <= 0);
 if badShape
@@ -132,6 +146,7 @@ for kq = 1:nq
     db.cs_D_reference_direction{end+1, 1} = D_reference_direction;
     db.cs_D_axes_prefactor(end+1, :) = D_axes_prefactor(kq, :);
     db.cs_D_axes_Eact(end+1, :) = D_axes_Eact(kq, :);
+    db.cs_formation_vibrational_entropy{end+1, 1} = defects_db_check_vibrational_entropy(vibrational_entropy{kq}, [new_name qstr]);
     db.cs_diffusion_mediator_name{end+1, 1} = medName;
     db.cs_is_placeholder(end+1, 1) = isPh;
 end

@@ -2,8 +2,10 @@
 % Band structure, statistics, dielectric, transport and lattice-site
 % parameters for beta-Ga2O3.  Band and site values are those of
 % KROGER_Set_Ga2O3_Material_Conditions.m so the energy scale matches the
-% KROGER defect database (0 = VBM at 0 K, CBM fixed at Eg0 when
-% EcT_fraction = 0).
+% KROGER defect database (0 = VBM at 0 K, CBM at Eg0 at 0 K).  The
+% formation energies are fixed on that scale except for the vibrational
+% entropy; the band edges move with T (Varshni, EcT_fraction of dEg in the
+% CB), which moves the charge transition levels relative to the edges.
 
 % vibrational entropy reference (KROGER): x = T0/T for the mean phonon mode
 conditions.vibent_T0 = 870;
@@ -22,10 +24,10 @@ conditions.NvRef = 5e20;
 
 % T-dependent band gap (Varshni) and partition of dEg between CB and VB
 conditions.T_dep_bands_flag = 'On';
-conditions.Eg0 = 5.0;
+conditions.Eg0 = 5.1;                  % Arnab et al. (Sturm et al.)
 conditions.varshini_a = 0.00105248259206626;
 conditions.varshini_b = 676.975385507958;
-conditions.EcT_fraction = 0;           % fraction of dEg taken by the CB (the VB takes the rest)
+conditions.EcT_fraction = 0.40;        % fraction of dEg taken by the CB (the VB takes the rest); Arnab et al.: 0.40 +/- 0.05
 
 % carrier statistics: Boltzmann unless the quasi-Fermi level is within
 % FD_threshold_kT of a band edge, then Fermi-Dirac (smooth blend of width FD_blend_kT)

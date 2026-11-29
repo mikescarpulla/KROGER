@@ -14,14 +14,15 @@ conditions.NvRef = 5e20;
 
 
 % T-dependent Eg values
-% conditions.Eg0 = 5.1;
-conditions.Eg0 = 5.0;
+conditions.Eg0 = 5.1;   % Arnab et al. (Sturm et al.)
+% conditions.Eg0 = 5.0;
 % conditions.Eg0 = 4.9;   % bandgap at 0K in eV.  Using Adrian's number from STEM EELS at PSU - 4.8 eV at 300 K.  So about 4.9 eV at 0K using
 conditions.varshini_a = 0.00105248259206626;  % can implement any model you want for Eg(T) as long as it gives a value for all T_equilibrium
 conditions.varshini_b = 676.975385507958;
 
-conditions.EcT_fraction = 0;
+% conditions.EcT_fraction = 0;
 % conditions.EcT_fraction = 0.25;
+conditions.EcT_fraction = 0.40;     % Arnab et al.: most likely estimate f = 0.40 (+/- 0.05)
 % conditions.EcT_fraction = 0.50;     % what fraction of Eg(T)  happens in the CB?
 % conditions.EcT_fraction = 0.75;
 % conditions.EcT_fraction = 1;

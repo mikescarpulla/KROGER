@@ -665,8 +665,9 @@ equilib_dark_sol.newton_fallbacks = newton_fallbacks_out;     % 1 where the comp
         % according to whether or not any defects are fixed.  The main
         % calc loop takes care of supplying a full EF_mu_vec to send in.
 
-        % -TdS_vib term (core/vibrational_entropy_TdS.m)
-        dG_vib_ent = vibrational_entropy_TdS(Tloop_conditions.kBT_equilibrium, Tloop_conditions.T_equilibrium, Tloop_conditions, sum(dummy_defects.cs_dm,2));
+        % -TdS_vib term: per-chargestate tables, else the per-atom estimate
+        % (core/defect_vibrational_TdS.m)
+        dG_vib_ent = defect_vibrational_TdS(dummy_defects, Tloop_conditions, Tloop_conditions.kBT_equilibrium, Tloop_conditions.T_equilibrium);
 
         % compute total and relative formation energies (total has chemical
         %                                     
@@ -1030,8 +1031,8 @@ equilib_dark_sol.newton_fallbacks = newton_fallbacks_out;     % 1 where the comp
 
 
     function dG_vib = Vib_Ent_Term()
-        % T*dS_vib of every chargestate (core/vibrational_entropy_TdS.m)
-        dG_vib = vibrational_entropy_TdS(Tloop_conditions.kBT_equilibrium, Tloop_conditions.T_equilibrium, Tloop_conditions, sum(dummy_defects.cs_dm,2));
+        % T*dS_vib of every chargestate (core/defect_vibrational_TdS.m)
+        dG_vib = defect_vibrational_TdS(dummy_defects, Tloop_conditions, Tloop_conditions.kBT_equilibrium, Tloop_conditions.T_equilibrium);
     end
 
 

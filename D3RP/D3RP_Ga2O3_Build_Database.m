@@ -43,7 +43,13 @@ end
 src = defects_db_load(src_db_fname);
 
 %% parameters for placeholders
-Ec0 = 5.0;                     % CBM on KROGER's absolute scale (Eg0 with EcT_fraction = 0)
+% CBM at 0 K on KROGER's absolute scale: Eg0 of the material conditions
+% (the Sn_Ga^0 level is placed below it)
+addpath(fullfile('..', 'core'))
+conditions = KROGER_physical_constants();
+D3RP_Ga2O3_Set_Material_Conditions
+Ec0 = conditions.Eg0;
+clear conditions
 Ed_Sn = 0.05;                  % Sn_Ga donor ionization energy (eV) - placeholder
 
 %% default diffusion parameters (per chargestate; same for all q here)
