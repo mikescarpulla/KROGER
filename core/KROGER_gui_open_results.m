@@ -1,8 +1,8 @@
 function KROGER_gui_open_results(results_file)
 % Opens a results file saved by a KROGER GUI window in the window that
 % analyzes it:
-%   variable results  (KROGER_loop_calculation: equilibrium, full quench,
-%                      constrained equilibrium, sweeps)  -> KROGER_loop_viewer
+%   variable results  (KROGER_loop_calculation: KROGER.EQ,
+%                      KROGER.FQ, sweeps)                -> KROGER_loop_viewer
 %   variable sol      (KROGER.SQ, KROGER.DK)             -> KROGER_gui_DK
 %   variable D3RP_sol (D3RP_run_anneal)                   -> KROGER_gui_D3RP
 % Without an argument a file is chosen in a dialog.

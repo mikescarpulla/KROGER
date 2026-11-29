@@ -38,35 +38,36 @@ anneal_edit = local_row(input_panel, 0.915, 'anneal temperature (K)', '900');
 times_edit = local_row(input_panel, 0.88, 'output times (s)', 'logspace(-6, 3, 19)');
 uicontrol(input_panel, 'Style', 'text', 'String', 'initial state', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.845 0.40 0.03]);
 init_menu = uicontrol(input_panel, 'Style', 'popupmenu', 'String', {'fullquench', 'equilibrium'}, 'Value', 1, 'Units', 'normalized', 'Position', [0.43 0.845 0.55 0.035]);
-init_T_edit = local_row(input_panel, 0.81, 'T of the initial equilibrium (K)', '1173');
+init_T_edit = local_row(input_panel, 0.81, 'T initial equilibrium (K)', '1173', 'Temperature of the initial (growth) equilibrium (K)');
 ambient_label = uicontrol(input_panel, 'Style', 'text', 'String', 'ambient', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.775 0.96 0.03]);
-ambient_init_edit = local_row(input_panel, 0.74, '  initial (growth) ambient', '');
-ambient_left_edit = local_row(input_panel, 0.705, '  ambient at the front face', '');
-ambient_right_edit = local_row(input_panel, 0.67, '  ambient at the back face', '');
-closed_names_edit = local_row(input_panel, 0.635, 'elements that cannot leave', '');
-closed_totals_edit = local_row(input_panel, 0.60, '... their totals (cm^-3)', '');
+ambient_init_edit = local_row(input_panel, 0.74, '  initial (growth)', '', 'Ambient of the initial (growth) equilibrium');
+ambient_left_edit = local_row(input_panel, 0.705, '  front face', '', 'Ambient at the front face during the anneal');
+ambient_right_edit = local_row(input_panel, 0.67, '  back face', '', 'Ambient at the back face during the anneal');
+closed_names_edit = local_row(input_panel, 0.635, 'closed elements', '', 'Elements that cannot leave the wafer (their totals stay fixed), separated by spaces');
+closed_totals_edit = local_row(input_panel, 0.60, 'their totals (cm^-3)', '', 'One total for each closed element');
 thickness_edit = local_row(input_panel, 0.565, 'thickness (um)', '200');
-uicontrol(input_panel, 'Style', 'text', 'String', 'mesh: h0 (nm), ratio, hmax (um)', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.53 0.40 0.03]);
-h0_edit = uicontrol(input_panel, 'Style', 'edit', 'String', '1', 'Units', 'normalized', 'Position', [0.43 0.53 0.17 0.035]);
-ratio_edit = uicontrol(input_panel, 'Style', 'edit', 'String', '1.15', 'Units', 'normalized', 'Position', [0.62 0.53 0.17 0.035]);
-hmax_edit = uicontrol(input_panel, 'Style', 'edit', 'String', '5', 'Units', 'normalized', 'Position', [0.81 0.53 0.17 0.035]);
+mesh_help = 'Mesh: first cell at the surface h0 (nm), growth ratio between cells, largest cell hmax (um)';
+uicontrol(input_panel, 'Style', 'text', 'String', 'mesh h0, ratio, hmax', 'TooltipString', mesh_help, 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.53 0.40 0.03]);
+h0_edit = uicontrol(input_panel, 'Style', 'edit', 'String', '1', 'TooltipString', 'h0 (nm)', 'Units', 'normalized', 'Position', [0.43 0.53 0.17 0.035]);
+ratio_edit = uicontrol(input_panel, 'Style', 'edit', 'String', '1.15', 'TooltipString', 'growth ratio', 'Units', 'normalized', 'Position', [0.62 0.53 0.17 0.035]);
+hmax_edit = uicontrol(input_panel, 'Style', 'edit', 'String', '5', 'TooltipString', 'hmax (um)', 'Units', 'normalized', 'Position', [0.81 0.53 0.17 0.035]);
 uicontrol(input_panel, 'Style', 'text', 'String', 'mirror symmetry', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.495 0.40 0.03]);
 symmetry_menu = uicontrol(input_panel, 'Style', 'popupmenu', 'String', {'Auto', 'On', 'Off'}, 'Value', 1, 'Units', 'normalized', 'Position', [0.43 0.495 0.55 0.035]);
-uicontrol(input_panel, 'Style', 'text', 'String', 'surface exchange, velocity (cm/s)', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.46 0.40 0.03]);
+uicontrol(input_panel, 'Style', 'text', 'String', 'surface exchange, v (cm/s)', 'TooltipString', 'Surface exchange: Dirichlet (surface at equilibrium with the ambient) or Robin with the surface velocity v (cm/s)', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.46 0.40 0.03]);
 exchange_menu = uicontrol(input_panel, 'Style', 'popupmenu', 'String', {'Dirichlet', 'Robin'}, 'Value', 1, 'Units', 'normalized', 'Position', [0.43 0.46 0.30 0.035]);
 velocity_edit = uicontrol(input_panel, 'Style', 'edit', 'String', '1', 'Units', 'normalized', 'Position', [0.75 0.46 0.23 0.035]);
-uicontrol(input_panel, 'Style', 'text', 'String', 'surface EF: reference, front, back (eV)', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.425 0.40 0.03]);
+uicontrol(input_panel, 'Style', 'text', 'String', 'surface EF (eV)', 'TooltipString', 'Surface Fermi level: reference (bulk, Ec or Ev), then the front and back values relative to it (eV)', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.425 0.40 0.03]);
 EFs_menu = uicontrol(input_panel, 'Style', 'popupmenu', 'String', {'bulk', 'Ec', 'Ev'}, 'Value', 1, 'Units', 'normalized', 'Position', [0.43 0.425 0.17 0.035]);
 EFs_left_edit = uicontrol(input_panel, 'Style', 'edit', 'String', '0', 'Units', 'normalized', 'Position', [0.62 0.425 0.17 0.035]);
 EFs_right_edit = uicontrol(input_panel, 'Style', 'edit', 'String', '0', 'Units', 'normalized', 'Position', [0.81 0.425 0.17 0.035]);
-uicontrol(input_panel, 'Style', 'text', 'String', 'surface growth, element, its sites', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.39 0.40 0.03]);
+uicontrol(input_panel, 'Style', 'text', 'String', 'surface growth', 'TooltipString', 'Surface growth Off/On, the growing element and its sites per formula unit', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.39 0.40 0.03]);
 growth_menu = uicontrol(input_panel, 'Style', 'popupmenu', 'String', {'Off', 'On'}, 'Value', 1, 'Units', 'normalized', 'Position', [0.43 0.39 0.17 0.035]);
 growth_element_edit = uicontrol(input_panel, 'Style', 'edit', 'String', '', 'Units', 'normalized', 'Position', [0.62 0.39 0.17 0.035]);
 growth_sites_edit = uicontrol(input_panel, 'Style', 'edit', 'String', '', 'Units', 'normalized', 'Position', [0.81 0.39 0.17 0.035]);
 precips_box = uicontrol(input_panel, 'Style', 'checkbox', 'String', 'precipitates', 'Value', 0, 'Enable', 'off', 'Units', 'normalized', 'Position', [0.02 0.355 0.40 0.03]);
-seed_density_edit = local_row(input_panel, 0.32, 'seed precipitates (cm^-3)', '0');
+seed_density_edit = local_row(input_panel, 0.32, 'seeds (cm^-3)', '0', 'Seed precipitates present at the start (cm^-3)');
 seed_size_edit = local_row(input_panel, 0.285, 'seed size (units)', '1000');
-grid_edit = local_row(input_panel, 0.25, 'size grid: explicit, max size, bin ratio', '');
+grid_edit = local_row(input_panel, 0.25, 'size grid', '', 'Precipitate size grid: explicit sizes, max size, bin ratio');
 uicontrol(input_panel, 'Style', 'text', 'String', 'Defects to simulate (selected)', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.215 0.96 0.03]);
 defect_list = uicontrol(input_panel, 'Style', 'listbox', 'String', {}, 'Max', 2, 'Min', 0, 'Units', 'normalized', 'Position', [0.02 0.12 0.96 0.095]);
 file_edit = local_row(input_panel, 0.08, 'results file', KROGER_results_file('default', 'KROGER_D3RP_results.mat'));
@@ -114,43 +115,47 @@ end
             return
         end
         names = cellstr(kinetic_defects.defect_names);
-        set(defect_list, 'String', names, 'Value', find(~ismember(names, settings.excluded_defect_names)));
-        set(problem_text, 'String', sprintf('%s (%s): %d defects, %d precipitate types', material.name, material.kinetic_setup, numel(names), numel(precips)));
+        isLeftOut = KROGER_kinetic_defects_left_out(kinetic_defects, settings.excluded_defect_names);
+        set(defect_list, 'String', names, 'Value', find(~isLeftOut));
+        set(problem_text, 'String', sprintf('%s (%s): %d defects (%d left out in the main window), %d precipitate types', material.name, material.kinetic_setup, numel(names), sum(isLeftOut), numel(precips)));
         set(ambient_label, 'String', ['ambient: ' material.ambient_description]);
-        set(ambient_init_edit, 'String', local_text(kinetic_conditions, 'ambient_init', material.default_ambient));
-        set(ambient_left_edit, 'String', local_text(kinetic_conditions, 'ambient_left', material.default_ambient));
-        set(ambient_right_edit, 'String', local_text(kinetic_conditions, 'ambient_right', material.default_ambient));
-        closed_names = material.closed_element_names;
-        closed_totals = material.closed_element_totals;
-        if isfield(kinetic_conditions, 'fixed_element_names')
-            closed_names = kinetic_conditions.fixed_element_names;
-            closed_totals = kinetic_conditions.fixed_element_concs;
-        end
-        set(closed_names_edit, 'String', strjoin(closed_names, ' '));
-        set(closed_totals_edit, 'String', num2str(closed_totals));
-        set(anneal_edit, 'String', local_text(kinetic_conditions, 'T_anneal', '900'));
-        set(init_T_edit, 'String', local_text(kinetic_conditions, 'T_init', '1173'));
-        set(thickness_edit, 'String', local_text(kinetic_conditions, 'thickness_um', '200'));
-        set(h0_edit, 'String', local_text(kinetic_conditions, 'mesh_h0_nm', '1'));
-        set(ratio_edit, 'String', local_text(kinetic_conditions, 'mesh_ratio', '1.15'));
-        set(hmax_edit, 'String', local_text(kinetic_conditions, 'mesh_hmax_um', '5'));
-        set(velocity_edit, 'String', local_text(kinetic_conditions, 'surface_velocity_cm_s', '1'));
-        set(EFs_left_edit, 'String', local_text(kinetic_conditions, 'EFs_left_eV', '0'));
-        set(EFs_right_edit, 'String', local_text(kinetic_conditions, 'EFs_right_eV', '0'));
-        set(growth_element_edit, 'String', local_text(kinetic_conditions, 'growth_element', ''));
-        set(growth_sites_edit, 'String', local_text(kinetic_conditions, 'growth_element_sites', ''));
-        local_select(init_menu, kinetic_conditions, 'init_mode');
-        local_select(symmetry_menu, kinetic_conditions, 'symmetry_flag');
-        local_select(exchange_menu, kinetic_conditions, 'surface_exchange_flag');
-        local_select(EFs_menu, kinetic_conditions, 'EFs_ref');
-        local_select(growth_menu, kinetic_conditions, 'surface_growth_flag');
-        if isfield(kinetic_conditions, 't_out')
-            t_out = kinetic_conditions.t_out;
-            set(times_edit, 'String', sprintf('logspace(%.4g, %.4g, %d)', log10(t_out(1)), log10(t_out(end)), numel(t_out)));
-        end
+        set(closed_names_edit, 'String', strjoin(material.closed_element_names, ' '));
+        set(closed_totals_edit, 'String', num2str(material.closed_element_totals));
+        show_inputs(kinetic_conditions, material.default_ambient);
         if ~isempty(precips)
             set(precips_box, 'Enable', 'on', 'Value', 1);
             set(grid_edit, 'String', sprintf('%g %g %g', precips(1).N_explicit, precips(1).N_max, precips(1).bin_ratio));
+        end
+    end
+
+
+    function show_inputs(input_conditions, default_ambient)
+        % the fields of a setup or of a loaded run in the input boxes
+        set(ambient_init_edit, 'String', local_text(input_conditions, 'ambient_init', default_ambient));
+        set(ambient_left_edit, 'String', local_text(input_conditions, 'ambient_left', default_ambient));
+        set(ambient_right_edit, 'String', local_text(input_conditions, 'ambient_right', default_ambient));
+        if isfield(input_conditions, 'fixed_element_names')
+            set(closed_names_edit, 'String', strjoin(cellstr(input_conditions.fixed_element_names), ' '));
+            set(closed_totals_edit, 'String', num2str(input_conditions.fixed_element_concs));
+        end
+        set(anneal_edit, 'String', local_text(input_conditions, 'T_anneal', '900'));
+        set(init_T_edit, 'String', local_text(input_conditions, 'T_init', '1173'));
+        set(thickness_edit, 'String', local_text(input_conditions, 'thickness_um', '200'));
+        set(h0_edit, 'String', local_text(input_conditions, 'mesh_h0_nm', '1'));
+        set(ratio_edit, 'String', local_text(input_conditions, 'mesh_ratio', '1.15'));
+        set(hmax_edit, 'String', local_text(input_conditions, 'mesh_hmax_um', '5'));
+        set(velocity_edit, 'String', local_text(input_conditions, 'surface_velocity_cm_s', '1'));
+        set(EFs_left_edit, 'String', local_text(input_conditions, 'EFs_left_eV', '0'));
+        set(EFs_right_edit, 'String', local_text(input_conditions, 'EFs_right_eV', '0'));
+        set(growth_element_edit, 'String', local_text(input_conditions, 'growth_element', ''));
+        set(growth_sites_edit, 'String', local_text(input_conditions, 'growth_element_sites', ''));
+        local_select(init_menu, input_conditions, 'init_mode');
+        local_select(symmetry_menu, input_conditions, 'symmetry_flag');
+        local_select(exchange_menu, input_conditions, 'surface_exchange_flag');
+        local_select(EFs_menu, input_conditions, 'EFs_ref');
+        local_select(growth_menu, input_conditions, 'surface_growth_flag');
+        if isfield(input_conditions, 't_out')
+            set(times_edit, 'String', local_times_text(input_conditions.t_out));
         end
     end
 
@@ -294,11 +299,32 @@ end
         if isfield(loaded, 'defects')
             loaded_element_names = cellstr(loaded.defects.element_names);
         end
+        isAnalysisOnly = isempty(kinetic_defects);
+        if isAnalysisOnly && isfield(loaded, 'conditions')
+            % the inputs of the loaded run, for reference
+            show_inputs(loaded.conditions, '');
+            if isfield(loaded, 'defects')
+                names = cellstr(loaded.defects.defect_names);
+                selected = 1:numel(names);
+                if isfield(loaded.conditions, 'kinetic_defect_list') && ~isempty(loaded.conditions.kinetic_defect_list)
+                    selected = find(ismember(names, loaded.conditions.kinetic_defect_list));
+                end
+                set(defect_list, 'String', names, 'Value', selected);
+            end
+            set(problem_text, 'String', 'Inputs of the loaded run (to run, open this window from the KROGER main window).');
+        end
         show_results(loaded.D3RP_sol, loaded_element_names, file_name);
     end
 
 
     function show_results(new_sol, new_element_names, source)
+        % the new results, plotted at once with the same quantity and items
+        previous_items = get(item_list, 'String');
+        previous_selected = {};
+        if ~isempty(previous_items)
+            previous_items = cellstr(previous_items);
+            previous_selected = previous_items(get(item_list, 'Value'));
+        end
         D3RP_sol = new_sol;
         element_names = new_element_names;
         num_times = numel(D3RP_sol.t);
@@ -309,6 +335,11 @@ end
         end
         set(time_menu, 'String', time_labels, 'Value', num_times);
         on_quantity();
+        kept = find(ismember(get(item_list, 'String'), previous_selected));
+        if ~isempty(kept)
+            set(item_list, 'Value', kept);
+        end
+        on_plot([], [], true);
     end
 
 
@@ -332,7 +363,12 @@ end
     end
 
 
-    function on_plot(~, ~)
+    function on_plot(~, ~, isQuiet)
+        % isQuiet (redrawing after a run or a load): nothing to plot clears
+        % the axes instead of showing a dialog
+        if nargin < 3
+            isQuiet = false;
+        end
         if isempty(D3RP_sol)
             errordlg('Run or load a calculation first.', 'KROGER');
             return
@@ -340,7 +376,7 @@ end
         quantity = get(quantity_menu, 'Value');
         selected = get(item_list, 'Value');
         if isempty(selected)
-            errordlg('Choose at least one item.', 'KROGER');
+            local_clear_plot(isQuiet, 'Choose at least one item.');
             return
         end
         output_index = get(time_menu, 'Value');
@@ -354,7 +390,7 @@ end
                 extracted = local_profiles(D3RP_sol, element_names, quantity, selected, output_index);
             end
         catch plot_error
-            errordlg(plot_error.message, 'KROGER');
+            local_clear_plot(isQuiet, plot_error.message);
             return
         end
         scales.log_x = get(log_x_box, 'Value') == 1;
@@ -365,6 +401,16 @@ end
             scales.log_data = false;
         end
         KROGER_plot_extracted(plot_axes, extracted, scales);
+    end
+
+
+    function local_clear_plot(isQuiet, message)
+        if isQuiet
+            cla(plot_axes, 'reset');
+            extracted = [];
+        else
+            errordlg(message, 'KROGER');
+        end
     end
 
 
@@ -407,9 +453,21 @@ elseif quantity == 2
 elseif quantity == 3
     items = {'EC'; 'EV'; 'EFn'; 'EFp'};
 elseif quantity == 4 || quantity == 10
-    items = element_names(:);
+    items = element_names(local_element_rows(D3RP_sol, element_names));
+    items = items(:);
 else
     items = precips_names(:);
+end
+end
+
+
+function rows = local_element_rows(D3RP_sol, element_names)
+% the elements that occur in the simulated defects (the defect database can
+% list more elements than the D3RP problem uses)
+rows = (1:numel(element_names))';
+hasTotals = isfield(D3RP_sol, 'element_totals') && size(D3RP_sol.element_totals, 1) == numel(element_names);
+if hasTotals
+    rows = find(any(D3RP_sol.element_totals ~= 0, 2));
 end
 end
 
@@ -431,7 +489,8 @@ elseif quantity == 3
     label = 'bands and Fermi levels';
     units = 'eV';
 elseif quantity == 4
-    data = profile.mu(:, selected);
+    rows = local_element_rows(D3RP_sol, element_names);
+    data = profile.mu(:, rows(selected));
     label = 'element chemical potentials';
     units = 'eV';
 elseif ~isfield(profile, 'precips_number')
@@ -472,7 +531,8 @@ if quantity == 9
     label = 'depth-integrated family totals';
     units = 'cm^-2';
 elseif quantity == 10
-    data = D3RP_sol.element_totals(selected, :)';
+    rows = local_element_rows(D3RP_sol, element_names);
+    data = D3RP_sol.element_totals(rows(selected), :)';
     label = 'element totals relative to the perfect crystal';
     units = 'cm^-2';
 else
@@ -577,6 +637,16 @@ end
 end
 
 
+function text = local_times_text(t_out)
+% output times as logspace(...) when they are log-spaced, else as a vector
+text = mat2str(t_out(:)', 6);
+isLogSpaced = numel(t_out) > 2 && all(t_out > 0) && all(abs(diff(log10(t_out)) - log10(t_out(2)/t_out(1))) < 1e-6);
+if isLogSpaced
+    text = sprintf('logspace(%.4g, %.4g, %d)', log10(t_out(1)), log10(t_out(end)), numel(t_out));
+end
+end
+
+
 function local_select(menu, conditions, field)
 % selects the menu entry equal to a field of the setup, if there is one
 if ~isfield(conditions, field)
@@ -589,9 +659,13 @@ end
 end
 
 
-function edit_handle = local_row(parent, bottom, label, value)
-uicontrol(parent, 'Style', 'text', 'String', label, 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 bottom 0.40 0.03]);
-edit_handle = uicontrol(parent, 'Style', 'edit', 'String', value, 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.43 bottom 0.55 0.035]);
+function edit_handle = local_row(parent, bottom, label, value, help_text)
+% a short label (the details in help_text, shown as the tooltip) and its field
+if nargin < 5
+    help_text = '';
+end
+uicontrol(parent, 'Style', 'text', 'String', label, 'TooltipString', help_text, 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 bottom 0.40 0.03]);
+edit_handle = uicontrol(parent, 'Style', 'edit', 'String', value, 'TooltipString', help_text, 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.43 bottom 0.55 0.035]);
 end
 
 

@@ -16,9 +16,15 @@ function figure_handle = KROGER_loop_viewer(results_file)
 %      of its values.  One axis plots a curve, two axes a surface.
 %   4. Plot, then save the data set as .mat or as an ASCII text file, or
 %      copy it to the workspace (variable "extracted").
+% The item lists leave out items that are zero everywhere (defects left out
+% in the main window, elements without defects).  A loaded file is plotted
+% at once: the x axis is the first varying loop variable (else T), on a log
+% scale when it spans two decades or more, and the items selected are the
+% largest ones (within 1e-3 of the largest).
 % The extraction and saving are done by KROGER_loop_extract and
 % KROGER_loop_export, which can also be used from scripts.
 results = [];
+listed_items = [];
 dimension_controls = struct('label', {}, 'role', {}, 'value', {});
 extracted = [];
 
@@ -80,7 +86,9 @@ end
         end
         set(stage_menu, 'String', stages, 'Value', 1);
         build_dimension_controls();
+        set(item_list, 'String', {}, 'Value', []);
         on_table_change();
+        on_plot([], [], true);
     end
 
 
@@ -103,6 +111,11 @@ end
         elseif ~isempty(varying)
             default_x = varying(1);
         end
+        % a default x axis spanning two decades or more (e.g. pO2 =
+        % logspace(-8, 0, 5)) starts on a log scale
+        x_values = values{default_x};
+        isLogSpaced = all(x_values > 0) && max(x_values) >= 100*min(x_values);
+        set(log_x_box, 'Value', double(isLogSpaced));
         row_height = 0.33/max(num_dimensions, 1);
         row_height = min(row_height, 0.045);
         for dimension = 1:num_dimensions
@@ -132,12 +145,30 @@ end
         if isempty(table_value)
             table_value = 1;
         end
+        % the items selected before (by name), kept when the stage changes
+        previous_names = {};
+        if ~isempty(listed_items)
+            shown_names = cellstr(get(item_list, 'String'));
+            previous_names = shown_names(get(item_list, 'Value'));
+        end
         set(table_menu, 'String', tables, 'Value', table_value);
-        set(item_list, 'String', results.item_names.(tables{table_value}), 'Value', 1, 'ListboxTop', 1);
+        all_names = results.item_names.(tables{table_value});
+        [listed_items, largest] = local_listed_items(results.(stage).(tables{table_value}));
+        listed_names = all_names(listed_items);
+        selected = find(ismember(listed_names, previous_names));
+        if isempty(selected)
+            selected = largest;
+        end
+        set(item_list, 'String', listed_names, 'Value', selected, 'ListboxTop', 1);
     end
 
 
-    function on_plot(~, ~)
+    function on_plot(~, ~, isQuiet)
+        % isQuiet (plotting a file just loaded): no dialog when there is
+        % nothing to plot
+        if nargin < 3
+            isQuiet = false;
+        end
         if isempty(results)
             return
         end
@@ -145,9 +176,11 @@ end
         stage = stages{get(stage_menu, 'Value')};
         tables = get(table_menu, 'String');
         table = tables{get(table_menu, 'Value')};
-        items = get(item_list, 'Value');
+        items = listed_items(get(item_list, 'Value'));
         if isempty(items)
-            errordlg('Choose at least one item.', 'KROGER loop viewer');
+            if ~isQuiet
+                errordlg('Choose at least one item.', 'KROGER loop viewer');
+            end
             return
         end
         num_dimensions = numel(dimension_controls);
@@ -217,6 +250,24 @@ end
         fprintf('KROGER loop viewer: the plotted data are in the workspace variable "extracted"\n');
     end
 
+end
+
+
+function [listed, largest] = local_listed_items(values)
+% the items (dimension 2 of a results table) that are not zero everywhere,
+% and, among them, the positions of the largest ones (within 1e-3 of the
+% largest, at most 8) for the default selection
+num_items = size(values, 2);
+by_item = reshape(permute(values, [2 1 3:max(ndims(values), 3)]), num_items, []);
+by_item(isnan(by_item)) = 0;
+listed = find(any(by_item ~= 0, 2));
+if isempty(listed)
+    listed = (1:num_items)';
+end
+biggest = max(abs(by_item(listed, :)), [], 2);
+[~, order] = sort(biggest, 'descend');
+largest = order(biggest(order) >= 1e-3*biggest(order(1)));
+largest = sort(largest(1:min(8, numel(largest))));
 end
 
 

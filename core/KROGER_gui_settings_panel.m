@@ -16,7 +16,8 @@ function varargout = KROGER_gui_settings_panel(action, varargin)
 %       Default true.
 %   KROGER_gui_settings_panel('enable', panel, 'on' or 'off')   (the tables only)
 % The defects excluded in the main window (settings.excluded_defect_names)
-% are already fixed at zero and are not listed.
+% are already fixed at zero and are not listed; the element table lists the
+% elements of the included defects (and any element the problem fixes).
 if strcmp(action, 'create')
     varargout{1} = local_create(varargin{:});
 elseif strcmp(action, 'apply')
@@ -45,17 +46,22 @@ uicontrol(panel.handle, 'Style', 'text', 'String', 'Material setting', 'Horizont
 panel.variable_menu = uicontrol(panel.handle, 'Style', 'popupmenu', 'String', variable_labels, 'Value', 1, 'Units', 'normalized', 'Position', [0.28 0.91 0.40 0.07], 'Callback', @on_variable);
 panel.variable_edit = uicontrol(panel.handle, 'Style', 'edit', 'String', '', 'Units', 'normalized', 'Position', [0.70 0.91 0.28 0.07]);
 
-%% element totals
+%% element totals (the elements of the included defects, and fixed ones)
 element_names = cellstr(defects.element_names);
 num_elements = numel(element_names);
-element_data = cell(num_elements, 3);
-for element_index = 1:num_elements
-    element_data{element_index, 1} = element_names{element_index};
-    isFixed = isfield(conditions, 'fixed_conc_flag') && numel(conditions.fixed_conc_flag) == num_elements && conditions.fixed_conc_flag(element_index) == 1;
-    element_data{element_index, 2} = isFixed;
-    element_data{element_index, 3} = 0;
-    if isFixed
-        element_data{element_index, 3} = conditions.fixed_conc_values(element_index);
+isFixedElement = false(1, num_elements);
+if isfield(conditions, 'fixed_conc_flag') && numel(conditions.fixed_conc_flag) == num_elements
+    isFixedElement = conditions.fixed_conc_flag(:)' == 1;
+end
+listed = find(KROGER_elements_in_defects(defects, settings.excluded_defect_names) | isFixedElement);
+element_data = cell(numel(listed), 3);
+for row = 1:numel(listed)
+    element_index = listed(row);
+    element_data{row, 1} = element_names{element_index};
+    element_data{row, 2} = isFixedElement(element_index);
+    element_data{row, 3} = 0;
+    if isFixedElement(element_index)
+        element_data{row, 3} = conditions.fixed_conc_values(element_index);
     end
 end
 uicontrol(panel.handle, 'Style', 'text', 'String', 'Fixed element totals (cm^-3)', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.83 0.96 0.06]);

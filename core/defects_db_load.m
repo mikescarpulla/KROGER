@@ -14,6 +14,8 @@ function defects = defects_db_load(src)
 %                                  converted from cs_diffusion_mediator_index
 %                                  (KROGER SQ format) if only that is present
 %   defect_is_complex, defect_constituents, defect_relax_parent
+% Kept when present: defect_source_names (the 0D database name each defect
+% was built from by defects_db_add_defect, e.g. V_{GaI} for V_{Ga1}).
 % Reaction properties (SRH cross sections, relaxation barriers, ...) are not
 % part of the defect database; they live in the rxns database.
 isFile = ischar(src) || isstring(src);
@@ -113,6 +115,10 @@ if isempty(rp)
     rp = repmat({''}, ndef, 1);
 end
 defects.defect_relax_parent = local_names(rp);
+source_names = local_get(d, {'defect_source_names'});
+if ~isempty(source_names)
+    defects.defect_source_names = local_names(source_names);
+end
 end
 
 

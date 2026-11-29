@@ -9,6 +9,12 @@ function KROGER_plot_extracted(axes_handle, extracted, scales)
 % scales (optional): struct with log_x, log_y, log_data (true/false), default
 % all false except log_data, and reverse_x (true: x decreases to the right,
 % e.g. temperature during cooling; default false).
+% On a log data scale a curve that is negative everywhere (e.g. an element
+% total dominated by vacancies) is drawn as its magnitude, the negative
+% points of other curves are left out, and the legend says so; a log axis
+% spanning less than a decade gets whole-decade limits, and a linear axis
+% of a constant curve (within 1e-6) a range of +-1% around it, so that the
+% ticks stay readable.
 if nargin < 3
     scales = struct();
 end
@@ -24,6 +30,9 @@ if isSeparate
     item_labels = extracted.items;
 end
 num_items = numel(item_labels);
+legend_labels = item_labels;
+isNoted = false;
+drawn_data = extracted.data;
 isHistogram = isfield(extracted, 'bin_lower') && num_axes == 1;
 data_label = sprintf('%s (%s)', extracted.label, extracted.units);
 if num_axes == 0
@@ -42,13 +51,32 @@ elseif isHistogram
     grid(axes_handle, 'on');
 elseif num_axes == 1
     data = reshape(extracted.data, [], num_items);
-    % an item named '<name> (equilibrium)' is drawn dashed in the colour of <name>
+    if log_data
+        for item_index = 1:num_items
+            values = data(:, item_index);
+            isAllNegative = any(values < 0) && all(values(isfinite(values)) <= 0);
+            if isAllNegative
+                data(:, item_index) = -values;
+                legend_labels{item_index} = [item_labels{item_index} ' (negative: magnitude shown)'];
+                isNoted = true;
+            elseif any(values <= 0)
+                data(values <= 0, item_index) = NaN;
+                if any(values < 0)
+                    legend_labels{item_index} = [item_labels{item_index} ' (negative values not shown)'];
+                    isNoted = true;
+                end
+            end
+        end
+    end
+    drawn_data = data;
+    % an item named '<name> (equilibrium)' or '<name> (ambient equilibrium)'
+    % is drawn dashed in the colour of <name>
     colors = lines(max(num_items, 1));
     color_index = 0;
     item_colors = zeros(num_items, 3);
     isEquilibrium = false(1, num_items);
     for item_index = 1:num_items
-        base_name = regexprep(item_labels{item_index}, ' \(equilibrium\)$', '');
+        base_name = regexprep(item_labels{item_index}, ' \((ambient )?equilibrium\)$', '');
         isEquilibrium(item_index) = ~strcmp(base_name, item_labels{item_index});
         partner = find(strcmp(item_labels(1:item_index-1), base_name), 1);
         if isEquilibrium(item_index) && ~isempty(partner)
@@ -68,6 +96,7 @@ elseif num_axes == 1
     xlabel(axes_handle, local_axis_label(extracted, 1), 'Interpreter', 'none');
     ylabel(axes_handle, data_label, 'Interpreter', 'none');
     set(axes_handle, 'XScale', local_scale(log_x), 'YScale', local_scale(log_data));
+    local_readable_limits(axes_handle, data, log_data);
     grid(axes_handle, 'on');
 else
     [x_grid, y_grid] = ndgrid(extracted.axis_values{1}, extracted.axis_values{2});
@@ -94,17 +123,43 @@ hold(axes_handle, 'off');
 % on a log scale zero (e.g. a defect left out of the calculation) and
 % negative values are not drawn: say so instead of showing empty axes
 isLogData = num_axes > 0 && log_data;
-hasNothingToDraw = isLogData && ~any(extracted.data(:) > 0);
+hasNothingToDraw = isLogData && ~any(drawn_data(:) > 0);
 if hasNothingToDraw
     text(0.5, 0.5, 'All values are zero or negative: nothing to draw on a log scale (untick log).', 'Parent', axes_handle, 'Units', 'normalized', 'HorizontalAlignment', 'center', 'Interpreter', 'none');
 end
 if local_flag(scales, 'reverse_x', false)
     set(axes_handle, 'XDir', 'reverse');
 end
-if num_axes > 0 && num_items > 1
-    legend(axes_handle, item_labels, 'Location', 'best');
+% named items get a legend, also a single one (which element, defect, ...)
+if num_axes > 0 && (num_items > 1 || isNoted || isSeparate)
+    legend(axes_handle, legend_labels, 'Location', 'best');
 end
 title(axes_handle, {extracted.label, local_held_text(extracted)}, 'Interpreter', 'none');
+end
+
+
+function local_readable_limits(axes_handle, data, isLog)
+% limits for a data range too narrow for readable ticks
+values = data(isfinite(data));
+if isLog
+    values = values(values > 0);
+end
+if isempty(values)
+    return
+end
+low = min(values);
+high = max(values);
+if isLog && high/low < 10
+    lower_limit = 10^floor(log10(low));
+    upper_limit = 10^ceil(log10(high));
+    if upper_limit <= lower_limit
+        upper_limit = 10*lower_limit;
+    end
+    ylim(axes_handle, [lower_limit upper_limit]);
+elseif ~isLog && high ~= 0 && (high - low) <= 1e-6*max(abs([low high]))
+    middle = (low + high)/2;
+    ylim(axes_handle, sort(middle*[0.99 1.01]));
+end
 end
 
 

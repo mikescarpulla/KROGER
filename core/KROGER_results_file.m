@@ -2,15 +2,20 @@ function file_name = KROGER_results_file(action, file_name)
 % Results files of the KROGER calculations and windows.
 %   file_name = KROGER_results_file('default', base_name)
 %       base_name (e.g. 'KROGER_results.mat') in the current folder when it
-%       can be written to; otherwise in the MATLAB user folder (userpath)
-%       or, failing that, in tempdir.  A new MATLAB session on Windows can
-%       start in MATLAB's own bin folder, where nothing can be written.
+%       can be written to and is not inside the KROGER code folders (results
+%       do not belong in the repository); otherwise in the MATLAB user
+%       folder (userpath) or, failing that, in tempdir.  A new MATLAB
+%       session on Windows can start in MATLAB's own bin folder, where
+%       nothing can be written.
 %   KROGER_results_file('check', file_name)
 %       errors, before a calculation is started, when the results file
 %       cannot be written (its folder does not exist or is not writable),
 %       so that a long calculation is not lost when it is saved at the end.
 if strcmp(action, 'default')
     candidates = {pwd, local_user_folder(), tempdir};
+    if local_is_inside(pwd, fileparts(fileparts(mfilename('fullpath'))))
+        candidates = candidates(2:end);
+    end
     for candidate_index = 1:numel(candidates)
         folder = candidates{candidate_index};
         if ~isempty(folder) && local_is_writable(folder)
@@ -50,6 +55,14 @@ function folder = local_user_folder()
 folder = userpath;
 % older MATLAB versions end userpath with a path separator
 folder = strtok(folder, pathsep);
+end
+
+
+function isInside = local_is_inside(folder, root)
+% folder is root or one of its subfolders (letter case ignored, as on Windows)
+folder = [folder filesep];
+root = [root filesep];
+isInside = strncmpi(folder, root, numel(root));
 end
 
 

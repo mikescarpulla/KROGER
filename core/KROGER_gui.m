@@ -3,12 +3,13 @@ function figure_handle = KROGER_gui()
 % defect database, the temperatures and the defects to include.  From here
 % the calculation windows are launched, each of which runs its calculation
 % and then shows and saves the results:
-%   KROGER.EQ: full equilibrium      KROGER_gui_equilibrium (vs temperature)
-%   KROGER.FQ: full quench           KROGER_gui_equilibrium: equilibrium, then
-%                                    the full quench to the quench temperature
-%   Constrained equilibrium          KROGER_gui_equilibrium with fixed element
+%   KROGER.EQ: 0D full or partial    KROGER_gui_equilibrium (vs temperature):
+%   equilibrium (constraints)        full equilibrium, or with fixed element
 %                                    totals, fixed defect concentrations and
 %                                    material settings (e.g. stoichiometry)
+%   KROGER.FQ: full quench           KROGER_gui_equilibrium: equilibrium (with
+%                                    the same constraints), then the full
+%                                    quench to the quench temperature
 %   Variable sweep                   KROGER_gui_sweep: loops over one to three
 %                                    input variables (KROGER_loop_calculation),
 %                                    results in KROGER_loop_viewer
@@ -26,9 +27,15 @@ function figure_handle = KROGER_gui()
 % zero concentration in the 0D calculations and left out of the kinetic
 % ones (conditions.kinetic_defect_list); a problem (from the workspace or a
 % saved file) whose conditions fix defects at zero shows them unselected.
-% "Load saved problem..." restores the material, database, temperatures and
+% "Open problem..." restores the material, database, temperatures and
 % selected defects of a problem saved with "Save problem...".
+% The thermochemistry G functions (G_*.m, not distributed with KROGER) are
+% put on the path from a G_thermo_files folder next to core, or from the
+% folder chosen earlier: when "Load the problem" misses a G function, the
+% window asks for its folder and keeps it as the MATLAB preference
+% KROGER/G_functions_folder (rmpref('KROGER') forgets it).
 repo_root = fileparts(fileparts(mfilename('fullpath')));
+local_add_G_functions_folder(repo_root);
 materials = KROGER_materials();
 material_names = [{materials.name} {'Problem from the workspace'}];
 conditions = [];
@@ -49,36 +56,35 @@ uicontrol(figure_handle, 'Style', 'text', 'String', 'Temperatures (K)', 'Horizon
 temperature_edit = uicontrol(figure_handle, 'Style', 'edit', 'String', '', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.17 0.85 0.33 0.035]);
 uicontrol(figure_handle, 'Style', 'text', 'String', 'Quench T (K)', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.805 0.14 0.03]);
 quench_edit = uicontrol(figure_handle, 'Style', 'edit', 'String', '300', 'Units', 'normalized', 'Position', [0.17 0.805 0.08 0.035]);
-uicontrol(figure_handle, 'Style', 'text', 'String', 'Nd, Na (cm^-3)', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.26 0.805 0.09 0.03]);
-donor_edit = uicontrol(figure_handle, 'Style', 'edit', 'String', '0', 'Units', 'normalized', 'Position', [0.35 0.805 0.07 0.035]);
-acceptor_edit = uicontrol(figure_handle, 'Style', 'edit', 'String', '0', 'Units', 'normalized', 'Position', [0.43 0.805 0.07 0.035]);
+uicontrol(figure_handle, 'Style', 'text', 'String', 'Nd, Na', 'TooltipString', 'Donor and acceptor densities (cm^-3)', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.27 0.805 0.07 0.03]);
+donor_edit = uicontrol(figure_handle, 'Style', 'edit', 'String', '0', 'TooltipString', 'Nd: donor density (cm^-3)', 'Units', 'normalized', 'Position', [0.34 0.805 0.075 0.035]);
+acceptor_edit = uicontrol(figure_handle, 'Style', 'edit', 'String', '0', 'TooltipString', 'Na: acceptor density (cm^-3)', 'Units', 'normalized', 'Position', [0.425 0.805 0.075 0.035]);
 uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'Load the problem', 'Units', 'normalized', 'Position', [0.02 0.755 0.48 0.04], 'Callback', @on_load_problem);
 elements_text = uicontrol(figure_handle, 'Style', 'text', 'String', 'Elements:', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.715 0.48 0.03]);
 
 uicontrol(figure_handle, 'Style', 'text', 'String', 'Defects to include (selected = included)', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.68 0.48 0.03]);
 defect_list = uicontrol(figure_handle, 'Style', 'listbox', 'String', {}, 'Max', 2, 'Min', 0, 'Units', 'normalized', 'Position', [0.02 0.27 0.48 0.41], 'Callback', @on_defect_selection);
-uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'All', 'Units', 'normalized', 'Position', [0.02 0.225 0.06 0.037], 'Callback', @on_select_all);
-uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'None', 'Units', 'normalized', 'Position', [0.085 0.225 0.06 0.037], 'Callback', @on_select_none);
-pattern_edit = uicontrol(figure_handle, 'Style', 'edit', 'String', 'V_', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.15 0.225 0.13 0.037], 'TooltipString', 'regular expression on the defect names');
-uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'Add matching', 'Units', 'normalized', 'Position', [0.285 0.225 0.105 0.037], 'Callback', @on_add_matching);
-uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'Remove matching', 'Units', 'normalized', 'Position', [0.395 0.225 0.105 0.037], 'Callback', @on_remove_matching);
+uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'All', 'Units', 'normalized', 'Position', [0.02 0.225 0.05 0.037], 'Callback', @on_select_all);
+uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'None', 'Units', 'normalized', 'Position', [0.075 0.225 0.055 0.037], 'Callback', @on_select_none);
+pattern_edit = uicontrol(figure_handle, 'Style', 'edit', 'String', 'V_', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.135 0.225 0.12 0.037], 'TooltipString', 'regular expression on the defect names, e.g. ^Sn or Si|H|Fe');
+uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'Add matching', 'Units', 'normalized', 'Position', [0.26 0.225 0.11 0.037], 'Callback', @on_add_matching);
+uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'Remove matching', 'Units', 'normalized', 'Position', [0.375 0.225 0.125 0.037], 'Callback', @on_remove_matching);
 uicontrol(figure_handle, 'Style', 'text', 'String', 'Defect groups', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.18 0.14 0.03]);
 grouping_menu = uicontrol(figure_handle, 'Style', 'popupmenu', 'String', {'material default groups', 'no groups', 'from a grouping file...'}, 'Value', 1, 'Units', 'normalized', 'Position', [0.17 0.18 0.33 0.035], 'Callback', @on_grouping);
 grouping_text = uicontrol(figure_handle, 'Style', 'text', 'String', '', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.14 0.48 0.035]);
 
-uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'Problem to workspace', 'Units', 'normalized', 'Position', [0.02 0.085 0.115 0.045], 'Callback', @on_to_workspace);
-uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'Workspace to problem', 'Units', 'normalized', 'Position', [0.141 0.085 0.115 0.045], 'Callback', @on_from_workspace);
-uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'Save problem...', 'Units', 'normalized', 'Position', [0.263 0.085 0.115 0.045], 'Callback', @on_save_problem);
-uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'Load saved problem...', 'Units', 'normalized', 'Position', [0.385 0.085 0.115 0.045], 'Callback', @on_load_saved_problem);
+uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'To workspace', 'TooltipString', 'Put the problem in the base workspace: conditions, defects, KROGER_gui_settings', 'Units', 'normalized', 'Position', [0.02 0.085 0.115 0.045], 'Callback', @on_to_workspace);
+uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'From workspace', 'TooltipString', 'Use the variables conditions and defects of the base workspace as the problem', 'Units', 'normalized', 'Position', [0.141 0.085 0.115 0.045], 'Callback', @on_from_workspace);
+uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'Save problem...', 'TooltipString', 'Save the problem (conditions, defects, material, database, selected defects) as a .mat file', 'Units', 'normalized', 'Position', [0.263 0.085 0.115 0.045], 'Callback', @on_save_problem);
+uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'Open problem...', 'TooltipString', 'Open a problem saved with Save problem: its material, database, temperatures and selected defects', 'Units', 'normalized', 'Position', [0.385 0.085 0.115 0.045], 'Callback', @on_load_saved_problem);
 status_text = uicontrol(figure_handle, 'Style', 'text', 'String', 'Choose a material and press "Load the problem".', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.01 0.96 0.06]);
 
 %% right: the calculations
 uicontrol(figure_handle, 'Style', 'text', 'String', 'Calculations', 'FontWeight', 'bold', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.55 0.94 0.43 0.03]);
-calculation_names = {'KROGER.EQ: full equilibrium', 'KROGER.FQ: equilibrium + full quench', 'Constrained equilibrium (KROGER.EQ)', 'Variable sweep (KROGER.EQ, KROGER.FQ)', 'KROGER.SQ: continuous cooling', 'KROGER.DK: defect kinetics', 'D3RP: profiles vs depth', 'Open results...'};
+calculation_names = {'KROGER.EQ: 0D full or partial equilibrium (constraints) problems', 'KROGER.FQ: equilibrium + full quench', 'Variable sweep (KROGER.EQ, KROGER.FQ)', 'KROGER.SQ: continuous cooling', 'KROGER.DK: defect kinetics', 'D3RP: profiles vs depth', 'Open results...'};
 calculation_help = {
-    'Every defect, carrier and element equilibrates with the chemical potentials at each temperature.'
+    'Equilibrium at each temperature: full, or partial with fixed element totals, fixed defect concentrations or a material setting (e.g. pO2).'
     'Equilibrium at each temperature, then defect totals frozen and chargestates/carriers re-equilibrated at the quench T.'
-    'Equilibrium with fixed element totals, fixed defect concentrations or a material setting (e.g. stoichiometry).'
     'Loops over one to three input variables (pO2, dopant totals, stoichiometry, ...), with the viewer for curves and surfaces.'
     'Sequential quenching: cooling from equilibrium through T(t) with reactions, sinks and precipitates (densities, size distributions).'
     'Time evolution with generation sources (radiation damage, implantation, e-h pairs) and illumination (dbt optics), from any initial state.'
@@ -114,7 +120,7 @@ on_material();
         end
         set(database_menu, 'String', database_files, 'Value', default_index);
         set(temperature_edit, 'String', material.default_T);
-        set(status_text, 'String', sprintf('%s: press "Load the problem" (the default setup needs the thermochemistry G functions on the path).', material.name));
+        set(status_text, 'String', sprintf('%s: press "Load the problem".', material.name));
     end
 
 
@@ -145,6 +151,12 @@ on_material();
                 [new_conditions, new_defects] = feval(material.equilibrium_setup, T_list, database_file);
             end
         catch setup_error
+            % a missing thermochemistry G function: ask for its folder, then retry
+            missing_function = regexp(setup_error.message, 'Undefined function ''(G_\w+)''', 'tokens', 'once');
+            if ~isempty(missing_function) && local_choose_G_functions_folder(missing_function{1})
+                on_load_problem();
+                return
+            end
             set(status_text, 'String', ['Could not load the problem: ' setup_error.message]);
             return
         end
@@ -301,11 +313,12 @@ on_material();
 
 
     function on_calculation(~, ~, calculation_index)
-        if calculation_index == 8
+        if calculation_index == numel(calculation_names)
             KROGER_gui_open_results();
             return
         end
-        needsProblem = calculation_index <= 4;
+        % KROGER.EQ, KROGER.FQ and the sweep run the loaded 0D problem
+        needsProblem = calculation_index <= 3;
         if needsProblem && isempty(defects)
             errordlg('Load a problem first.', 'KROGER');
             return
@@ -325,12 +338,10 @@ on_material();
         elseif calculation_index == 2
             KROGER_gui_equilibrium(run_conditions, defects, settings, 'fullquench');
         elseif calculation_index == 3
-            KROGER_gui_equilibrium(run_conditions, defects, settings, 'constrained');
-        elseif calculation_index == 4
             KROGER_gui_sweep(run_conditions, defects, settings);
-        elseif calculation_index == 5
+        elseif calculation_index == 4
             KROGER_gui_DK(settings, 'SQ');
-        elseif calculation_index == 6
+        elseif calculation_index == 5
             KROGER_gui_DK(settings, 'DK');
         else
             addpath(fullfile(repo_root, 'D3RP'));
@@ -448,6 +459,46 @@ for file_index = 1:numel(listing)
         files{end+1} = listing(file_index).name;
     end
 end
+end
+
+
+function local_add_G_functions_folder(repo_root)
+% the folders of the thermochemistry G functions: G_thermo_files next to
+% core, and the folder chosen earlier (preference KROGER/G_functions_folder)
+folders = {fullfile(repo_root, 'G_thermo_files')};
+if ispref('KROGER', 'G_functions_folder')
+    folders{end+1} = getpref('KROGER', 'G_functions_folder');
+end
+path_entries = strsplit(path, pathsep);
+for folder_index = 1:numel(folders)
+    folder = folders{folder_index};
+    isOnPath = any(strcmpi(path_entries, folder));
+    if exist(folder, 'dir') == 7 && ~isOnPath
+        addpath(folder);
+    end
+end
+end
+
+
+function isAdded = local_choose_G_functions_folder(function_name)
+% asks for the folder holding the missing G function, adds it to the path
+% and remembers it for the next sessions
+isAdded = false;
+start_folder = userpath;
+if isempty(start_folder)
+    start_folder = pwd;
+end
+folder = uigetdir(start_folder, sprintf('Folder with the thermochemistry G functions (%s.m is missing)', function_name));
+if isequal(folder, 0)
+    return
+end
+if exist(fullfile(folder, [function_name '.m']), 'file') ~= 2
+    errordlg(sprintf('%s.m is not in %s.', function_name, folder), 'KROGER');
+    return
+end
+addpath(folder);
+setpref('KROGER', 'G_functions_folder', folder);
+isAdded = true;
 end
 
 

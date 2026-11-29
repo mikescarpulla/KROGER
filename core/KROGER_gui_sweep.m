@@ -30,6 +30,8 @@ end
 kinds = [kinds {'element total', 'defect concentration', 'donor density Nd', 'acceptor density Na'}];
 kind_codes = [kind_codes {'element', 'defect', 'Nd', 'Na'}];
 element_names = cellstr(defects.element_names);
+% only the elements of the included defects can be looped as element totals
+element_names = element_names(KROGER_elements_in_defects(defects, settings.excluded_defect_names));
 defect_names = cellstr(defects.defect_names);
 included_defect_names = defect_names(~ismember(defect_names, settings.excluded_defect_names));
 

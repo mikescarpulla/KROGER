@@ -20,7 +20,10 @@ function figure_handle = KROGER_gui_DK(settings, mode, results_file)
 % CdTe_dbt_params, band-to-band generation, trap photoionization
 % transitions, on and off times).  Right: the results vs temperature or
 % time - defect families, chargestates, Fermi level, element totals (each
-% selected item is its own curve, optionally with the equilibrium), the
+% selected item is its own curve, optionally with the equilibrium with the
+% ambient at each T: the state the crystal reaches when its defects can
+% exchange atoms with the ambient, the closed elements kept at their
+% totals; a thick slab with immobile or trapped defects cannot reach it), the
 % precipitate number density (cm^-3), mean radius and atoms held, the
 % precipitate size distribution (histogram) at any output time, and the
 % generation rates and light intensity.  Every plotted data set can be
@@ -57,22 +60,23 @@ input_panel = uipanel('Parent', figure_handle, 'Title', window_name, 'Units', 'n
 problem_text = uicontrol(input_panel, 'Style', 'text', 'String', 'No kinetic problem loaded (analysis only).', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.94 0.96 0.05]);
 time_edit = local_row(input_panel, 0.895, 'times (s)', '[0 873]');
 temperature_edit = local_row(input_panel, 0.85, 'temperatures (K)', '[1173 300]');
-uicontrol(input_panel, 'Style', 'text', 'String', 'T start, T end (K), rate (K/s)', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.805 0.40 0.035]);
-start_edit = uicontrol(input_panel, 'Style', 'edit', 'String', '1173', 'Units', 'normalized', 'Position', [0.43 0.805 0.12 0.04]);
-end_edit = uicontrol(input_panel, 'Style', 'edit', 'String', '300', 'Units', 'normalized', 'Position', [0.56 0.805 0.12 0.04]);
-rate_edit = uicontrol(input_panel, 'Style', 'edit', 'String', '1', 'Units', 'normalized', 'Position', [0.69 0.805 0.12 0.04]);
-uicontrol(input_panel, 'Style', 'pushbutton', 'String', 'Fill', 'Units', 'normalized', 'Position', [0.82 0.805 0.16 0.04], 'Callback', @on_fill);
+ramp_help = 'T start and T end (K) and the cooling rate (K/s); Fill writes the times and temperatures above';
+uicontrol(input_panel, 'Style', 'text', 'String', 'ramp', 'TooltipString', ramp_help, 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.805 0.14 0.035]);
+start_edit = uicontrol(input_panel, 'Style', 'edit', 'String', '1173', 'TooltipString', 'T start (K)', 'Units', 'normalized', 'Position', [0.17 0.805 0.24 0.04]);
+end_edit = uicontrol(input_panel, 'Style', 'edit', 'String', '300', 'TooltipString', 'T end (K)', 'Units', 'normalized', 'Position', [0.42 0.805 0.17 0.04]);
+rate_edit = uicontrol(input_panel, 'Style', 'edit', 'String', '1', 'TooltipString', 'cooling rate (K/s)', 'Units', 'normalized', 'Position', [0.60 0.805 0.18 0.04]);
+uicontrol(input_panel, 'Style', 'pushbutton', 'String', 'Fill', 'TooltipString', ramp_help, 'Units', 'normalized', 'Position', [0.79 0.805 0.19 0.04], 'Callback', @on_fill);
 output_edit = local_row(input_panel, 0.76, 'output points', '101');
-ambient_label = uicontrol(input_panel, 'Style', 'text', 'String', 'ambient', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.715 0.40 0.035]);
-ambient_edit = uicontrol(input_panel, 'Style', 'edit', 'String', '', 'Units', 'normalized', 'Position', [0.43 0.715 0.55 0.04]);
-closed_names_edit = local_row(input_panel, 0.67, 'elements that cannot leave', '');
-closed_totals_edit = local_row(input_panel, 0.625, '... their totals (cm^-3)', '');
-slab_edit = local_row(input_panel, 0.58, 'slab thickness (cm; Inf = no surfaces)', '0.1');
-k2_edit = local_row(input_panel, 0.535, 'other sink strength k2 (cm^-2)', '0');
+ambient_label = uicontrol(input_panel, 'Style', 'text', 'String', 'ambient', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.715 0.54 0.035]);
+ambient_edit = uicontrol(input_panel, 'Style', 'edit', 'String', '', 'Units', 'normalized', 'Position', [0.57 0.715 0.41 0.04]);
+closed_names_edit = local_row(input_panel, 0.67, 'closed elements', '', 'Elements that cannot leave the crystal (their totals stay fixed), separated by spaces');
+closed_totals_edit = local_row(input_panel, 0.625, 'their totals (cm^-3)', '', 'One total for each closed element');
+slab_edit = local_row(input_panel, 0.58, 'slab thickness (cm)', '0.1', 'Both faces are sinks; Inf = no surfaces');
+k2_edit = local_row(input_panel, 0.535, 'other sinks k2 (cm^-2)', '0', 'Sink strength of dislocations and other sinks (cm^-2)');
 precips_box = uicontrol(input_panel, 'Style', 'checkbox', 'String', 'precipitates', 'Value', 0, 'Enable', 'off', 'Units', 'normalized', 'Position', [0.02 0.49 0.96 0.04]);
-seed_density_edit = local_row(input_panel, 0.445, 'seed precipitates (cm^-3)', '0');
+seed_density_edit = local_row(input_panel, 0.445, 'seeds (cm^-3)', '0', 'Seed precipitates present at the start (cm^-3)');
 seed_size_edit = local_row(input_panel, 0.40, 'seed size (units)', '1000');
-grid_edit = local_row(input_panel, 0.355, 'size grid: explicit sizes, max size, bin ratio', '');
+grid_edit = local_row(input_panel, 0.355, 'size grid', '', 'Precipitate size grid: explicit sizes, max size, bin ratio');
 uicontrol(input_panel, 'Style', 'text', 'String', 'Defects to simulate (selected)', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.315 0.96 0.035]);
 defect_list = uicontrol(input_panel, 'Style', 'listbox', 'String', {}, 'Max', 2, 'Min', 0, 'Units', 'normalized', 'Position', [0.02 0.14 0.96 0.175]);
 file_edit = local_row(input_panel, 0.09, 'results file', KROGER_results_file('default', ['KROGER_' mode '_results.mat']));
@@ -81,19 +85,19 @@ status_text = uicontrol(input_panel, 'Style', 'text', 'String', '', 'HorizontalA
 
 %% middle (DK): initial state, generation sources and light
 sources_panel = uipanel('Parent', figure_handle, 'Title', 'Initial state, generation and light', 'Units', 'normalized', 'Position', [0.232 0.01 0.20 0.98], 'Visible', 'off');
-uicontrol(sources_panel, 'Style', 'text', 'String', 'initial state', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.945 0.40 0.035]);
-init_menu = uicontrol(sources_panel, 'Style', 'popupmenu', 'String', {'equilibrium', 'fullquench'}, 'Value', 1, 'Units', 'normalized', 'Position', [0.43 0.945 0.55 0.04]);
-init_T_edit = local_row(sources_panel, 0.90, 'T init for fullquench (K)', '1173');
-uicontrol(sources_panel, 'Style', 'text', 'String', 'output times', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.855 0.40 0.035]);
-spacing_menu = uicontrol(sources_panel, 'Style', 'popupmenu', 'String', {'log-spaced', 'linear'}, 'Value', 1, 'Units', 'normalized', 'Position', [0.43 0.855 0.55 0.04]);
-uicontrol(sources_panel, 'Style', 'text', 'String', 'Generation sources (species: A + B, with spaces; rate in cm^-3 s^-1)', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.81 0.96 0.035]);
+uicontrol(sources_panel, 'Style', 'text', 'String', 'initial state', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.945 0.54 0.035]);
+init_menu = uicontrol(sources_panel, 'Style', 'popupmenu', 'String', {'equilibrium', 'fullquench'}, 'Value', 1, 'Units', 'normalized', 'Position', [0.57 0.945 0.41 0.04]);
+init_T_edit = local_row(sources_panel, 0.90, 'T init (K)', '1173', 'Equilibrium temperature of the fullquench initial state (K)');
+uicontrol(sources_panel, 'Style', 'text', 'String', 'output times', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.855 0.54 0.035]);
+spacing_menu = uicontrol(sources_panel, 'Style', 'popupmenu', 'String', {'log-spaced', 'linear'}, 'Value', 1, 'Units', 'normalized', 'Position', [0.57 0.855 0.41 0.04]);
+uicontrol(sources_panel, 'Style', 'text', 'String', 'Generation sources', 'TooltipString', 'One source per row: a name, its species separated by '' + '' (with spaces), their coefficients, the rate (cm^-3 s^-1) and the on and off times (s)', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.81 0.96 0.035]);
 source_data = repmat({'', '', '', 0, 0, 0}, 4, 1);
 source_table = uitable(sources_panel, 'Data', source_data, 'ColumnName', {'name', 'species', 'coefficients', 'rate', 'on (s)', 'off (s)'}, 'ColumnEditable', true(1, 6), 'ColumnFormat', {'char', 'char', 'char', 'numeric', 'numeric', 'numeric'}, 'RowName', [], 'Units', 'normalized', 'Position', [0.02 0.58 0.96 0.23]);
 uicontrol(sources_panel, 'Style', 'text', 'String', 'Light (dbt optics package on the path)', 'FontWeight', 'bold', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.535 0.96 0.035]);
 dbt_edit = local_row(sources_panel, 0.49, 'dbt params function', '');
 band_to_band_box = uicontrol(sources_panel, 'Style', 'checkbox', 'String', 'band-to-band generation', 'Value', 0, 'Units', 'normalized', 'Position', [0.02 0.445 0.96 0.04]);
 light_time_edit = local_row(sources_panel, 0.40, 'light on, off (s)', '');
-uicontrol(sources_panel, 'Style', 'text', 'String', 'Trap photoionization (occupied = with the extra electron)', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.355 0.96 0.035]);
+uicontrol(sources_panel, 'Style', 'text', 'String', 'Trap photoionization', 'TooltipString', 'One transition per row: the occupied chargestate (with the extra electron) and the empty one', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.355 0.96 0.035]);
 transition_data = repmat({'', ''}, 4, 1);
 transition_table = uitable(sources_panel, 'Data', transition_data, 'ColumnName', {'occupied', 'empty'}, 'ColumnEditable', [true true], 'ColumnFormat', {'char', 'char'}, 'RowName', [], 'Units', 'normalized', 'Position', [0.02 0.12 0.96 0.235]);
 uicontrol(sources_panel, 'Style', 'text', 'String', 'Species names: see "Chargestates and carriers" after a run (e^{-}, h^{+}, V_{Cd}^{-2}, ...).', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 0.02 0.96 0.09]);
@@ -110,7 +114,7 @@ uicontrol(figure_handle, 'Style', 'text', 'String', 'Items (one curve each)', 'H
 item_list = uicontrol(figure_handle, 'Style', 'listbox', 'String', {}, 'Max', 2, 'Min', 0, 'Units', 'normalized', 'Position', [analysis_left 0.42 0.179 0.44]);
 uicontrol(figure_handle, 'Style', 'text', 'String', 'x axis', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [analysis_left 0.375 0.047 0.03]);
 x_menu = uicontrol(figure_handle, 'Style', 'popupmenu', 'String', {'temperature (K)', 'time (s)'}, 'Value', 1, 'Units', 'normalized', 'Position', [analysis_left + 0.047 0.375 0.133 0.035]);
-equilibrium_box = uicontrol(figure_handle, 'Style', 'checkbox', 'String', 'with the equilibrium at each T', 'Value', 0, 'Units', 'normalized', 'Position', [analysis_left 0.335 0.179 0.035]);
+equilibrium_box = uicontrol(figure_handle, 'Style', 'checkbox', 'String', 'with the ambient equilibrium at each T', 'TooltipString', 'Equilibrium with the ambient (closed elements at their totals), which a thick slab with immobile or trapped defects cannot reach', 'Value', 0, 'Units', 'normalized', 'Position', [analysis_left 0.335 0.179 0.035]);
 uicontrol(figure_handle, 'Style', 'text', 'String', 'Size distribution at', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [analysis_left 0.29 0.179 0.03]);
 time_menu = uicontrol(figure_handle, 'Style', 'popupmenu', 'String', {'-'}, 'Value', 1, 'Units', 'normalized', 'Position', [analysis_left 0.255 0.179 0.035]);
 histogram_x_menu = uicontrol(figure_handle, 'Style', 'popupmenu', 'String', {'vs radius (nm)', 'vs size (units)'}, 'Value', 1, 'Units', 'normalized', 'Position', [analysis_left 0.215 0.179 0.035]);
@@ -147,8 +151,9 @@ end
             return
         end
         names = cellstr(kinetic_defects.defect_names);
-        set(defect_list, 'String', names, 'Value', find(~ismember(names, settings.excluded_defect_names)));
-        set(problem_text, 'String', sprintf('%s (%s): %d defects, %d reactions, %d precipitate types', material.name, material.kinetic_setup, numel(names), local_count_reactions(rxns), numel(precips)));
+        isLeftOut = KROGER_kinetic_defects_left_out(kinetic_defects, settings.excluded_defect_names);
+        set(defect_list, 'String', names, 'Value', find(~isLeftOut));
+        set(problem_text, 'String', sprintf('%s: %d defects (%d left out in the main window), %d reactions, %d precipitate types', material.name, numel(names), sum(isLeftOut), local_count_reactions(rxns), numel(precips)), 'TooltipString', sprintf('kinetic setup: %s', material.kinetic_setup));
         set(ambient_label, 'String', material.ambient_description);
         set(ambient_edit, 'String', material.default_ambient);
         closed_names = material.closed_element_names;
@@ -375,11 +380,69 @@ end
             errordlg('This file has no KROGER.DK or KROGER.SQ result (variable sol).', 'KROGER');
             return
         end
+        isAnalysisOnly = isempty(kinetic_defects);
+        if isAnalysisOnly && isfield(loaded, 'conditions')
+            show_run_inputs(loaded);
+        end
         show_results(loaded.sol, file_name);
     end
 
 
+    function show_run_inputs(loaded)
+        % the inputs of a loaded run, for reference (running needs the
+        % window opened from the KROGER main window)
+        run_conditions = loaded.conditions;
+        prefix = 'SQ_';
+        if isDK
+            prefix = 'DK_';
+        end
+        local_show(time_edit, run_conditions, [prefix 'time']);
+        local_show(temperature_edit, run_conditions, [prefix 'T']);
+        isRamp = isfield(run_conditions, [prefix 'time']) && numel(run_conditions.([prefix 'time'])) == 2;
+        if isRamp
+            times = run_conditions.([prefix 'time']);
+            temperatures = run_conditions.([prefix 'T']);
+            set(start_edit, 'String', sprintf('%.6g', temperatures(1)));
+            set(end_edit, 'String', sprintf('%.6g', temperatures(end)));
+            set(rate_edit, 'String', sprintf('%.4g', abs(temperatures(end) - temperatures(1))/(times(end) - times(1))));
+        end
+        if isfield(run_conditions, [prefix 't_out'])
+            set(output_edit, 'String', num2str(numel(run_conditions.([prefix 't_out']))));
+        end
+        local_show(ambient_edit, run_conditions, 'SQ_ambient');
+        local_show(slab_edit, run_conditions, [prefix 'slab_thickness']);
+        local_show(k2_edit, run_conditions, [prefix 'k2_extra']);
+        if isfield(run_conditions, 'fixed_element_names')
+            set(closed_names_edit, 'String', strjoin(cellstr(run_conditions.fixed_element_names), ' '));
+            set(closed_totals_edit, 'String', num2str(run_conditions.fixed_element_concs));
+        end
+        local_show(init_T_edit, run_conditions, 'DK_init_T');
+        if isfield(run_conditions, 'DK_init')
+            init_choice = find(strcmp(get(init_menu, 'String'), run_conditions.DK_init), 1);
+            if ~isempty(init_choice)
+                set(init_menu, 'Value', init_choice);
+            end
+        end
+        if isfield(loaded, 'defects')
+            names = cellstr(loaded.defects.defect_names);
+            selected = 1:numel(names);
+            if isfield(run_conditions, 'kinetic_defect_list') && ~isempty(run_conditions.kinetic_defect_list)
+                selected = find(ismember(names, run_conditions.kinetic_defect_list));
+            end
+            set(defect_list, 'String', names, 'Value', selected);
+        end
+        set(problem_text, 'String', 'Inputs of the loaded run (to run, open this window from the KROGER main window).');
+    end
+
+
     function show_results(new_sol, source)
+        % the new results, plotted at once with the same quantity and items
+        previous_items = get(item_list, 'String');
+        previous_selected = {};
+        if ~isempty(previous_items)
+            previous_items = cellstr(previous_items);
+            previous_selected = previous_items(get(item_list, 'Value'));
+        end
         sol = new_sol;
         set(results_text, 'String', sprintf('%s: %g to %g K in %g s, %d outputs', source, sol.T(1), sol.T(end), sol.t(end) - sol.t(1), numel(sol.t)));
         time_labels = cell(1, numel(sol.t));
@@ -388,6 +451,11 @@ end
         end
         set(time_menu, 'String', time_labels, 'Value', numel(sol.t));
         on_quantity();
+        kept = find(ismember(get(item_list, 'String'), previous_selected));
+        if ~isempty(kept)
+            set(item_list, 'Value', kept);
+        end
+        on_plot([], [], true);
     end
 
 
@@ -410,7 +478,12 @@ end
     end
 
 
-    function on_plot(~, ~)
+    function on_plot(~, ~, isQuiet)
+        % isQuiet (redrawing after a run or a load): nothing to plot clears
+        % the axes instead of showing a dialog
+        if nargin < 3
+            isQuiet = false;
+        end
         if isempty(sol)
             errordlg('Run or load a calculation first.', 'KROGER');
             return
@@ -418,7 +491,7 @@ end
         quantity = get(quantity_menu, 'Value');
         selected = get(item_list, 'Value');
         if isempty(selected)
-            errordlg('Choose at least one item.', 'KROGER');
+            local_clear_plot(isQuiet, 'Choose at least one item.');
             return
         end
         try
@@ -428,7 +501,7 @@ end
                 extracted = local_curves(sol, quantity, selected, get(x_menu, 'Value'), get(equilibrium_box, 'Value') == 1);
             end
         catch plot_error
-            errordlg(plot_error.message, 'KROGER');
+            local_clear_plot(isQuiet, plot_error.message);
             return
         end
         scales.log_x = get(log_x_box, 'Value') == 1;
@@ -437,6 +510,16 @@ end
         % cooling runs from left to right on a temperature axis
         scales.reverse_x = quantity < 8 && get(x_menu, 'Value') == 1;
         KROGER_plot_extracted(plot_axes, extracted, scales);
+    end
+
+
+    function local_clear_plot(isQuiet, message)
+        if isQuiet
+            cla(plot_axes, 'reset');
+            extracted = [];
+        else
+            errordlg(message, 'KROGER');
+        end
     end
 
 
@@ -475,7 +558,8 @@ elseif quantity == 2
 elseif quantity == 3
     items = {'EF'};
 elseif quantity == 4
-    items = cellstr(sol.element_names);
+    names = cellstr(sol.element_names);
+    items = names(local_element_rows(sol));
     items = items(:);
 elseif quantity == 9
     items = {};
@@ -489,6 +573,27 @@ elseif hasPrecips
 else
     items = {};
 end
+end
+
+
+function local_show(edit_handle, conditions, field)
+% a field of a loaded run in its input box (left as it is when absent)
+if ~isfield(conditions, field)
+    return
+end
+value = conditions.(field);
+if isscalar(value)
+    set(edit_handle, 'String', sprintf('%.6g', value));
+else
+    set(edit_handle, 'String', mat2str(value(:)', 6));
+end
+end
+
+
+function rows = local_element_rows(sol)
+% the elements that occur in the simulated defects (the defect database can
+% list more elements than the kinetic problem uses)
+rows = find(any(sol.element_totals_defects ~= 0, 2));
 end
 
 
@@ -511,7 +616,8 @@ elseif quantity == 3
     label = 'Fermi level';
     units = 'eV';
 elseif quantity == 4
-    data = sol.element_totals_defects(selected, :)';
+    rows = local_element_rows(sol);
+    data = sol.element_totals_defects(rows(selected), :)';
     label = 'element totals in defects';
 elseif quantity == 5
     data = sol.precips_number(selected, :)';
@@ -547,7 +653,7 @@ if hasEquilibrium
         equilibrium = sol.EF_equilibrium(:);
     end
     data = [data equilibrium];
-    names = [names strcat(names, ' (equilibrium)')];
+    names = [names strcat(names, ' (ambient equilibrium)')];
 end
 extracted.data = data;
 if x_choice == 1
@@ -626,9 +732,13 @@ end
 end
 
 
-function edit_handle = local_row(parent, bottom, label, value)
-uicontrol(parent, 'Style', 'text', 'String', label, 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 bottom 0.40 0.035]);
-edit_handle = uicontrol(parent, 'Style', 'edit', 'String', value, 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.43 bottom 0.55 0.04]);
+function edit_handle = local_row(parent, bottom, label, value, help_text)
+% a short label (the details in help_text, shown as the tooltip) and its field
+if nargin < 5
+    help_text = '';
+end
+uicontrol(parent, 'Style', 'text', 'String', label, 'TooltipString', help_text, 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.02 bottom 0.54 0.035]);
+edit_handle = uicontrol(parent, 'Style', 'edit', 'String', value, 'TooltipString', help_text, 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.57 bottom 0.41 0.04]);
 end
 
 
