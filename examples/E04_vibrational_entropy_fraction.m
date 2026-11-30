@@ -3,7 +3,12 @@
 % 0 = none, 1 = the full quantum formula (default).  Checks:
 %   f_S = 1 is identical to leaving the field out,
 %   f_S = 0 is identical to vib_ent_flag = 'Off',
-%   f_S = 0.5 lies in between.
+%   the vibrational term is linear in f_S (f_S = 0.5 gives exactly half),
+%   EF changes smoothly with f_S.  EF need not lie between its f_S = 0 and
+%   f_S = 1 values: the vibrational entropy favours interstitials and
+%   disfavours vacancies, which pull EF in opposite directions (with the
+%   Ga2O3 band edges of Arnab et al. EF at 1500 K has a shallow minimum near
+%   f_S = 0.45).
 
 clear
 clc
@@ -28,9 +33,26 @@ o = KROGER.EQ(co, defects);
 fo = KROGER.FQ(o, co, defects);
 report_check('f_S = 0 vs Off: max |dc|/c (equilibrium)', max(abs(z.cs(:) - o.cs(:))./max(o.cs(:), 1e-300)), 1e-12);
 report_check('f_S = 0 vs Off: max |dc|/c (full quench)', max(abs(fz.cs(:) - fo.cs(:))./max(fo.cs(:), 1e-300)), 1e-12);
+%% f_S scales the vibrational term linearly
+T_check = conditions.T_equilibrium(1);
+kBT_check = conditions.kB*T_check;
 ch = conditions;
 ch.vibent_f_S = 0.5;
-h = KROGER.EQ(ch, defects);
-fprintf('\nEF (eV) at %s K:  f_S = 1: %s   f_S = 0.5: %s   f_S = 0: %s\n', mat2str(conditions.T_equilibrium), mat2str(a.EFn', 4), mat2str(h.EFn', 4), mat2str(z.EFn', 4));
-between = all((h.EFn - a.EFn).*(h.EFn - z.EFn) <= 0);
-report_check('EF(f_S = 0.5) between EF(0) and EF(1) (1 = no)', double(~between), 0);
+TdS_full = defect_vibrational_TdS(defects, conditions, kBT_check, T_check);
+TdS_half = defect_vibrational_TdS(defects, ch, kBT_check, T_check);
+report_check('max |T*dS_vib(f_S = 0.5) - 0.5*T*dS_vib(f_S = 1)| (eV)', max(abs(TdS_half - 0.5*TdS_full)), 1e-14);
+
+%% EF along f_S = 0, 0.1, ..., 1: smooth, with the end points above
+f_S_list = 0:0.1:1;
+EF_list = zeros(numel(f_S_list), numel(conditions.T_equilibrium));
+for k = 1:numel(f_S_list)
+    ch.vibent_f_S = f_S_list(k);
+    r = KROGER.EQ(ch, defects);
+    EF_list(k, :) = r.EFn(:)';
+end
+fprintf('\nEF (eV) at %s K:\n', mat2str(conditions.T_equilibrium));
+for k = 1:numel(f_S_list)
+    fprintf('  f_S = %.1f  %s\n', f_S_list(k), mat2str(EF_list(k, :), 5));
+end
+report_check('EF at f_S = 0 and 1 vs the solves above: max |dEF| (eV)', max(abs([EF_list(1, :) - z.EFn(:)', EF_list(end, :) - a.EFn(:)'])), 1e-10);
+report_check('largest EF change between neighbouring f_S (eV)', max(max(abs(diff(EF_list, 1, 1)))), 0.05);
