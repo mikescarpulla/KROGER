@@ -37,8 +37,8 @@ addpath(fullfile('..', 'D3RP'))
 addpath(fullfile('..', 'Ga2O3'))
 [conditions, defects, rxns] = D3RP_Ga2O3_setup();
 conditions.solver.verbose = 0;
-conditions.thickness_um = 10;
-conditions.mesh_hmax_um = 0.5;
+conditions.thickness_um = 600;
+conditions.mesh_hmax_um = 1;
 conditions.t_out = logspace(-9, 7, 33);
 T = conditions.T_anneal;
 
