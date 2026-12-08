@@ -17,8 +17,8 @@ addpath(fullfile('..', 'core'))
 conditions = KROGER_physical_constants();
 
 %% databases
-conditions.defect_db_fname = 'Ga2O3_D3RP_defects_11262026.mat';
-conditions.rxns_db_fname = 'Ga2O3_D3RP_rxns_11262026.mat';
+conditions.defect_db_fname = 'Ga2O3_D3RP_defects_12082026.mat';
+conditions.rxns_db_fname = 'Ga2O3_D3RP_rxns_12082026.mat';
 defects = defects_db_load(conditions.defect_db_fname);
 
 %% conditions

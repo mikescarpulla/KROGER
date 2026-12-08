@@ -6,8 +6,8 @@ function [conditions, defects, rxns] = D3RP_Ga2O3_setup()
 % change a scenario by editing the Set scripts or the returned conditions.
 here = fileparts(mfilename('fullpath'));
 conditions = KROGER_physical_constants();
-conditions.defect_db_fname = 'Ga2O3_D3RP_defects_11262026.mat';
-conditions.rxns_db_fname = 'Ga2O3_D3RP_rxns_11262026.mat';
+conditions.defect_db_fname = 'Ga2O3_D3RP_defects_12082026.mat';
+conditions.rxns_db_fname = 'Ga2O3_D3RP_rxns_12082026.mat';
 defects = defects_db_load(fullfile(here, conditions.defect_db_fname));
 D3RP_Ga2O3_Set_Material_Conditions
 D3RP_Ga2O3_Set_Thermo_Conditions

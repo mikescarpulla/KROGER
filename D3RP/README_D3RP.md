@@ -7,8 +7,8 @@ KROGER.D3RP1D adds a 1D, isothermal, time-dependent simulator to KROGER2, for an
 ## Quick start
 
 1. Put this folder on the MATLAB path (it lives inside the KROGER repository).
-2. (Optional) rebuild the defect database: `D3RP_Ga2O3_Build_Database.m` reads `..\Ga2O3\Ga2O3_Varley_all_defects_new_092724.mat` and writes `Ga2O3_D3RP_defects_11262026.mat`.
-3. (Optional) rebuild or curate the reaction database: `D3RP_Ga2O3_Build_Reactions.m` generates the standard network, lets you edit it (USER EDITS section), and writes `Ga2O3_rxns_11262026.mat`.
+2. (Optional) rebuild the defect database: `D3RP_Ga2O3_Build_Database.m` reads `..\Ga2O3\Ga2O3_Varley_all_defects_new_092724.mat` and writes `Ga2O3_D3RP_defects_12082026.mat`.
+3. (Optional) rebuild or curate the reaction database: `D3RP_Ga2O3_Build_Reactions.m` generates the standard network, lets you edit it (USER EDITS section), and writes `Ga2O3_D3RP_rxns_12082026.mat`.
 4. Edit the `D3RP_Ga2O3_Set_*` scripts, then run `D3RP_Ga2O3_Master_Script.m`.
 5. Results are saved to `D3RP_Ga2O3_T..._pO2_..._t...s.mat`. The file holds `D3RP_sol` (results), `conditions`, `defects` and `rxns` as separate variables. Plot with `D3RP_plot_results(D3RP_sol, defects, conditions)`.
 
@@ -136,9 +136,9 @@ CdTe case: `D3RP_CdTe_Te_precipitates_example.m` (Te precipitates; placeholder p
 **Crystallographic direction and anisotropic diffusion** (`conditions.depth_direction`, `conditions.diffusion_anisotropy_flag`; `core/diffusion_coefficients.m`). The depth coordinate x of the 1D model points along a crystallographic direction, given in Miller notation: `'(hkl)'` is the normal of a wafer cut on (hkl) and `'[uvw]'` a lattice direction. For β-Ga₂O₃ the superlattice experiments diffuse along `'[010]'` (= the (010) normal, along b) and the wafer anneals along `'(001)'` or `'(-201)'`; the Ga₂O₃ setup defaults to `'(001)'`. β-Ga₂O₃ is monoclinic, so the (001) and (−201) normals are not lattice axes: with β = 103.83°, the (001) normal lies 13.83° from c toward a*, and the (−201) normal 36.19° from c toward −a* (the two planes are 50.02° apart).
 
 - **Tensors.** The database gives each diffusion tensor in the orthonormal crystal frame e₁ = a*, e₂ = b, e₃ = c (`core/crystal_direction_vector.m`; the lattice constants are in `conditions`). Its principal values are D_i(T) ∝ P_i·exp(−E_i/kT) (`cs_D_axes_prefactor`, `cs_D_axes_Eact`). The scale comes from `cs_Do`, `cs_Emigration`, which give D along `cs_D_reference_direction` n_ref: D_i = D_ref·s_i/Σ_j n_ref,j²·s_j.
-- **Only ratios of computed diffusivities enter.** First-principles diffusivities (master equations of the hop network, Lee, Varley, Scarpulla and Ertekin) are self-diffusivities: the hop-network diffusivity times a defect concentration from DFT formation enthalpies alone. That concentration is the same for every direction at a given T, so it cancels in P_i and E_i, while the absolute values are not used: KROGER computes the concentrations (with vibrational entropy, the Fermi level and the ambient), and the scale comes from the database D. With the 'Quantum' per-atom vibrational term every configuration of a defect gets the same vibrational free energy, so the relative populations inside the hop network, and with them the ratios, are those of the DFT enthalpies.
+- **Computed diffusivities: absolute values along the reference axis, ratios for the shape.** The master-equation results of Lee, Scarpulla and Ertekin (V_Ga, Ga_i) and of McKnight, Lee and Ertekin (O_i) are isolated-defect diffusivities: the diffusivity of one defect over its hop network, without a defect concentration (their self-diffusivities, which carry one, are separate quantities). Their values along the reference axis give D₀ and E_m in the database, and their ratios between directions at the same T give the tensor shape. KROGER computes the concentrations (with vibrational entropy, the Fermi level and the ambient). With the 'Quantum' per-atom vibrational term every configuration of a defect gets the same vibrational free energy, so the relative populations inside the hop network, and with them the ratios, are those of the DFT enthalpies.
 - **Fluxes** use D_depth = n·D·n along the depth direction n: in a laterally uniform wafer the gradient is along n, and the lateral flux components have no divergence.
-- **Reactions** are 3D. A sink of radius r_c in an anisotropic medium becomes, after the scaling x_i → x_i/√D_i, an ellipsoid, so the diffusion-limited rate is k = 4π r_c D_cap with D_cap = √(D₁D₂D₃)/R_F(1/D₁, 1/D₂, 1/D₃) (R_F: Carlson elliptic integral; `core/diffusion_capture_coefficient.m`). A pair reacts with D_cap of the sum of the two tensors; equal principal values give back D_A + D_B. A quasi-1D diffuser explores the volume slowly: V_Ga at 1273 K has D_c = 1.1e-7 but D_cap = 1.0e-9 cm²/s, and O_i⁰ has D_b = 2.7e-4 but D_cap = 3.5e-6 cm²/s. The Coulomb factor uses the isotropic Coulomb energy at r_c (an approximation).
+- **Reactions** are 3D. A sink of radius r_c in an anisotropic medium becomes, after the scaling x_i → x_i/√D_i, an ellipsoid, so the diffusion-limited rate is k = 4π r_c D_cap with D_cap = √(D₁D₂D₃)/R_F(1/D₁, 1/D₂, 1/D₃) (R_F: Carlson elliptic integral; `core/diffusion_capture_coefficient.m`). A pair reacts with D_cap of the sum of the two tensors; equal principal values give back D_A + D_B. A quasi-1D diffuser explores the volume slowly: V_Ga at 1273 K has D_c = 2.2e-6 but D_cap = 1.6e-8 cm²/s, and O_i⁰ has D_b = 2.7e-4 but D_cap = 3.5e-6 cm²/s. The Coulomb factor uses the isotropic Coulomb energy at r_c (an approximation).
 - **Not included.** The off-diagonal a*–c element (not reported for V_Ga and Ga_i). It is bounded by |D₁₃| ≤ √(D₁₁D₃₃); `examples/E19_diffusion_direction_Ga2O3.m` prints the resulting uncertainty of D_depth: a few % for V_Ga, up to ~40 % for Ga_i along (−201), and up to ~2× for O_i along (001) and (−201), whose a* and c values are nearly equal. Carrier mobilities and ε stay isotropic.
 - `'Off'` (the default when the field is missing; the CdTe setups) makes every tensor isotropic: D = `cs_Do`·exp(−`cs_Emigration`/kT) everywhere, bit-identical to the isotropic program.
 
@@ -146,18 +146,21 @@ The Ga₂O₃ tensors (at 1273 K; ratios to the (001) value; `E19` prints the fu
 
 | defect | tensor source | reference (database D) | [010] | (001) | (−201) |
 |---|---|---|---|---|---|
-| V_Ga (all configurations and charge states) | Lee et al., V_Ga³⁻; b axis fitted to Rock et al. (below) | c, E_m = 1.0 eV | 2.9e-6 (Lee: 3.6e-4) | 1 | 0.69 |
-| Ga_i³⁺ | Lee et al. | c, E_m = 0.8 eV | 0.21 | 1 | 0.72 |
+| V_Ga (all configurations and charge states) | Lee et al., V_Ga³⁻; b axis fitted to Rock et al. (below) | c: Lee's D, 3.0e-3 cm²/s and 0.79 eV | 1.9e-7 (Lee: 3.6e-4) | 1 | 0.69 |
+| Ga_i³⁺ | Lee et al. | c: Lee's D, 3.2e-3 cm²/s and 0.61 eV | 0.21 | 1 | 0.72 |
 | O_i⁰ | McKnight, Lee, Ertekin; equal prefactors assumed | b: their D_Oi, 0.28 eV | 2.0e3 | 1 | 0.87 |
 | O_i⁻, O_i²⁻ | same, O_i²⁻ values | b: their D_Oi, 0.24 eV | 5.3e3 | 1 | 1.0 |
 | V_Ga–Sn_Ga pairs | isotropic: Frodason's (001) fit and Rock's [010] values agree within 0.5–1.5× | (001) normal, the SIMS fit | 1 | 1 | 1 |
-| V_O, other complexes, Sn_Ga | no data: isotropic | — | 1 | 1 | 1 |
+| V_O | Kyrtsos et al. barriers, isotropic | E_m = 1.6, 2.1, 2.6 eV for q = +2, +1, 0 | 1 | 1 | 1 |
+| other complexes, Sn_Ga | immobile | — | — | — | — |
 
 **Experiments over computed ratios.** Where a measurement constrains a diffusivity, it is weighted above the computed tensors (`examples/E20_vacancy_diffusion_vs_experiments.m` repeats the comparison and the fit):
 
 - **V_Ga–Sn_Ga pairs.** Frodason et al. fit D = 0.2·exp(−3.0 eV/kT) to SIMS on a (001) substrate; Rock et al. measured the vacancy diffusivity along [010] in Sn-doped (010) wafers (4e-13, 4e-13, 1.3e-12 cm²/s at 1000, 1050, 1100 °C, linear reaction-diffusion model, described as time-averaged lower bounds) and found it close to the pair D. The two directions agree within 0.5–1.5×, so the pair tensor is isotropic. (The NEB barriers with equal prefactors would have made [010] 7.6× faster.)
-- **Free V_Ga along b.** In KROGER equilibrium at Rock's conditions (Sn 4e18 cm⁻³, 1 atm O₂) 25–39 % of the V_Ga are free. Lee's b/c ratio then makes the effective [010] vacancy diffusivity, Σ D·c/Σ c over the V_Ga-containing species (fast exchange between free and paired), 25–50× larger than Rock's values. The b-axis prefactor is a weighted fit instead: Rock's values with a factor-2 uncertainty, Lee's ratio (P_b = 2.84) as a prior with a factor-100 uncertainty, and Lee's b − c activation energy (0.99 eV) kept for the temperature dependence, which the three points do not fix. The fit gives P_b = 0.023: free V_Ga move along [010] about as fast as the pairs (3.0e-13 cm²/s at 1273 K), and the effective D is 0.7–1.8× Rock's. Along c and normal to (001) the free V_Ga stay ≥ 10⁵× faster, consistent with Rock's statement that Frodason's free V_Ga are at least 10³× faster than the vacancies they measured. The fit rests on the free fraction, which follows from the binding free energies of the Varley complexes; stronger binding would allow a faster b axis.
-- **O_i** have no direct measurement. Their D along b is McKnight et al.'s isolated-interstitial diffusivity, D_Oi = 2.30e-4 (O_i⁰) and 6.33e-5 cm²/s (O_i²⁻) at 1200 K with 0.28 and 0.24 eV: a hop-network defect diffusivity without a defect concentration, so it can be used as an absolute value.
+- **Free V_Ga along b.** In KROGER equilibrium at Rock's conditions (Sn 4e18 cm⁻³, 1 atm O₂) 25–39 % of the V_Ga are free. Lee's b/c ratio then makes the effective [010] vacancy diffusivity, Σ D·c/Σ c over the V_Ga-containing species (fast exchange between free and paired), 500–750× larger than Rock's values. The b-axis prefactor is a weighted fit instead: Rock's values with a factor-2 uncertainty, Lee's ratio (P_b = 2.84) as a prior with a factor-100 uncertainty, and Lee's b − c activation energy (0.99 eV) kept for the temperature dependence, which the three points do not fix. The fit gives P_b = 0.00146 (it was 0.023 with the earlier placeholder D₀ = 10⁻³ cm²/s and E_m = 1.0 eV along c): free V_Ga move along [010] about as fast as the pairs (3.9e-13 cm²/s at 1273 K), and the effective D is 0.75–1.85× Rock's. Along c and normal to (001) the free V_Ga stay ≥ 10⁶× faster, consistent with Rock's statement that Frodason's free V_Ga are at least 10³× faster than the vacancies they measured. The fit rests on the free fraction, which follows from the binding free energies of the Varley complexes; stronger binding would allow a faster b axis.
+- **O_i** have no direct measurement. Their D along b is McKnight et al.'s isolated-interstitial diffusivity, D_Oi = 2.30e-4 (O_i⁰) and 6.33e-5 cm²/s (O_i²⁻) at 1200 K with 0.28 and 0.24 eV: a hop-network defect diffusivity without a defect concentration, so it can be used as an absolute value. McKnight et al.'s O_i self-diffusivities along [100] and [−201] bracket the activation energies of ¹⁸O tracer diffusion in UID crystals (Uhlendorf et al.: 3.2 ± 0.4 eV along [100], 5.0 eV along [−201]); the tracer D rises at low pO₂, where O vacancies take over (Uhlendorf and Schmidt 2024).
+- **V_Ga and Ga_i along c** take Lee et al.'s absolute values (0.79 and 0.61 eV). The nudged-elastic-band barriers of Frodason et al. along [001] (0.97 eV for V_Ga³⁻ by the three-split path, 0.80 eV for Ga_i³⁺) are 0.2 eV higher; the dose-rate experiments of Azarov et al. give 0.8 ± 0.1 eV for the dominant intrinsic defect, attributed to V_Ga.
+- **V_O** have no measurement of the vacancy itself. The database takes the PBE barriers of Kyrtsos et al.: the six lowest V_O²⁺ jumps percolate in every direction with at most 1.6 eV; the same jumps need up to 2.6 eV for V_O⁰; V_O⁺ takes the midpoint.
 
 **Electronic carriers** (`conditions.carrier_*`, shared with KROGER through `core/carrier_list.m`). Any number of each kind, specified as parallel vectors in `conditions`:
 
@@ -450,24 +453,42 @@ Per defect:
 - `defect_relax_parent`
 - `defect_source_names` and `defect_notes`
 
+## Sources of the Ga₂O₃ diffusion and reaction parameters
+
+Checked against the papers in December 2026 (database `Ga2O3_D3RP_*_12082026.mat`; the builders carry the same notes).
+
+| Quantity | Value in the database | Source |
+|---|---|---|
+| V_Ga (all configurations, charge states) along c | D₀ = 3.0e-3 cm²/s, E_m = 0.79 eV (isolated-defect D of V_Ga³⁻: 6.61e-10 at 600 K, 1.45e-6 cm²/s at 1200 K) | Lee, Scarpulla, Ertekin, [Phys. Rev. Mater. 8, 054603 (2024)](https://doi.org/10.1103/physrevmaterials.8.054603) |
+| V_Ga tensor shape (a*, c) | ratios of Lee's D at 600 K; E_a* − E_c = 0.97 eV, E_b − E_c = 0.99 eV | same |
+| V_Ga along b | P_b = 0.00146 relative to c, weighted fit to the vacancy D measured normal to Sn-doped (010) wafers (4e-13, 4e-13, 1.3e-12 cm²/s at 1000, 1050, 1100 °C in O₂) | Rock et al., [APL Mater. 12, 081101 (2024)](https://doi.org/10.1063/5.0206398) |
+| V_Ga NEB barriers (comparison) | 0.97 eV [001] (three-split path), 2.08 eV [100], [010] | Frodason, Varley, Johansen, Vines, Van de Walle, [Phys. Rev. B 107, 024109 (2023)](https://doi.org/10.1103/PhysRevB.107.024109) |
+| V_Ga migration, experiment (comparison) | 0.8 ± 0.1 eV (dose-rate effect, 25–250 °C) | Azarov, Venkatachalapathy, Monakhov, Kuznetsov, [Appl. Phys. Lett. 118, 232101 (2021)](https://doi.org/10.1063/5.0051047) |
+| Ga_i³⁺ along c | D₀ = 3.2e-3 cm²/s, E_m = 0.61 eV (2.43e-8 at 600 K, 8.89e-6 cm²/s at 1200 K); shape from the same tensor | Lee et al. (2024); NEB 0.72, 0.80, 1.02 eV along [010], [001], [100] in Frodason et al. (2023) |
+| V_O | D₀ = 1e-3 cm²/s (a²ν₀/6), E_m = 1.6, 2.1, 2.6 eV for q = +2, +1, 0, isotropic | PBE barriers of Kyrtsos, Matsubara, Bellotti, [Phys. Rev. B 95, 245202 (2017)](https://doi.org/10.1103/PhysRevB.95.245202): the six lowest V_O²⁺ jumps (1.2–1.6 eV) percolate; V_O⁰ up to 2.6 eV on them; V_O⁺ interpolated |
+| O_i⁰, O_i⁻, O_i²⁻ along b | D₀ = 3.45e-3, 6.45e-4, 6.45e-4 cm²/s; E_m = 0.28, 0.24, 0.24 eV; a*, c barriers 1.17, 1.11 eV (O_i⁰) and 1.18 eV (O_i²⁻); equal prefactors assumed | McKnight, Lee, Ertekin, [Phys. Rev. B 112, 024112 (2025)](https://doi.org/10.1103/tx7k-l4bq) |
+| O self-diffusion, experiment (comparison) | ¹⁸O tracer: 3.2 ± 0.4 eV along [100]; 5.0 eV along [−201] (1100–1600 °C); D rises at low pO₂ (1375 °C) | Uhlendorf, Galazka, Schmidt, [Appl. Phys. Lett. 119, 242106 (2021)](https://doi.org/10.1063/5.0071729); Uhlendorf, Schmidt, [Phys. Rev. Mater. 7, 093402 (2023)](https://doi.org/10.1103/physrevmaterials.7.093402) and [Z. Naturforsch. B 79, 225 (2024)](https://doi.org/10.1515/znb-2023-0091) |
+| V_Ga–Sn_Ga pairs | D = 0.2·exp(−3.0 eV/kT) cm²/s (3.0 ± 0.4 eV, SIMS on (001), 1050–1250 °C), isotropic; NEB 3.42, 3.15, 3.37 eV along [100], [010], [001] | Frodason, Krzyzaniak, Vines, Varley, Van de Walle, Johansen, [APL Mater. 11, 041121 (2023)](https://doi.org/10.1063/5.0142671); consistent with Rock et al. (2024) |
+| V_Ga relaxation (unrelaxed → split) | 0.43 eV (V_Ga1 → ib), 0.34 eV (V_Ga1 → ic), 0.66 eV (V_Ga2 → ia), every charge state | NEB for V_Ga³⁻, Frodason et al. (2023), Table I; Lee et al. (2024) Table S2 gives 0.48, 0.31 and (from V_Ga1) 0.40 eV |
+| attempt frequency ν₀ | 10¹³ s⁻¹ | used by Kyrtsos et al., Frodason et al. and Lee et al.; k_Bθ_D/h = 1.5e13 s⁻¹ for θ_D = 738 K (Frodason et al. 2023, APL Mater.) |
+| capture radius r_c | 5 Å | the value of the reaction-diffusion (trap-limited) models of Ga₂O₃ reviewed by Knausgård Hommedal et al., [J. Appl. Phys. 135, 170902 (2024)](https://doi.org/10.1063/5.0205866); not measured |
+
 ## Placeholders to replace
 
 | Item | Current value | Where |
 |---|---|---|
 | Sn_Ga⁰ | E_c(0 K) − 0.05 eV = 5.05 eV on the absolute scale, g = 2 (the builder takes Eg0 from the material conditions). Fixed on that scale, the level lies above E_c(T) at anneal temperatures (f = 0.40), so Sn stays ionized; a table ΔS_vib = f·ΔEg(T)/(k_B T) would make it follow the CB | defect DB builder |
-| D₀ | 10⁻³ cm²/s for the mobile native defects | defect DB builder |
-| E_m(V_Ga) | 1.0 eV along c (Frodason et al. PRB 107, 024109 (2023): 0.97 eV [001], 2.08 eV [100]/[010]); other directions from the tensor | defect DB builder |
-| E_m(Ga_i³⁺) | 0.8 eV along c (same paper: 0.72–1.02 eV) | defect DB builder |
-| E_m(V_O) | 2.0 eV, isotropic | defect DB builder |
+| V_O diffusion | D₀ = 10⁻³ cm²/s (a²ν₀/6) and computed (PBE) barriers only (see Sources); V_O⁺ interpolated | defect DB builder |
 | O_i a*/c prefactors relative to b | 1 (only plotted by McKnight et al.) | defect DB builder |
 | O_i⁻ diffusion | the O_i²⁻ values | defect DB builder |
 | Sn_Ga | immobile: Sn moves only within V_Ga–Sn_Ga pairs | defect DB builder |
 | V_Ga–Sn_Ga pairs | D = 0.2·exp(−3.0 eV/kT) cm²/s, isotropic, for every configuration and charge state (Frodason et al. APL Mater. 11, 041121 (2023): fit to SIMS on a (001) substrate at 1050–1250 °C, 3.0 ± 0.4 eV). At 1000–1100 °C it is within 0.5–1.5× of the vacancy diffusivity Rock et al. (APL Mater. 12, 081101 (2024)) measured along [010] in Sn-doped material | defect DB builder |
-| free V_Ga along b | P_b = 0.023 relative to c: fit to Rock's [010] values (see above) | defect DB builder |
+| free V_Ga along b | P_b = 0.00146 relative to c: fit to Rock's [010] values (see above) | defect DB builder |
 | other complexes | immobile | defect DB builder |
 | σ (SRH) | attractive 10⁻¹⁴, neutral 10⁻¹⁵, repulsive 10⁻¹⁷·100^−(\|q\|−1) cm². The attractive hole value exceeds the hole diffusion limit at 1000 °C (see above) | `rxns_default_sigma`, reaction DB builder |
-| V_Ga relaxation barrier | 0.5 eV | reaction DB builder |
-| r_c | 5 Å | reaction DB builder |
+| V_Ga relaxation barrier | 0.5 eV only for a split configuration without a computed barrier (none in the current database) | reaction DB builder |
+| r_c | 5 Å, the value of earlier Ga₂O₃ reaction-diffusion models; not measured | reaction DB builder |
+| B_rad | 10⁻¹¹ cm³/s | reaction DB builder |
 | m*_th,h, μ_p | 3 m₀, 5 cm²/Vs | material conditions |
 
 ## Outputs (`D3RP_sol`)
@@ -482,6 +503,8 @@ Per defect:
 The species order of `C` and the family order of `Cfam` are those of `kinetic_species(defects, conditions, conditions.T_anneal)` (`names`, `fam_names`).
 
 ## Validation performed (GNU Octave 8, this release)
+
+- **Literature check of the Ga₂O₃ diffusion and reaction parameters (December 2026; see Sources).** The defect and reaction databases rebuilt by the MATLAB builders in Octave equal those of the pyKROGER builders. `E20`: the pair D normal to (001) equals Frodason's fit; with Lee's absolute c-axis V_Ga diffusivity the b-axis prefactor refits to 0.00146 and the effective [010] vacancy D is 0.75, 1.85 and 1.30 × Rock's values. `E11` (10 µm, now run to 1e8 s so that the neutral O vacancies, E_m = 2.6 eV, can drain) passes every check (529 steps in Octave, 556 in Python). The test references that use the Ga₂O₃ database were regenerated with Octave; Python reproduces them with the same step counts, to 1e-12 except at the faster V_Ga front (up to 2.6e-7 in concentration, 4e-9 V).
 
 - **Crystallographic direction and anisotropic diffusion** (`examples/E19_diffusion_direction_Ga2O3.m`, `E05`, `E11`).
   - Miller indices → directions: [010] = (010) normal = b; the (001) normal is 13.83° (β − 90°) from c; [102] lies in the (−201) plane; the (001)/(−201) angle (50.02°) matches the monoclinic interplanar-angle formula.
@@ -514,7 +537,7 @@ The species order of `C` and the family order of `Cfam` are those of `kinetic_sp
   - Sn conserved to 9e-16; wafer charge neutral; Ga balance closes to ~1e-5 of the Ga moved.
   - The front surface advances 1.39 nm as V_Ga are injected.
   - Run time: 460 steps, 188 s in Octave (MATLAB is typically faster).
-  - With the placeholder E_m(V_Ga) = 1.0 eV the V_Ga front crosses the half wafer in ~10³ s (isotropic; along (001) D is 0.94 of that). Along [010] the tensor gives 3.6e-4 of the (001) value at 1273 K.
+  - With the November 2026 placeholder E_m(V_Ga) = 1.0 eV the V_Ga front crossed the half wafer in ~10³ s (isotropic; along (001) D is 0.94 of that). Along [010] the tensor gives 3.6e-4 of the (001) value at 1273 K.
 - **Asymmetric faces** (pO₂ = 1 vs 1e-6 atm, different E_F pinning). The floating potential difference stays ~1e-5 V (conductive wafer). One face grows and the other recedes by ~0.55 nm, with Ga conserved.
 
 ## Performance notes

@@ -12,11 +12,11 @@ function defects = defects_db_set_vibrational_entropy(defects, names, tables)
 %             for every named chargestate, or a cell with one table per
 %             name; [] removes the table (back to the per-atom estimate)
 % Returns the database; save it to keep the tables, e.g.
-%   S = load('Ga2O3_D3RP_defects_11262026.mat');
+%   S = load('Ga2O3_D3RP_defects_12082026.mat');
 %   T = [300 600 1000 1500 2000]';
 %   dS = [0.5 1.8 2.6 3.0 3.2]';
 %   defects = defects_db_set_vibrational_entropy(S.defects, 'V_{Ga2}^{-3}', [T dS]);
-%   save('Ga2O3_D3RP_defects_11262026.mat', 'defects', '-v7');
+%   save('Ga2O3_D3RP_defects_12082026.mat', 'defects', '-v7');
 isOneName = ischar(names);
 if isOneName
     names = {names};

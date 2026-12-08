@@ -6,8 +6,9 @@ function [Y0, info] = D3RP_initial_profile(model, conditions, mesh, cbulk, E_ref
 % solved for the resulting band bending (surface Fermi level pinned at the
 % surface values in bcL/bcR).  Surface (Dirichlet) species are then set to
 % their surface values.  Returns Y0 (nv x J): row 1 = psi/kBT, rows 2.. = ln(c).
-% If conditions.init_mode is 'user', conditions.init_user_C (Ns x J) gives
-% the family totals profile instead of a uniform bulk.
+% If conditions.init_mode is 'user' and conditions has init_user_C (Ns x J),
+% it gives the family totals profile instead of a uniform bulk (without it,
+% the uniform bulk of conditions.init_user_cbulk is used).
 kT = conditions.kB*conditions.T_anneal;
 J = mesh.J;
 Ns = model.Ns;
@@ -17,8 +18,8 @@ for f = 1:nfam
     Cfam(f) = sum(cbulk(model.fam_members{f}));
 end
 Cfam = repmat(Cfam, 1, J);
-isUser = strcmp(conditions.init_mode, 'user');
-if isUser
+isUserProfile = strcmp(conditions.init_mode, 'user') && isfield(conditions, 'init_user_C');
+if isUserProfile
     Cu = conditions.init_user_C;
     for f = 1:nfam
         Cfam(f, :) = sum(Cu(model.fam_members{f}, :), 1);

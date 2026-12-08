@@ -6,7 +6,7 @@ function unit_vector = crystal_direction_vector(direction, lattice_constants_A, 
 %   e2 = e3 x e1 (along b for monoclinic, orthorhombic, tetragonal and cubic
 %        lattices; in the b-c plane for a triclinic one)
 % For beta-Ga2O3 (monoclinic, unique axis b) this is the (a*, b, c) frame of
-% Lee, Varley, Scarpulla and Ertekin.
+% Lee, Scarpulla and Ertekin.
 %   direction          '[uvw]' lattice direction u*a + v*b + w*c
 %                      '(hkl)' normal to the (hkl) planes, h*a* + k*b* + l*c*
 %                      (the normal of a wafer cut on (hkl))

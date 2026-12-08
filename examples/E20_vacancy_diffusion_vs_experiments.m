@@ -14,7 +14,7 @@
 %       at Sn = 4e18 cm^-3 (3.5-5e18 nominal) in equilibrium with 1 atm O2
 %   (c) the b-axis prefactor of the free V_Ga tensor in the database is the
 %       weighted fit of (b): Rock's values with a factor-2 uncertainty,
-%       Lee, Varley, Scarpulla and Ertekin's computed b/c prefactor ratio
+%       Lee, Scarpulla and Ertekin's computed b/c prefactor ratio
 %       (2.84) as a prior with a factor-100 uncertainty, Lee's b - c
 %       activation energy (0.99 eV) kept
 %   (d) free V_Ga normal to (001) stay at least 1000 times faster than the

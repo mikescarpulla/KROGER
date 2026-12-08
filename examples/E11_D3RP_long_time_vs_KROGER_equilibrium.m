@@ -1,7 +1,7 @@
 %% E11_D3RP_long_time_vs_KROGER_equilibrium.m
 % A 10 um beta-Ga2O3 wafer (Sn 1e18 cm^-3), cut on (001) (the default
 % depth direction of the Ga2O3 setup, with anisotropic diffusion), is
-% annealed by KROGER.D3RP1D at 1273 K in 1 atm O2 for 1e7 s, starting from
+% annealed by KROGER.D3RP1D at 1273 K in 1 atm O2 for 1e8 s, starting from
 % a full quench from equilibrium at 2073 K in 0.02 atm O2.  With the band
 % edges of the Ga2O3 setup (Eg0 = 5.1 eV, a fraction 0.40 of dEg(T) in the
 % CB, Arnab et al.) V_Ga are suppressed at 2073 K: the wafer starts with
@@ -10,25 +10,28 @@
 % 1273 K equilibrium, 3.3e17 cm^-3 in all forms, which compensates the Sn
 % (Ec - EF = 1.05 eV).  The wafer centre is then compared with KROGER
 % equilibrium solves on the same defect database and carriers:
-%   (a) the centre has stopped changing;
+%   (a) the centre has stopped changing, apart from V_O2 and V_O3, which
+%       drain slowly to their surface value (neutral V_O migrate over
+%       2.6 eV, Kyrtsos et al.; 1e8 s rather than 1e7 s lets them drain
+%       enough for (c));
 %   (b) full equilibrium with the ambient (mu_Ga, mu_O of the surfaces,
 %       the local Sn total fixed), from kinetic_equilibrium and from
 %       KROGER.EQ (Newton, Sn fixed): the families without V_O agree to a
-%       few 1e-3.  Of the O vacancies quenched in from 2073 K, 2.1e15
-%       cm^-3 remain, bound in the immobile V_Ga1,ib-V_O1 complex (30 times
+%       few 1e-3.  Of the O vacancies quenched in from 2073 K, 2.7e15
+%       cm^-3 remain, bound in the immobile V_Ga1,ib-V_O1 complex (37 times
 %       its equilibrium value).  O interstitials from the surfaces fill them
 %       (O_i + V_Ga1,ib-V_O1 -> V_Ga1,ib), but O_i are scarce (~4e7 cm^-3 in
 %       1 atm O2, mostly O_i^2-, which the negative complex repels) and fast
 %       only along b, so normal to (001) a healed layer grows from each
 %       surface, limited by the O_i supply; the script prints its depth
-%       (~0.6 um at 1e7 s) and when it would reach the centre.
+%       (~2 um at 1e8 s) and when it would reach the centre.
 %   (c) local equilibrium at the local composition: KROGER.EQ
 %       with the Ga, O and Sn totals of the centre fixed (fixed-composition
 %       Newton).  Every species matches, including the complexes, free V_O1
 %       and the O interstitials (consumed by the complexes before they reach
-%       the centre), except V_O2 and V_O3: they diffuse in from the surfaces
-%       and stay near their surface value, because the scarce O_i are the
-%       only local reaction partners that relate them to V_O1.
+%       the centre), except V_O2 and V_O3: they follow the surfaces by
+%       diffusion (see (a)), because the scarce O_i are the only local
+%       reaction partners that relate them to V_O1.
 
 clear
 clc
@@ -37,9 +40,9 @@ addpath(fullfile('..', 'D3RP'))
 addpath(fullfile('..', 'Ga2O3'))
 [conditions, defects, rxns] = D3RP_Ga2O3_setup();
 conditions.solver.verbose = 0;
-conditions.thickness_um = 600;
-conditions.mesh_hmax_um = 1;
-conditions.t_out = logspace(-9, 7, 33);
+conditions.thickness_um = 10;
+conditions.mesh_hmax_um = 0.5;
+conditions.t_out = logspace(-9, 8, 35);
 T = conditions.T_anneal;
 
 tic;
@@ -53,8 +56,20 @@ c_mid = P.C(end, :)';
 c_mid0 = P0.C(end, :)';
 model = kinetic_network(defects, conditions, T, rxns);
 big = c_mid > 1e8;
+% V_O2 and V_O3: their only local reaction partners are the scarce O
+% interstitials, so they follow the surfaces by (slow) diffusion
+drainedFam = strcmp(model.fam_names(:), 'V_{O2}') | strcmp(model.fam_names(:), 'V_{O3}');
+drained = false(model.Ns, 1);
+for f = find(drainedFam)'
+    drained(model.fam_members{f}) = true;
+end
+steady = big & ~drained;
 fprintf('\nsteady state: largest change of ln c between t = %.1e and %.1e s\n', sol.t(end-1), sol.t(end));
-report_check('max |d ln c| at the wafer centre (c > 1e8 cm^-3)', max(abs(log(c_mid(big)./c_mid0(big)))), 1e-3);
+report_check('max |d ln c| at the wafer centre, all but V_O2, V_O3 (c > 1e8 cm^-3)', max(abs(log(c_mid(steady)./c_mid0(steady)))), 1e-3);
+bigDrained = big & drained;
+if any(bigDrained)
+    fprintf('    V_O2, V_O3 (still draining): max |d ln c| %.3e\n', max(abs(log(c_mid(bigDrained)./c_mid0(bigDrained)))));
+end
 
 %% (a) kinetic_equilibrium with the ambient mu and the local Sn content
 iGa = find(strcmp(defects.element_names, 'Ga'));
@@ -71,7 +86,7 @@ dEF_mid = P.EC(end) - P.EFn(end);
 fprintf('\n(a) kinetic_equilibrium at the centre (Sn = %.4e cm^-3)\n', Sn_mid);
 fprintf('    Ec - EF: KROGER.D3RP1D %.6f eV, equilibrium %.6f eV\n', dEF_mid, model.bands.Ec - eqk.EF);
 % the O vacancies quenched in from 2073 K that are still present (mostly in
-% the charged V_Ga1,ib-V_O1 complex, ~1.6e16 cm^-3 at 1e7 s) shift the
+% the charged V_Ga1,ib-V_O1 complex, ~2.7e15 cm^-3 at 1e8 s) shift the
 % charge balance, so the centre is only close to the ambient equilibrium:
 % loose tolerances here; the tight comparison is (c)
 report_check('|Ec - EF| difference (eV)', abs(dEF_mid - (model.bands.Ec - eqk.EF)), 2e-3);
@@ -84,7 +99,7 @@ fastBig = big & ~slow(:);
 report_check('max |ln(c_D3RP/c_eq)|, families without V_O (c > 1e8)', max(abs(log(c_mid(fastBig)./eqk.c(fastBig)))), 5e-2);
 
 %% (b) the KROGER engine on the same database and carriers
-S = load(fullfile('..', 'D3RP', 'Ga2O3_D3RP_defects_11262026.mat'));
+S = load(fullfile('..', 'D3RP', 'Ga2O3_D3RP_defects_12082026.mat'));
 kdb = S.defects;
 kc = conditions;
 kc.T_equilibrium = T;
@@ -139,13 +154,13 @@ eqL = KROGER.EQ(kl, kdb);
 fprintf('\n(c) KROGER with the centre Ga, O, Sn defect totals fixed (%.3e, %.3e, %.3e cm^-3): %d Newton iterations\n', tot_mid(iGa), tot_mid(iO), tot_mid(iSn), eqL.newton_iterations);
 fprintf('    mu_Ga, mu_O: local %.4f, %.4f eV; ambient %.4f, %.4f eV\n', eqL.mu(iGa), eqL.mu(iO), mu_Ga, mu_O);
 report_check('|Ec - EF| difference KROGER.D3RP1D vs local equilibrium (eV)', abs(dEF_mid - (model.bands.Ec - eqL.EFn)), 1e-4);
-% families held near their surface value by diffusion: V_O2 and V_O3,
+% families held by diffusion: V_O2 and V_O3 (see the steady state above),
 % whose only local reaction partners are the scarce O interstitials, so
 % local equilibrium, with one mu_O for every O site, does not apply to them
 % (the O interstitials are left out of the check as well: they are below
 % the 1e8 cm^-3 threshold at the centre, where the complexes consume them)
 oiFam = ~cellfun(@isempty, strfind(model.fam_names, 'O_{i}'));
-heldFam = oiFam(:) | strcmp(model.fam_names(:), 'V_{O2}') | strcmp(model.fam_names(:), 'V_{O3}');
+heldFam = oiFam(:) | drainedFam;
 held = false(model.Ns, 1);
 for f = find(heldFam)'
     held(model.fam_members{f}) = true;
