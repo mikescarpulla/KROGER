@@ -1,0 +1,75 @@
+function setup = D3RP_build_model(conditions, defects, rxns, precips)
+% Steps 1-2 of KROGER.D3RP1D (shared with KROGER.D3RP1D_TD): the model at
+% conditions.T_anneal, with the species of conditions.frozen_species_names
+% held in place (no transport), site exclusion (D3RP_site_exclusion_setup.m)
+% and precipitate cells when requested, and the initial bulk state.
+% Returns a struct with model, cbulk (with the precipitate cells), E_ref,
+% c_bulk_T_init, z0 (initial cells) and has_precips.
+T = conditions.T_anneal;
+isAnisotropic = isfield(conditions, 'diffusion_anisotropy_flag') && strcmp(conditions.diffusion_anisotropy_flag, 'On');
+noDepth = ~isfield(conditions, 'depth_direction') || isempty(conditions.depth_direction);
+if isAnisotropic && noDepth
+    error('KROGER.D3RP1D: diffusion_anisotropy_flag = ''On'' needs conditions.depth_direction, the crystallographic direction of the depth (e.g. ''(001)'', ''(-201)'' or ''[010]'')')
+end
+model = kinetic_network(defects, conditions, T, rxns);
+% species frozen in place (e.g. the ions during a fast measurement)
+frozen = {};
+if isfield(conditions, 'frozen_species_names')
+    frozen = conditions.frozen_species_names;
+end
+for k = 1:numel(frozen)
+    index = find(strcmp(model.names, frozen{k}));
+    if isempty(index)
+        error('conditions.frozen_species_names: %s is not a simulated species', frozen{k})
+    end
+    model.D_depth(index) = 0;
+end
+if ~isempty(frozen)
+    fprintf('Frozen in place (no transport): %s\n', strjoin(frozen, ', '));
+end
+rc = model.rxn_counts;
+fprintf('KROGER.D3RP1D model at %.1f K: %d species, %d reactions (rxns database: %d closed, %d frozen, %d zero rate, %d with species not simulated)\n', T, model.Ns, model.R, rc.closed, rc.frozen, rc.zero_rate, rc.not_simulated);
+D3RP_report_diffusion(model, defects, conditions, T);
+siteExclusion = D3RP_site_exclusion_setup(model, conditions, defects);
+hasSiteExclusion = ~isempty(siteExclusion);
+if hasSiteExclusion
+    model.site_exclusion = siteExclusion;
+    limited = '';
+    for s = siteExclusion.site_types
+        limited = [limited, sprintf(' type %d (%.3g cm-3)', s, conditions.num_sites(s))];
+    end
+    fprintf('Site exclusion on site%s: %s\n', limited, strjoin(model.names(siteExclusion.species), ', '));
+end
+
+[cbulk, E_ref, c_init_T_init] = D3RP_initial_bulk(model, conditions, defects, rxns, T, conditions.init_mode);
+fprintf('Initial bulk: EF = %.4f eV (Ec - EF = %.4f eV), n = %.3e cm-3\n', E_ref, model.bands.Ec - E_ref, cbulk(model.ie));
+
+% precipitates: immobile pseudo-species appended to the species list
+hasPrecips = nargin > 3 && ~isempty(precips);
+z0 = zeros(0, 1);
+if hasPrecips
+    precips_cells = precips_setup(precips, model, defects);
+    precips_data = precips_at_T(precips_cells, precips, model, conditions, T);
+    model = precips_attach(model, precips_cells, precips_data);
+    z0 = zeros(numel(model.precips_index), 1);
+    hasInit = isfield(conditions, 'precips_init_cells');
+    if hasInit
+        hasInit = ~isempty(conditions.precips_init_cells);
+    end
+    if hasInit
+        z0 = conditions.precips_init_cells(:);
+    end
+    cbulk = [cbulk; z0];
+    fprintf('Precipitates: %d size cells per node (%s)\n', numel(z0), strjoin({precips_cells.name}, ', '));
+    if hasSiteExclusion
+        % set up again for the full species list (precipitate cells use no sites)
+        model.site_exclusion = D3RP_site_exclusion_setup(model, conditions, defects);
+    end
+end
+setup.model = model;
+setup.cbulk = cbulk;
+setup.E_ref = E_ref;
+setup.c_bulk_T_init = c_init_T_init;
+setup.z0 = z0;
+setup.has_precips = hasPrecips;
+end

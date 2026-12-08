@@ -35,6 +35,44 @@ Consequences:
 - Inside `conditions`, `EcRef` and `EvT_fraction` are gone; they were copies of `EgRef` and `1 − EcT_fraction`.
 - The defect database uses the current KROGER names (`cs_names`, `num_cs`, `cs_q`, `cs_Eform`, `cs_indices_lo/hi`, `cs_tot_prefactor`, `cs_Do`, `cs_Emigration`, ...); no alias fields are written. `defects_db_load` still reads every older naming.
 
+## KROGER.D3RP1D-TD: applied bias, light and currents
+
+`KROGER.D3RP1D_TD` (`core/+KROGER/D3RP1D_TD.m`; "D3RP1D-TD" in the text, the hyphen is not allowed in a MATLAB name) is the time-dependent device version of the solver: the same wafer model (carriers and defects on an equal footing, Scharfetter–Gummel fluxes, reactions with detailed balance, fully coupled Poisson, BDF2 with chord Newton) with a voltage source across the wafer, light, and the currents of every mobile charged species. The Python version is `pykroger.D3RP1D_TD` in pyKROGER 2.0.
+
+```matlab
+[conditions, defects, rxns] = D3RP_hypothetical_AB_setup();          % made-up 2 eV semiconductor with a mobile donor
+conditions.t_out = logspace(-12, 5, 18);
+equilibrated = KROGER.D3RP1D(conditions, defects, rxns);
+[conditions.bias_times_s, conditions.bias_voltages_V] = D3RP_bias_table_cyclic_sweep(0, [1 -1], 1e3);   % V/s
+conditions.t_out = conditions.bias_times_s(2:end);
+result = KROGER.D3RP1D_TD(conditions, defects, rxns, equilibrated);
+plot(result.currents.V_applied, result.currents.J_total)              % J-V (A/cm2)
+```
+
+Conventions: V is the potential of the left contact (x = 0) relative to the right contact; it equals `vR` of D3RP1D, so the floating D3RP1D reports its open-circuit voltage on the same scale. Current densities are along +x (a resistor has J = V/R > 0). The external circuit is V_device = V_source(t) − R_s·J; R_s → ∞ gives the floating wafer of D3RP1D.
+
+| input (`conditions`) | meaning |
+|---|---|
+| `bias_times_s`, `bias_voltages_V` | piecewise-linear source voltage (a time listed twice is a step); `D3RP_bias_table_cyclic_sweep`, `D3RP_bias_table_steps` |
+| `bias_function` | instead of the table, f(t, conditions) → V; `'sine'` (`bias_sine_offset_V`, `bias_sine_amplitude_V`, `bias_sine_frequency_Hz`) for impedance and C-V |
+| `bias_series_resistance_ohm_cm2`, `bias_dV_max`, `bias_dt_max_s`, `bias_breakpoints_s` | series resistance; step control |
+| `light_photon_flux_cm2_s`, `light_absorption_cm`, `light_side`, `light_reflectance`, `light_times_s`, `light_factors`, `generation_function` | Beer–Lambert pair generation through one face (exact per control volume), intensity protocol (also in D3RP1D: the floating wafer develops its photovoltage) |
+| `carrier_surface_velocity_left_cm_s`, `_right_cm_s` | finite surface recombination velocities of the carriers (Robin); `D3RP_thermionic_emission_velocity` gives the Schottky value |
+| `frozen_species_names` | species held in place (no transport): device characteristics on a fixed defect configuration |
+| `site_exclusion_site_types` | lattice-gas statistics: the species on these site types cannot exceed `num_sites` (volume exclusion of mobile ions) |
+| `EFs_ref = {'Ev', 'bulk'}` | a different surface Fermi-level reference at each face (pinned left, ohmic right) |
+
+Every run of D3RP1D and D3RP1D_TD records the currents: `result.currents` (per accepted step: V, J_total, continuity error, the conduction current and particle flux of every species and the displacement current at the outer faces, the particles transferred through them integrated with the BDF formula) and, per output time, `prof(k).J_species`, `J_displacement`, `J_total`, `flux` at every face. The displacement current uses the BDF formula of the step, so the total current is the same at every face to ~1e-11 of the one-way fluxes. `D3RP_small_signal_impedance`, `D3RP_lockin` and `D3RP_capacitance_voltage` analyse sine runs.
+
+Ideas taken from two device solvers (independent implementations; no code from either is used):
+
+- **Driftfusion** (Calado, Gelmetti, Barnes et al., github.com/barnesgroupICL/Driftfusion, AGPL-3.0): voltage protocols (J-V sweeps, steps, sine for impedance), contact surface recombination velocities, series resistance, current decomposition with the displacement current, volume exclusion of the ions, Beer–Lambert light.
+- **The ASU solvers** (Unified Solver and PVRD-FASP: Vasileska, Ringhofer, Brinkman, Sankin, Shaik et al.): carriers and defects treated alike with formation-energy detailed balance (already the D3RP model); separation of the electronic and defect time scales — device characteristics (J-V, C-V) "measured" on a fixed defect configuration between long stress periods; light soaking and bias stress; thermionic-emission contacts. Their asymptotic-preserving operator splitting is for 2D meshes with ~1e6 unknowns; in 1D the fully implicit, fully coupled BDF2 used here is L-stable for the stiff reactions (it gives the fast-reaction limit without splitting errors) and its banded LU is cheap, so no splitting is used.
+
+Limitations: site exclusion refuses reactions that change the occupancy of a limited site type (they would need site-blocking factors); surface growth is not available with an applied bias; ion layers at a blocking contact near the site density are thinner than the 1 nm first cell (the cap keeps them bounded, their structure is not resolved).
+
+Examples (made-up AB semiconductor, `D3RP_hypothetical_AB_*.m`): `E22` (floating wafer with a midgap-pinned surface, checked against an independent Poisson–Boltzmann solve), `E23` (J-V sweeps at several scan rates, a voltage step, the site cap at the blocking contact), `E24` (light soaking at open circuit, light J-V and C-V before and after with the donors frozen), `E25` (resistor, series resistance, impedance, Mott–Schottky doping, photoelectron collection, thermionic velocity against closed forms). The Python examples with the same numbers give the same results to round-off (same step counts).
+
 ## Files
 
 | File | Purpose |
@@ -57,6 +95,14 @@ General program:
 | KROGER `core`: `diffusion_coefficients.m`, `diffusion_capture_coefficient.m`, `crystal_direction_vector.m` | diffusion tensors at T from the database: along the depth direction (fluxes) and for 3D capture (reactions); Miller indices → directions in the crystal frame |
 | `D3RP_postprocess.m`, `D3RP_plot_results.m` | band diagrams, quasi-Fermi levels, family totals, local μ, conservation checks |
 | `D3RP_qfl_steady_state.m` | quasi-Fermi-level engine: steady-state defect chargestates and self-trapped carriers for given EF_n, EF_p (see below) |
+| `core/+KROGER/D3RP1D_TD.m` | `KROGER.D3RP1D_TD` (D3RP1D-TD): applied bias, light, currents (section above) |
+| `D3RP_build_model.m`, `D3RP_finish_result.m`, `D3RP_mesh_from_nodes.m` | model and initial bulk state, result bookkeeping and the mesh of a previous run, shared by D3RP1D and D3RP1D_TD |
+| `D3RP_site_exclusion_setup/_excess/_coupling/_surface.m` | site exclusion (lattice-gas statistics of limited site types) |
+| `D3RP_surface_EF_reference.m`, `D3RP_surface_carrier_velocity.m`, `D3RP_thermionic_emission_velocity.m` | per-face surface Fermi-level reference, carrier surface recombination velocities |
+| `D3RP_bias_settings.m`, `D3RP_bias_voltage.m`, `D3RP_sine_bias.m`, `D3RP_table_value.m`, `D3RP_bias_table_cyclic_sweep.m`, `D3RP_bias_table_steps.m` | voltage protocols |
+| `D3RP_light_settings.m`, `D3RP_light_factor.m`, `D3RP_light_cell_generation.m`, `D3RP_has_light.m` | light |
+| `D3RP_lockin.m`, `D3RP_small_signal_impedance.m`, `D3RP_capacitance_voltage.m`, `D3RP_contact_charge.m`, `D3RP_jv_light_measurement.m` | impedance, C-V, J-V analysis |
+| `D3RP_hypothetical_AB_parameters/_database/_setup/_right_donor_contact/_equilibrium_charge.m` | the made-up AB semiconductor of examples E22-E25 |
 
 β-Ga₂O₃ case:
 

@@ -17,6 +17,8 @@ function [F, Jm, aux] = D3RP_assemble(y, model, conditions, mesh, bcL, bcR, ts, 
 % Scharfetter-Gummel flux, driven by the electrochemical potential gradient
 % (chemical potential + chargestate x electrostatic potential):
 %   Flux = (D/h)*[B(dW)*c_j - B(-dW)*c_j+1],  dW = q*(phi_j+1-phi_j) + (delta_j+1 - delta_j)
+% (delta: degeneracy correction of the electronic carriers, site-exclusion
+% excess of the species on limited site types, D3RP_site_exclusion_setup.m)
 % with D = model.D_depth, the diffusivity along the depth direction of the
 % wafer (conditions.depth_direction, core/diffusion_coefficients.m).
 % Mediated diffusion: D of a mediated species at face j+1/2 is
@@ -25,10 +27,17 @@ function [F, Jm, aux] = D3RP_assemble(y, model, conditions, mesh, bcL, bcR, ts, 
 % Floating wafer (no external circuit): total current at the face between
 % nodes 1 and 2 (= everywhere in 1D) is zero:
 %   e*sum_i q_i*Flux_i(3/2) + d/dt[eps*E(3/2)] = 0
+% With an applied bias (ts.bias, KROGER.D3RP1D_TD) that row is the external
+% circuit instead: vR = (V - R_s*J_total)/kBT, J_total = the same total
+% current density.  Light (ts.generation, 1 x J pairs per control volume per
+% second, D3RP_light_cell_generation.m) is a source of the band electron and
+% hole (ts.generation_species).
 %
 % ts : time-step struct with a0, dt, H (Ns x J history), HD (history of the
 %      displacement field at the first face, floating case only); optional
-%      ts.noscale = true returns the unscaled residual and Jacobian.
+%      ts.noscale = true returns the unscaled residual and Jacobian;
+%      optional ts.bias (V_over_kT, R_over_kT), ts.generation and
+%      ts.generation_species.
 Ns = model.Ns;
 nv = Ns + 1;
 J = mesh.J;
@@ -61,6 +70,15 @@ q = model.q;
 del = zeros(Ns, J);
 ddel = zeros(Ns, J);
 [del(icar, :), ddel(icar, :)] = carrier_degeneracy(lnc(icar, :) - model.lnN(icar), model.car_is_band, model.car_degen, conditions);
+%% site exclusion: excess chemical potential of the species on limited site
+%% types (D3RP_site_exclusion_setup.m); its derivatives couple the species
+%% that share a site, so they enter the Jacobian separately
+hasSiteExclusion = isfield(model, 'site_exclusion') && ~isempty(model.site_exclusion);
+if hasSiteExclusion
+    siteExclusion = model.site_exclusion;
+    [gamma, freeSites] = D3RP_site_exclusion_excess(siteExclusion, c);
+    del(siteExclusion.species, :) = del(siteExclusion.species, :) + gamma(siteExclusion.species, :);
+end
 
 %% transport (Scharfetter-Gummel)
 dphi = phi(2:J) - phi(1:J-1);
@@ -125,6 +143,11 @@ end
 %% species residuals
 zc = zeros(Ns, 1);
 Fs = (a0*c + ts.H).*V/dt + [Flux, zc] - [zc, Flux] - Rp.*V;
+% optical generation of electron-hole pairs, per control volume
+hasGeneration = isfield(ts, 'generation');
+if hasGeneration
+    Fs(ts.generation_species, :) = Fs(ts.generation_species, :) - repmat(ts.generation, 2, 1);
+end
 % balance residual at the surface nodes before boundary conditions are
 % applied = particle flux entering the crystal through that surface
 aux.Fin_L = Fs(:, 1);
@@ -152,7 +175,11 @@ Fp = Fp - e*V.*rho;
 %% row scaling (does not change the Newton step; improves conditioning)
 tout_ = [Dh.*Bp, zc].*dcdw + [zc, Dh.*Bm].*dcdw;
 tin_ = [zc, Dh.*Bp.*cL] + [Dh.*Bm.*cR, zc];
-scS = 1./(V.*(a0*dcdw/dt + gross) + tout_ + tin_ + tiny);
+scS = V.*(a0*dcdw/dt + gross) + tout_ + tin_ + tiny;
+if hasGeneration
+    scS(ts.generation_species, :) = scS(ts.generation_species, :) + repmat(ts.generation, 2, 1);
+end
+scS = 1./scS;
 scP = 1./(epsV*([1./h, 0] + [0, 1./h]));
 
 %% Dirichlet rows
@@ -181,11 +208,20 @@ end
 Fmat = [Fp.*scP; Fs.*scS];
 F = Fmat(:);
 
-%% floating-wafer zero-current condition
+%% floating-wafer zero-current condition, or with an applied bias (ts.bias,
+%% KROGER.D3RP1D_TD) the external circuit: the device voltage vR*kBT equals
+%% the source voltage minus the drop on the series resistance,
+%% vR - V/kBT + (R_s/kBT)*J_total = 0
+biased = floating && isfield(ts, 'bias');
 if floating
     Dd = -epsV*(phi(2) - phi(1))/h(1);
     K = e*sum(q.*Flux(:, 1)) + (a0*Dd + ts.HD)/dt;
     scK = 1/(e*sum(abs(q).*(Dh(:, 1).*(Bp(:, 1).*cL(:, 1) + Bm(:, 1).*cR(:, 1)))) + a0*epsV/(h(1)*dt) + tiny);
+    if biased
+        resistanceOverKT = ts.bias.R_over_kT;
+        K = vR - ts.bias.V_over_kT + resistanceOverKT*K;
+        scK = 1/(1 + resistanceOverKT/scK);
+    end
     if noScale
         scK = 1;
     end
@@ -199,6 +235,11 @@ aux.Rp = Rp;
 aux.rho = rho;
 aux.del = del;
 aux.D1 = -epsV*(phi(2) - phi(1))/h(1);
+% displacement field eps*E at every face (C/cm^2)
+aux.D_faces = -epsV*dphi./h;
+% one-way (drift + diffusion) charge fluxes at every face: the scale of the
+% round-off of the net currents
+aux.gross_current = e*(abs(q)'*(Dh.*(Bp.*cL + Bm.*cR)));
 if ~needJac
     Jm = [];
     return
@@ -232,6 +273,23 @@ colPR = repmat(1 + offRt, Ns, 1);
 rF = [rowA(:); rowA(:); rowA(:); rowA(:); rowB(:); rowB(:); rowB(:); rowB(:)];
 cF = [colUL(:); colUR(:); colPL(:); colPR(:); colUL(:); colUR(:); colPL(:); colPR(:)];
 vF = [dFuL(:); dFuR(:); dFpL(:); dFpR(:); -dFuL(:); -dFuR(:); -dFpL(:); -dFpR(:)];
+% site exclusion: Flux_i depends on c_k of every species k sharing a limited
+% site with i, through gamma_i at both nodes of the face
+hasPairs = hasSiteExclusion && ~isempty(siteExclusion.pair_i);
+if hasPairs
+    pairI = siteExclusion.pair_i;
+    pairK = siteExclusion.pair_k;
+    dgammaDc = D3RP_site_exclusion_coupling(siteExclusion, freeSites);
+    exclusionLeft = -G(pairI, :).*dgammaDc(:, 1:J-1).*dcdw(pairK, 1:J-1);
+    exclusionRight = G(pairI, :).*dgammaDc(:, 2:J).*dcdw(pairK, 2:J);
+    rowFaceLeft = (1 + pairI) + offL;
+    rowFaceRight = (1 + pairI) + offRt;
+    colFaceLeft = (1 + pairK) + offL;
+    colFaceRight = (1 + pairK) + offRt;
+    rF = [rF; rowFaceLeft(:); rowFaceLeft(:); rowFaceRight(:); rowFaceRight(:)];
+    cF = [cF; colFaceLeft(:); colFaceRight(:); colFaceLeft(:); colFaceRight(:)];
+    vF = [vF; exclusionLeft(:); exclusionRight(:); -exclusionLeft(:); -exclusionRight(:)];
+end
 % Robin boundary terms
 iRL = find(robL);
 rRob = 1 + iRL;
@@ -294,6 +352,14 @@ if floating
     if hasMed
         cK = [cK; 1 + med.pm; 1 + med.pm + nv];
         vK = [vK; e*q(spk).*vMedL(:, 1); e*q(spk).*vMedR(:, 1)];
+    end
+    if hasPairs
+        cK = [cK; 1 + pairK; 1 + pairK + nv];
+        vK = [vK; e*q(pairI).*exclusionLeft(:, 1); e*q(pairI).*exclusionRight(:, 1)];
+    end
+    if biased
+        cK = [cK; N];
+        vK = [resistanceOverKT*vK; 1];
     end
     I = [I; rowK*ones(numel(cK), 1)];
     Jc = [Jc; cK];

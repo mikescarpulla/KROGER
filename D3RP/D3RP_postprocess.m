@@ -18,6 +18,11 @@ function out = D3RP_postprocess(sol, model, conditions, defects)
 %                     NaN for elements without such defects
 %   prof(k).precips_number, precips_units, precips_mean_radius_nm
 %                     J x num_types, with precipitates
+%   prof(k).x_face_um, J_species ((J-1) x Ns, conduction current e*q_i*Flux_i
+%                     of every species, A/cm^2 along +x), J_displacement,
+%                     J_total, flux ((J-1) x Ns particle fluxes, cm^-2 s^-1)
+%                     at the faces between the nodes (BDF formula of the
+%                     accepted step; NaN at t = 0 and after a mesh change)
 % Labels: names (columns of prof.C), fam_names (columns of prof.Cfam);
 % with precipitates also precips_index (columns of prof.C holding the size
 % cells) and precips_size_grid (core/precips_size_grid.m) for size
@@ -35,6 +40,19 @@ function out = D3RP_postprocess(sol, model, conditions, defects)
 %                     (cm^-2, 2 x nt)
 %   growth_balance_error  [delivered to surfaces] - [removed from crystal]
 %                     (cm^-2; checks the conservation of the discretization)
+%   currents          one entry per accepted time step: t, V_applied (NaN
+%                     without bias), V_device (= vR, left contact relative to
+%                     the right one), J_total (mean over the faces),
+%                     continuity_error (largest deviation of the total current
+%                     between faces / largest one-way drift-diffusion charge
+%                     flux or displacement current at a face),
+%                     J_displacement_left/right, J_species_left/right (steps
+%                     x Ns), flux_left/right (particle fluxes, the only record
+%                     of neutral species) at the first and last face, and
+%                     transferred_left/right (cm^-2, steps x Ns): particles
+%                     carried through those faces since t = 0, integrated
+%                     with the BDF formula of the steps (they balance the
+%                     content changes to round-off)
 kT = conditions.kB*conditions.T_anneal;
 b = model.bands;
 Ns = model.Ns;
@@ -53,6 +71,7 @@ ie = model.ie;
 ih = model.ih;
 icar = model.icar;
 hasRight = ~sol.mesh_final.symmetric;
+hasSiteExclusion = isfield(model, 'site_exclusion') && ~isempty(model.site_exclusion);
 out.t = sol.t;
 % labels of the columns of prof(k).C and prof(k).Cfam (species and defect
 % families of the model, which can differ from the database: kinetic_defect_list)
@@ -95,6 +114,11 @@ for k = 1:nt
         out.areal_fam(f, k) = sum(Cfam(:, f)'.*V);
     end
     eta = model.g + kT*(u - model.lnN) + model.q*psi;
+    if hasSiteExclusion
+        species = model.site_exclusion.species;
+        gamma = D3RP_site_exclusion_excess(model.site_exclusion, c);
+        eta(species, :) = eta(species, :) + kT*gamma(species, :);
+    end
     eta(ie, :) = EFn;
     P.x_um = x'*1e4;
     P.depth_um = (x' - x(1))*1e4;
@@ -125,6 +149,13 @@ for k = 1:nt
             P.precips_mean_radius_nm(:, p) = 1e7*model.precips_data(p).r1*nbar.^(1/3);
         end
     end
+    % current densities (A/cm^2, along +x) at the faces between the nodes
+    P.x_face_um = 0.5*(P.x_um(2:end) + P.x_um(1:end-1));
+    faces = sol.J_faces{k};
+    P.J_species = faces.J_species';
+    P.J_displacement = faces.J_displacement';
+    P.J_total = sum(P.J_species, 2) + P.J_displacement;
+    P.flux = faces.flux';
     out.prof(k) = P;
     rho = model.q'*c;
     out.Q_bulk(k) = e*sum(rho.*V);
@@ -139,6 +170,7 @@ for k = 1:nt
         out.vR(k) = sol.Yc{k}(end)*kT;
     end
 end
+out.currents = sol.currents;
 out.growth_L_nm = 1e7*sol.surface_growth_cm(1, :);
 out.growth_R_nm = 1e7*sol.surface_growth_cm(2, :);
 out.growth_to_surface = sol.G_to_surface_cm2;

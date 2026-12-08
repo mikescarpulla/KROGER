@@ -3,9 +3,9 @@ function run_all_examples(which)
 % current folder) and prints one summary line per example with its
 % PASS/FAIL count.  which = list of numbers (default: all except the long
 % ones, 11 and 12; E17 only with the dbt optics package on the path), e.g.
-% run_all_examples(1:21).
+% run_all_examples(1:25).
 if nargin < 1
-    which = [1:10 13:21];
+    which = [1:10 13:25];
     if exist('dbt_rates', 'file') ~= 2
         % E17 needs the dbt optics package
         which = setdiff(which, 17);

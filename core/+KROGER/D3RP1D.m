@@ -20,6 +20,18 @@ function D3RP_sol = D3RP1D(conditions, defects, rxns, precips)
 % precips (optional): precipitate definitions (core/precips_new.m).  Their size
 % distributions are solved at every node (core/precips_rates.m); initial cell
 % populations from conditions.precips_init_cells (nz x 1, uniform; default 0).
+% Optional conditions:
+%   site_exclusion_site_types  limits the occupancy of those site types to
+%                    conditions.num_sites (lattice-gas statistics,
+%                    D3RP_site_exclusion_setup.m)
+%   EFs_ref          one reference for both surfaces or a {left, right} pair
+%   carrier_surface_velocity_left_cm_s / _right_cm_s  finite surface
+%                    recombination velocities of the carriers
+%   frozen_species_names  species held in place (no transport)
+%   light_*          pair generation through one face (D3RP_light_settings.m);
+%                    the floating wafer then develops its photovoltage
+% The result also holds the currents of every species (D3RP_postprocess.m).
+% With an applied bias, see KROGER.D3RP1D_TD.
 %
 % The inputs conditions, defects and rxns are not modified and are not
 % copied into the result.  D3RP_sol holds computed results only;
@@ -30,91 +42,42 @@ function D3RP_sol = D3RP1D(conditions, defects, rxns, precips)
 if exist('D3RP_transient', 'file') ~= 2
     addpath(fullfile(fileparts(fileparts(fileparts(mfilename('fullpath')))), 'D3RP'));
 end
+if nargin < 4
+    precips = [];
+end
+setup = D3RP_build_model(conditions, defects, rxns, precips);
+model = setup.model;
 T = conditions.T_anneal;
-isAnisotropic = isfield(conditions, 'diffusion_anisotropy_flag') && strcmp(conditions.diffusion_anisotropy_flag, 'On');
-noDepth = ~isfield(conditions, 'depth_direction') || isempty(conditions.depth_direction);
-if isAnisotropic && noDepth
-    error('KROGER.D3RP1D: diffusion_anisotropy_flag = ''On'' needs conditions.depth_direction, the crystallographic direction of the depth (e.g. ''(001)'', ''(-201)'' or ''[010]'')')
-end
-model = kinetic_network(defects, conditions, T, rxns);
-rc = model.rxn_counts;
-fprintf('KROGER.D3RP1D model at %.1f K: %d species, %d reactions (rxns database: %d closed, %d frozen, %d zero rate, %d with species not simulated)\n', T, model.Ns, model.R, rc.closed, rc.frozen, rc.zero_rate, rc.not_simulated);
-D3RP_report_diffusion(model, defects, conditions, T);
-
-[cbulk, E_ref, c_init_T_init] = D3RP_initial_bulk(model, conditions, defects, rxns, T, conditions.init_mode);
-fprintf('Initial bulk: EF = %.4f eV (Ec - EF = %.4f eV), n = %.3e cm-3\n', E_ref, model.bands.Ec - E_ref, cbulk(model.ie));
-
-% precipitates: immobile pseudo-species appended to the species list
-hasPrecips = nargin > 3 && ~isempty(precips);
-z0 = zeros(0, 1);
-if hasPrecips
-    precips_cells = precips_setup(precips, model, defects);
-    precips_data = precips_at_T(precips_cells, precips, model, conditions, T);
-    model = precips_attach(model, precips_cells, precips_data);
-    z0 = zeros(numel(model.precips_index), 1);
-    hasInit = isfield(conditions, 'precips_init_cells');
-    if hasInit
-        hasInit = ~isempty(conditions.precips_init_cells);
-    end
-    if hasInit
-        z0 = conditions.precips_init_cells(:);
-    end
-    cbulk = [cbulk; z0];
-    fprintf('Precipitates: %d size cells per node (%s)\n', numel(z0), strjoin({precips_cells.name}, ', '));
-end
 
 % symmetry of the two faces
 isOn = strcmp(conditions.symmetry_flag, 'On');
 isAuto = strcmp(conditions.symmetry_flag, 'Auto');
-sameFaces = isequal(conditions.ambient_left, conditions.ambient_right) && (conditions.EFs_left_eV == conditions.EFs_right_eV);
+sameReference = strcmp(D3RP_surface_EF_reference(conditions, 'left'), D3RP_surface_EF_reference(conditions, 'right'));
+sameFaces = isequal(conditions.ambient_left, conditions.ambient_right) && (conditions.EFs_left_eV == conditions.EFs_right_eV) && sameReference && ~D3RP_has_light(conditions);
 symmetric = isOn || (isAuto && sameFaces);
 mesh = D3RP_mesh(conditions, symmetric);
 fprintf('Mesh: %d nodes, symmetric half-wafer = %d, floating-potential unknown = %d\n', mesh.J, symmetric, ~symmetric);
 
-bcL = D3RP_surface_bc(model, conditions, defects, 'left', E_ref);
+bcL = D3RP_surface_bc(model, conditions, defects, 'left', setup.E_ref);
 if symmetric
     bcR = bcL;
 else
-    bcR = D3RP_surface_bc(model, conditions, defects, 'right', E_ref);
+    bcR = D3RP_surface_bc(model, conditions, defects, 'right', setup.E_ref);
 end
-[Y0, info0] = D3RP_initial_profile(model, conditions, mesh, cbulk, E_ref, bcL, bcR);
-if hasPrecips
-    Y0(1 + model.precips_index, :) = repmat(log(z0 + conditions.solver.c_shift), 1, mesh.J);
+[Y0, info0] = D3RP_initial_profile(model, conditions, mesh, setup.cbulk, setup.E_ref, bcL, bcR);
+if setup.has_precips
+    Y0(1 + model.precips_index, :) = repmat(log(setup.z0 + conditions.solver.c_shift), 1, mesh.J);
 end
 fprintf('Initial band bending solved (%d Newton iterations); surface psi = %.3f V\n', info0.qe_iterations, Y0(1, 1)*conditions.kB*T);
 
-sol = D3RP_transient(model, conditions, defects, mesh, bcL, bcR, Y0);
+drives = struct('bias', [], 'light', [], 'vR0', 0);
+if D3RP_has_light(conditions)
+    if symmetric
+        error('KROGER.D3RP1D: light enters through one face; use symmetry_flag Off or Auto')
+    end
+    drives.light = D3RP_light_settings(conditions);
+end
+sol = D3RP_transient(model, conditions, defects, mesh, bcL, bcR, Y0, drives);
 D3RP_sol = D3RP_postprocess(sol, model, conditions, defects);
-
-% initial state and surface conditions (computed results, stored once here)
-D3RP_sol.E_ref = E_ref;
-D3RP_sol.c_bulk_init = cbulk;
-D3RP_sol.c_bulk_T_init = c_init_T_init;
-D3RP_sol.symmetric = symmetric;
-D3RP_sol.EFs_left = bcL.EFs;
-D3RP_sol.EFs_right = bcR.EFs;
-D3RP_sol.mu_surface_left = bcL.mu;
-D3RP_sol.mu_surface_right = bcR.mu;
-% solver statistics
-D3RP_sol.nsteps = sol.nsteps;
-D3RP_sol.nrejected = sol.nrejected;
-D3RP_sol.nfailed = sol.nfailed;
-D3RP_sol.full_newton_retries = sol.full_newton_retries;
-D3RP_sol.n_positivity_retries = sol.n_positivity_retries;
-D3RP_sol.n_factorizations = sol.n_factorizations;
-D3RP_sol.nodes_inserted = sol.nodes_inserted;
-D3RP_sol.nodes_removed = sol.nodes_removed;
-D3RP_sol.step_stats = sol.step_stats;
-D3RP_sol.wall_time = sol.wall_time;
-fprintf('Done: %d steps (%d rejected, %d Newton failures, %d full-Newton retries), %.1f s\n', sol.nsteps, sol.nrejected, sol.nfailed, sol.full_newton_retries, sol.wall_time);
-hasGrowthEl = isfield(conditions, 'growth_element') && ~isempty(conditions.growth_element);
-if hasGrowthEl
-    fprintf('Front surface advanced %.3f nm (%s conservation)\n', D3RP_sol.growth_L_nm(end), conditions.growth_element);
+D3RP_sol = D3RP_finish_result(D3RP_sol, sol, conditions, defects, setup, symmetric, bcL, bcR);
 end
-for k = 1:numel(conditions.fixed_element_names)
-    kel = find(strcmp(defects.element_names, conditions.fixed_element_names{k}));
-    N_el = D3RP_sol.element_totals(kel, :);
-    fprintf('%s conserved to %.2e (relative)\n', conditions.fixed_element_names{k}, abs(N_el(end)/N_el(1) - 1));
-end
-end
-

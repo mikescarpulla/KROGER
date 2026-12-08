@@ -1,6 +1,8 @@
-function sol = D3RP_transient(model, conditions, defects, mesh, bcL, bcR, Y0)
+function sol = D3RP_transient(model, conditions, defects, mesh, bcL, bcR, Y0, drives)
 % Isothermal time integration of the coupled drift-diffusion-reaction-
-% Poisson system of KROGER.D3RP1D.
+% Poisson system of KROGER.D3RP1D and KROGER.D3RP1D_TD.
+% drives (optional struct): bias (D3RP_bias_settings.m, or empty), light
+% (D3RP_light_settings.m, or empty) and vR0 (initial vR, units of kBT).
 %  - variable-step BDF2 (BDF1 for the first step, after a mesh change, or
 %    after repeated Newton failures)
 %  - damped Newton iterations on (psi/kBT, ln c) with a sparse direct solver
@@ -18,6 +20,25 @@ function sol = D3RP_transient(model, conditions, defects, mesh, bcL, bcR, Y0)
 %    advances, or surface nodes removed if it recedes (their non-exchanging
 %    species, e.g. dopants, are kept in the crystal).  Without growth_element
 %    the bookkeeping is empty and the surfaces do not move.
+%  - currents: after every accepted step the conduction current density of
+%    every species (e*q_i*Flux_i) and the displacement current (BDF
+%    derivative of eps*E, the same formula as the species balances, so the
+%    total current is the same at every face) are recorded at the two
+%    outermost faces, with the face profiles at the output times
+%  - applied bias (drives.bias, KROGER.D3RP1D_TD): the floating-potential row
+%    becomes the external circuit vR = (V(t) - R_s*J)/kBT; the steps land on
+%    the breakpoints of V(t) and are limited to a voltage change bias.dV_max
+%  - light (drives.light, D3RP_light_settings.m): electron-hole pair
+%    generation in every control volume at the end of the step; the steps
+%    land on the breakpoints of the intensity and are limited to an intensity
+%    change light.dfactor_max
+%  - after a step (jump) of the voltage or the light the BDF history is
+%    restarted (BDF1, no extrapolation across the jump)
+if nargin < 8
+    drives = struct('bias', [], 'light', [], 'vR0', 0);
+end
+hasBias = ~isempty(drives.bias);
+hasLight = ~isempty(drives.light);
 sv = conditions.solver;
 Ns = model.Ns;
 nv = Ns + 1;
@@ -40,8 +61,14 @@ wmin = log(c0);
 Y0(2:end, :) = log(exp(Y0(2:end, :)) + c0);
 y = Y0(:);
 if floating
-    y = [y; 0];
+    y = [y; drives.vR0];
 end
+if hasBias && ~floating
+    error('D3RP_transient: an applied bias needs the full wafer (no symmetry)')
+end
+kT = conditions.kB*conditions.T_anneal;
+e = conditions.q;
+q = model.q;
 
 t_out = sort(conditions.t_out(:)');
 t_end = t_out(end);
@@ -52,8 +79,39 @@ Yc{1} = y;
 Xc{1} = mesh.x;
 tout_all = [0 t_out];
 iout = 1;
+% step targets: the output times and the breakpoints of the bias and the light
+breakpoints = zeros(1, 0);
+jumpTimes = zeros(1, 0);
+if hasBias
+    breakpoints = [breakpoints, drives.bias.breakpoints];
+    jumpTimes = [jumpTimes, drives.bias.jump_times];
+end
+if hasLight
+    breakpoints = [breakpoints, drives.light.breakpoints];
+    jumpTimes = [jumpTimes, drives.light.jump_times];
+    generationSpecies = [model.ie, model.ih];
+end
+breakpoints = breakpoints(breakpoints > 0 & breakpoints < t_end*(1 - 1e-12));
+% a breakpoint within round-off of an output time is that output time
+distinct = false(size(breakpoints));
+for kb = 1:numel(breakpoints)
+    distinct(kb) = min(abs(t_out - breakpoints(kb))) > 1e-12*breakpoints(kb);
+end
+tStops = unique([t_out, breakpoints(distinct)]);
+stopIsOutput = false(size(tStops));
+for ks = 1:numel(tStops)
+    stopIsOutput(ks) = min(abs(t_out - tStops(ks))) <= 1e-12*max(tStops(ks), 1e-30);
+end
+iStop = 1;
 
-[th_hist, yh_hist, ch_hist, Dh_hist] = local_reset_history(0, y, model, conditions, mesh, bcL, bcR);
+[th_hist, yh_hist, ch_hist, Dh_hist, Dfaces_hist] = local_reset_history(0, y, model, conditions, mesh, bcL, bcR);
+% currents: per accepted step at the outer faces; per face at the output times
+stepCurrents = zeros(0, 7 + 6*Ns);
+% particles carried through the first and last face, integrated with the BDF
+% formula of the steps (so that they balance the content changes exactly)
+transfer_hist = zeros(2*Ns, 1);
+J_faces = cell(1, nout + 1);
+J_faces{1} = struct('J_species', NaN(Ns, mesh.J - 1), 'J_displacement', NaN(1, mesh.J - 1), 'flux', NaN(Ns, mesh.J - 1));
 GDef0 = local_growth_deficit(y, model, mesh, dmG, c0);
 GRes_L = 0;
 GRes_R = 0;
@@ -105,8 +163,22 @@ tic0 = tic;
 while t < t_end*(1 - 1e-12)
     J = mesh.J;
     [isU, isPhi, noErr, N] = local_index_sets(model, mesh, bcL, bcR);
-    nextOut = t_out(iout);
+    nextOut = tStops(iStop);
     dt = min(dt, sv.dt_max);
+    if hasBias
+        dt = min(dt, drives.bias.dt_max);
+        % largest voltage change per step: slope of V(t) over the step
+        slope = abs(D3RP_bias_voltage(conditions, min(t + dt, nextOut)) - D3RP_bias_voltage(conditions, t, 'after'))/dt;
+        if slope*dt > drives.bias.dV_max
+            dt = max(drives.bias.dV_max/slope, sv.dt_min);
+        end
+    end
+    if hasLight
+        change = abs(D3RP_light_factor(conditions, min(t + dt, nextOut)) - D3RP_light_factor(conditions, t, 'after'));
+        if change > drives.light.dfactor_max
+            dt = max(dt*drives.light.dfactor_max/change, sv.dt_min);
+        end
+    end
     hitOut = t + dt >= nextOut*(1 - 1e-12);
     if hitOut
         dt = nextOut - t;
@@ -130,6 +202,16 @@ while t < t_end*(1 - 1e-12)
     end
     ts = struct('a0', a0, 'dt', dt, 'H', H, 'HD', HD);
     tn = t + dt;
+    if hitOut
+        tn = nextOut;
+    end
+    if hasBias
+        ts.bias = struct('V_over_kT', D3RP_bias_voltage(conditions, tn)/kT, 'R_over_kT', drives.bias.series_resistance/kT);
+    end
+    if hasLight
+        ts.generation = D3RP_light_cell_generation(conditions, mesh, tn);
+        ts.generation_species = generationSpecies;
+    end
     if nh >= 3
         yp = local_lagrange(th_hist(end-2:end), yh_hist(end-2:end), tn);
         efac = dt/(tn - th_hist(end-2));
@@ -330,6 +412,35 @@ while t < t_end*(1 - 1e-12)
         continue
     end
 
+    % currents of the accepted step: conduction e*q_i*Flux_i at every face and
+    % the displacement current d(eps*E)/dt with the BDF formula of the step
+    % (with the same formula in the species balances the total is the same
+    % at every face)
+    if useBDF2
+        J_displacement = (a0*auxa.D_faces + a1*Dfaces_hist{end} + a2*Dfaces_hist{end-1})/dt;
+    else
+        J_displacement = (auxa.D_faces - Dfaces_hist{end})/dt;
+    end
+    J_species = e*q.*auxa.Flux;
+    J_total = sum(J_species, 1) + J_displacement;
+    J_mean = mean(J_total);
+    J_scale = max(auxa.gross_current + abs(J_displacement));
+    vRNow = 0;
+    if floating
+        vRNow = ynew(end);
+    end
+    faceFlux = [auxa.Flux(:, 1); auxa.Flux(:, end)];
+    if useBDF2
+        transferNew = (dt*faceFlux - a1*transfer_hist(:, end) - a2*transfer_hist(:, end-1))/a0;
+    else
+        transferNew = transfer_hist(:, end) + dt*faceFlux;
+    end
+    V_applied = NaN;
+    if hasBias
+        V_applied = D3RP_bias_voltage(conditions, tn);
+    end
+    stepCurrents(end+1, :) = [tn, V_applied, vRNow*kT, J_mean, max(abs(J_total - J_mean))/max(J_scale, 1e-300), J_displacement(1), J_displacement(end), J_species(:, 1)', J_species(:, end)', auxa.Flux(:, 1)', auxa.Flux(:, end)', transferNew'];
+
     % accept the step
     consecFail = 0;
     forceBDF1 = false;
@@ -340,12 +451,16 @@ while t < t_end*(1 - 1e-12)
     yh_hist{end+1} = y;
     ch_hist{end+1} = auxa.c;
     Dh_hist = [Dh_hist auxa.D1];
+    Dfaces_hist{end+1} = auxa.D_faces;
+    transfer_hist = [transfer_hist transferNew];
     tooMany = numel(th_hist) > 3;
     if tooMany
         th_hist = th_hist(end-2:end);
         yh_hist = yh_hist(end-2:end);
         ch_hist = ch_hist(end-2:end);
         Dh_hist = Dh_hist(end-2:end);
+        Dfaces_hist = Dfaces_hist(end-2:end);
+        transfer_hist = transfer_hist(:, end-2:end);
     end
     stats(end+1, :) = [t dt it errn p];
     if sv.verbose > 1
@@ -455,16 +570,26 @@ while t < t_end*(1 - 1e-12)
         end
     end
     if meshChanged
-        [th_hist, yh_hist, ch_hist, Dh_hist] = local_reset_history(t, y, model, conditions, mesh, bcL, bcR);
+        [th_hist, yh_hist, ch_hist, Dh_hist, Dfaces_hist] = local_reset_history(t, y, model, conditions, mesh, bcL, bcR);
+        transfer_hist = transfer_hist(:, end);
         GRes_hist = GRes_hist(:, end);
         GIns = GIns + local_growth_deficit(y, model, mesh, dmG, c0) - GDefBefore;
     end
 
-    atOut = abs(t - nextOut) <= 1e-12*max(nextOut, 1e-30);
+    reachedStop = abs(t - nextOut) <= 1e-12*max(nextOut, 1e-30);
+    atOut = reachedStop && stopIsOutput(iStop);
+    if reachedStop
+        iStop = iStop + 1;
+    end
     if atOut
         iout = iout + 1;
         Yc{iout} = y;
         Xc{iout} = mesh.x;
+        if meshChanged
+            J_faces{iout} = struct('J_species', NaN(Ns, mesh.J - 1), 'J_displacement', NaN(1, mesh.J - 1), 'flux', NaN(Ns, mesh.J - 1));
+        else
+            J_faces{iout} = struct('J_species', J_species, 'J_displacement', J_displacement, 'flux', auxa.Flux);
+        end
         dd_out(:, iout) = [GRes_L/neffL; GRes_R/neffR];
         GRes_out(:, iout) = [GRes_L; GRes_R];
         GDef_out(iout) = local_growth_deficit(y, model, mesh, dmG, c0) - GIns;
@@ -490,11 +615,35 @@ while t < t_end*(1 - 1e-12)
         fac = min(fac, 1);
     end
     dt = dt*fac;
+    % a step of the source voltage or the light: restart the integration
+    % (BDF1, no extrapolation across the jump) with a small step
+    atJump = reachedStop && any(abs(jumpTimes - t) <= 1e-12*max(t, 1e-30));
+    if atJump
+        [th_hist, yh_hist, ch_hist, Dh_hist, Dfaces_hist] = local_reset_history(t, y, model, conditions, mesh, bcL, bcR);
+        transfer_hist = transfer_hist(:, end);
+        GRes_hist = GRes_hist(:, end);
+        dt = sv.dt0;
+    end
 end
 sol.t = tout_all;
 sol.Yc = Yc;
 sol.Xc = Xc;
 sol.mesh_final = mesh;
+columns = stepCurrents;
+sol.currents.t = columns(:, 1);
+sol.currents.V_applied = columns(:, 2);
+sol.currents.V_device = columns(:, 3);
+sol.currents.J_total = columns(:, 4);
+sol.currents.continuity_error = columns(:, 5);
+sol.currents.J_displacement_left = columns(:, 6);
+sol.currents.J_displacement_right = columns(:, 7);
+sol.currents.J_species_left = columns(:, 7 + (1:Ns));
+sol.currents.J_species_right = columns(:, 7 + Ns + (1:Ns));
+sol.currents.flux_left = columns(:, 7 + 2*Ns + (1:Ns));
+sol.currents.flux_right = columns(:, 7 + 3*Ns + (1:Ns));
+sol.currents.transferred_left = columns(:, 7 + 4*Ns + (1:Ns));
+sol.currents.transferred_right = columns(:, 7 + 5*Ns + (1:Ns));
+sol.J_faces = J_faces;
 sol.surface_growth_cm = dd_out;
 sol.G_to_surface_cm2 = GRes_out;
 sol.G_deficit_cm2 = GDef_out;
@@ -535,13 +684,14 @@ N = numel(isU);
 end
 
 
-function [th, yh, ch, Dh] = local_reset_history(t, y, model, conditions, mesh, bcL, bcR)
+function [th, yh, ch, Dh, Dfaces] = local_reset_history(t, y, model, conditions, mesh, bcL, bcR)
 ts0 = struct('a0', 1, 'dt', 1, 'H', zeros(model.Ns, mesh.J), 'HD', 0);
 [~, ~, aux] = D3RP_assemble(y, model, conditions, mesh, bcL, bcR, ts0, false);
 th = t;
 yh = {y};
 ch = {aux.c};
 Dh = aux.D1;
+Dfaces = {aux.D_faces};
 end
 
 

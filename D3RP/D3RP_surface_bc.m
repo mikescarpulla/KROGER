@@ -9,7 +9,13 @@ function bc = D3RP_surface_bc(model, conditions, defects, side, E_ref)
 % D3RP_Ga2O3_ambient_mu, or the mu vector itself for D3RP_constant_ambient_mu);
 % mu is 1 x num_elements, NaN for elements the ambient does not set.
 % conditions.mu_surface_extra (optional, NaN = keep) overrides entries.
-%   bc.type(i): 0 = no flux, 1 = Dirichlet (surface equilibrium), 2 = Robin
+% conditions.EFs_ref is 'Ec', 'Ev' or 'bulk' for both surfaces, or a
+% {left, right} pair (e.g. {'Ev', 'bulk'}: left pinned EFs_left_eV above Ev,
+% right ohmic), D3RP_surface_EF_reference.m.
+%   bc.type(i): 0 = no flux, 1 = Dirichlet (surface equilibrium), 2 = Robin;
+%               mobile electronic carriers are Dirichlet unless
+%               conditions.carrier_surface_velocity_<side>_cm_s gives them a
+%               finite surface recombination velocity (Robin)
 %   bc.c(i)   : surface-equilibrium concentration (cm^-3)
 %   bc.v(i)   : surface exchange velocity (cm/s) for Robin species
 %   bc.phi    : electrostatic potential psi/kBT at the surface
@@ -18,7 +24,9 @@ function bc = D3RP_surface_bc(model, conditions, defects, side, E_ref)
 % A species exchanges with the ambient only if it is mobile and every
 % element it contains (nonzero dm) has a finite chemical potential at this
 % surface; species of elements the ambient does not set (e.g. dopants)
-% therefore have no-flux conditions.
+% therefore have no-flux conditions.  With site exclusion
+% (D3RP_site_exclusion_setup.m) the exchanging species fill the limited
+% surface sites with lattice-gas statistics.
 kT = conditions.kB*conditions.T_anneal;
 b = model.bands;
 isLeft = strcmp(side, 'left');
@@ -38,9 +46,10 @@ if hasExtraMu
     mu(setIt) = extra(setIt);
 end
 
-isEc = strcmp(conditions.EFs_ref, 'Ec');
-isEv = strcmp(conditions.EFs_ref, 'Ev');
-isBulk = strcmp(conditions.EFs_ref, 'bulk');
+reference = D3RP_surface_EF_reference(conditions, side);
+isEc = strcmp(reference, 'Ec');
+isEv = strcmp(reference, 'Ev');
+isBulk = strcmp(reference, 'bulk');
 if isEc
     EFs = b.Ec - EFs_val;
 elseif isEv
@@ -48,10 +57,11 @@ elseif isEv
 elseif isBulk
     EFs = E_ref;
 else
-    error('conditions.EFs_ref must be Ec, Ev, or bulk')
+    error('conditions.EFs_ref must be Ec, Ev, or bulk (or a {left, right} pair of these)')
 end
 
 Ns = model.Ns;
+lncDilute = -Inf(Ns, 1);
 bc.type = zeros(Ns, 1);
 bc.c = zeros(Ns, 1);
 bc.v = zeros(Ns, 1);
@@ -59,13 +69,20 @@ useRobin = strcmp(conditions.surface_exchange_flag, 'Robin');
 % electronic carriers: mobile ones (band carriers, hopping polarons) are in
 % equilibrium with the pinned surface Fermi level; immobile ones get no flux
 ccar = carrier_concentrations(EFs, kT, b.Ec, b.Ev, b.Nc, b.Nv, conditions);
+velocity = D3RP_surface_carrier_velocity(conditions, side, numel(ccar));
 for i = 1:Ns
     isCar = model.carrier(i) > 0;
     if isCar
         isMobileCar = model.D_depth(i) > 0;
         if isMobileCar
-            bc.type(i) = 1;
             bc.c(i) = ccar(model.carrier(i));
+            v = velocity(model.carrier(i));
+            if isinf(v)
+                bc.type(i) = 1;
+            else
+                bc.type(i) = 2;
+                bc.v(i) = v;
+            end
         end
         continue
     end
@@ -74,6 +91,7 @@ for i = 1:Ns
     canExchange = isMobile && all(~isnan(mu(els)));
     if canExchange
         lnc = model.lnN(i) - (model.g(i) - model.dm(i, els)*mu(els)' + model.q(i)*EFs)/kT;
+        lncDilute(i) = lnc;
         bc.c(i) = exp(min(lnc, 690));
         if useRobin
             bc.type(i) = 2;
@@ -82,6 +100,14 @@ for i = 1:Ns
             bc.type(i) = 1;
         end
     end
+end
+% site exclusion: the exchanging species fill the limited surface sites with
+% lattice-gas statistics (other species on those sites are ignored)
+hasSiteExclusion = isfield(model, 'site_exclusion') && ~isempty(model.site_exclusion);
+exchanging = (bc.type > 0) & (model.carrier(:) == 0);
+if hasSiteExclusion && any(exchanging)
+    cExcluded = D3RP_site_exclusion_surface(model.site_exclusion, lncDilute, exchanging);
+    bc.c(exchanging) = cExcluded(exchanging);
 end
 bc.EFs = EFs;
 bc.phi = (EFs - E_ref)/kT;
