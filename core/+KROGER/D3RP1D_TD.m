@@ -20,11 +20,14 @@ function D3RP_sol = D3RP1D_TD(conditions, defects, rxns, start, precips)
 %    of the electronic and the defect time scales - device characteristics
 %    (J-V, C-V) "measured" on a fixed defect configuration
 %    (conditions.frozen_species_names) between long stress periods - light
-%    soaking and bias stress, and thermionic-emission contacts.  Their
-%    asymptotic-preserving operator splitting targets 2D meshes with ~1e6
-%    unknowns; in 1D the fully implicit, fully coupled BDF2 used here is
-%    already L-stable for the stiff reactions (it gives the fast-reaction
-%    limit without splitting errors) and its banded LU is cheap.
+%    soaking and bias stress, thermionic-emission contacts, and the
+%    staircase I-V schedule from a snapshot (D3RP_bias_table_staircase.m).
+%    Their engine decouples the reaction, diffusion and Poisson solvers in
+%    Gummel loops (operator splitting, a "DAE" Poisson form) for 2D meshes
+%    with ~1e6 unknowns; in 1D the fully implicit, fully coupled BDF2 used
+%    here is already L-stable for the stiff reactions (it gives the
+%    fast-reaction limit without splitting errors), keeps the discrete
+%    current continuous and has local error control.
 %
 % Conventions:
 %  * V (volts) is the potential of the left contact (x = 0) relative to the
