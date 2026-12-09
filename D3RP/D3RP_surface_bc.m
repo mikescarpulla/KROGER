@@ -11,7 +11,13 @@ function bc = D3RP_surface_bc(model, conditions, defects, side, E_ref)
 % conditions.mu_surface_extra (optional, NaN = keep) overrides entries.
 % conditions.EFs_ref is 'Ec', 'Ev' or 'bulk' for both surfaces, or a
 % {left, right} pair (e.g. {'Ev', 'bulk'}: left pinned EFs_left_eV above Ev,
-% right ohmic), D3RP_surface_EF_reference.m.
+% right ohmic), D3RP_surface_EF_reference.m.  'equilibrium' (symmetric half
+% wafer only): the surface Fermi level is not pinned but solved at every time
+% step from equilibrium of the surface with the ambient and zero field at the
+% surface (no surface states or surface charge); bc.c and bc.phi then hold the
+% values at the initial bulk Fermi level, the initial state is uniform up to
+% the surface, and D3RP_surface_concentrations.m gives the surface values
+% at any surface Fermi level (bc.EF_free = true, bc.lnc_at_EF0, bc.E_ref).
 %   bc.type(i): 0 = no flux, 1 = Dirichlet (surface equilibrium), 2 = Robin;
 %               mobile electronic carriers are Dirichlet unless
 %               conditions.carrier_surface_velocity_<side>_cm_s gives them a
@@ -50,14 +56,16 @@ reference = D3RP_surface_EF_reference(conditions, side);
 isEc = strcmp(reference, 'Ec');
 isEv = strcmp(reference, 'Ev');
 isBulk = strcmp(reference, 'bulk');
+isEFFree = strcmp(reference, 'equilibrium');
 if isEc
     EFs = b.Ec - EFs_val;
 elseif isEv
     EFs = b.Ev + EFs_val;
-elseif isBulk
+elseif isBulk || isEFFree
+    % 'equilibrium': the surface starts at the bulk Fermi level
     EFs = E_ref;
 else
-    error('conditions.EFs_ref must be Ec, Ev, or bulk (or a {left, right} pair of these)')
+    error('conditions.EFs_ref must be Ec, Ev, bulk or equilibrium (or a {left, right} pair of these)')
 end
 
 Ns = model.Ns;
@@ -112,4 +120,20 @@ end
 bc.EFs = EFs;
 bc.phi = (EFs - E_ref)/kT;
 bc.mu = mu;
+bc.EF_free = isEFFree;
+if isEFFree
+    hasRobin = any(bc.type == 2);
+    if hasRobin
+        error('conditions.EFs_ref = ''equilibrium'' needs Dirichlet surface exchange (no Robin species or finite carrier surface velocities)')
+    end
+    % ln c of the exchanging species at EF = 0 (eV scale of the bands)
+    isExchanging = (bc.type == 1) & (model.carrier(:) == 0);
+    lnc_at_EF0 = -Inf(Ns, 1);
+    for i = find(isExchanging)'
+        els = find(model.dm(i, :) ~= 0);
+        lnc_at_EF0(i) = model.lnN(i) - (model.g(i) - model.dm(i, els)*mu(els)')/kT;
+    end
+    bc.lnc_at_EF0 = lnc_at_EF0;
+    bc.E_ref = E_ref;
+end
 end

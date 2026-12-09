@@ -117,6 +117,14 @@ GRes_L = 0;
 GRes_R = 0;
 GRes_hist = [0; 0];
 GIns = 0;
+isEFFree = isfield(bcL, 'EF_free') && bcL.EF_free;
+EFs_out = NaN(1, nout + 1);
+EFs_out(1) = bcL.EFs;
+if isEFFree
+    % total charge of the wafer (zero for a neutral start), held exactly
+    cStartCharge = max(exp(Y0(2:end, :)) - c0, 0);
+    chargeTarget = sum((model.q'*cStartCharge).*mesh.V);
+end
 neffL = nG + dmG'*(bcL.c.*(bcL.type == 1));
 neffR = nG + dmG'*(bcR.c.*(bcR.type == 1));
 dd_out = zeros(2, nout + 1);
@@ -500,12 +508,14 @@ while t < t_end*(1 - 1e-12)
     % (~eps*rate*dt) can accumulate; restore the conserved total by a uniform
     % rescaling of the species that contain the element (relative changes are
     % ~1e-12 per step and only appear for anneal times >> 1e5 s)
+    dopantsRescaled = false;
     for kf = 1:numel(fixIdx)
         dmk = model.dm(:, fixIdx(kf));
         totNow = sum((dmk'*auxa.c).*mesh.V);
         ratio = fixTot(kf)/totNow;
         needFix = abs(ratio - 1) > 1e-13;
         if needFix
+            dopantsRescaled = true;
             spk = dmk ~= 0;
             Yk = reshape(y(1:nv*J), nv, J);
             ck = max(exp(Yk(2:end, :)) - c0, 0);
@@ -516,6 +526,26 @@ while t < t_end*(1 - 1e-12)
             ch_hist{end} = ck;
             yh_hist{end} = y;
         end
+    end
+
+    % free surface Fermi level: the dopant rescaling also changes the charge
+    % (the dopants are charged), which is restored from the free carriers
+    if isEFFree && dopantsRescaled
+        Yk = reshape(y(1:nv*J), nv, J);
+        Yk = local_restore_charge(Yk, mesh.V, chargeTarget, model, c0, 'left');
+        y(1:nv*J) = Yk(:);
+        auxa.c = max(exp(Yk(2:end, :)) - c0, 0);
+        ch_hist{end} = auxa.c;
+        yh_hist{end} = y;
+    end
+
+    % free surface Fermi level: the surface values of the accepted step (for
+    % new surface nodes and the growth bookkeeping)
+    if isEFFree
+        bcL.phi = y(1);
+        bcL.EFs = bcL.E_ref + kT*bcL.phi;
+        bcL.c = D3RP_surface_concentrations(model, conditions, bcL, bcL.EFs);
+        neffL = nG + dmG'*(bcL.c.*(bcL.type == 1));
     end
 
     % growth-element atoms delivered to the surfaces (atoms/cm2), integrated
@@ -591,6 +621,7 @@ while t < t_end*(1 - 1e-12)
             J_faces{iout} = struct('J_species', J_species, 'J_displacement', J_displacement, 'flux', auxa.Flux);
         end
         dd_out(:, iout) = [GRes_L/neffL; GRes_R/neffR];
+        EFs_out(iout) = bcL.EFs;
         GRes_out(:, iout) = [GRes_L; GRes_R];
         GDef_out(iout) = local_growth_deficit(y, model, mesh, dmG, c0) - GIns;
         if sv.verbose
@@ -645,6 +676,7 @@ sol.currents.transferred_left = columns(:, 7 + 4*Ns + (1:Ns));
 sol.currents.transferred_right = columns(:, 7 + 5*Ns + (1:Ns));
 sol.J_faces = J_faces;
 sol.surface_growth_cm = dd_out;
+sol.EFs_left_t = EFs_out;
 sol.G_to_surface_cm2 = GRes_out;
 sol.G_deficit_cm2 = GDef_out;
 sol.nodes_inserted = nIns;
@@ -666,7 +698,9 @@ J = mesh.J;
 isU = true(nv, J);
 isU(1, :) = false;
 noErr = false(nv, J);
-noErr(1, 1) = true;
+% a free surface Fermi level (phi_1) is a dynamic unknown with error control
+isEFFree = isfield(bcL, 'EF_free') && bcL.EF_free;
+noErr(1, 1) = ~isEFFree;
 noErr(2:end, 1) = bcL.type == 1;
 hasRight = ~mesh.symmetric;
 if hasRight
@@ -718,13 +752,21 @@ end
 
 function [mesh, y] = local_insert(mesh, y, model, bc, side, h_ins, floating, c0)
 % add a new surface node of freshly grown crystal in equilibrium with the
-% ambient (Dirichlet species at their surface values, others ~0)
+% ambient (Dirichlet species at their surface values, others ~0).  With a free
+% surface Fermi level (bc.EF_free) the charge that the new node brings is taken
+% back from the free carriers (local_restore_charge), so that the wafer stays
+% neutral.
 nv = model.Ns + 1;
 J = mesh.J;
 Y = reshape(y(1:nv*J), nv, J);
 vR = 0;
 if floating
     vR = y(end);
+end
+isEFFree = isfield(bc, 'EF_free') && bc.EF_free;
+if isEFFree
+    cBefore = max(exp(Y(2:end, :)) - c0, 0);
+    chargeBefore = sum((model.q'*cBefore).*mesh.V);
 end
 newc = log(c0)*ones(model.Ns, 1);
 isDir = bc.type == 1;
@@ -740,10 +782,49 @@ else
     x = [mesh.x, mesh.x(end) + h_ins];
 end
 mesh = local_rebuild(mesh, x);
+if isEFFree
+    Y = local_restore_charge(Y, mesh.V, chargeBefore, model, c0, side);
+end
 y = Y(:);
 if floating
     y = [y; vR];
 end
+end
+
+
+function Y = local_restore_charge(Y, volume, chargeTarget, model, c0, side)
+% free surface Fermi level: restore the wafer's total charge after a mesh
+% change or a rescaling of the dopants by a uniform relative change of the
+% free electrons (or holes, if there are more of them) at every node but the
+% surface node, so that the wafer stays neutral and no field appears at the
+% surface (the analogue of the conservation fixer of the dopants)
+c = max(exp(Y(2:end, :)) - c0, 0);
+excess = sum((model.q'*c).*volume) - chargeTarget;
+inside = true(1, size(c, 2));
+isLeft = strcmp(side, 'left');
+if isLeft
+    inside(1) = false;
+else
+    inside(end) = false;
+end
+isBandCarrier = false(model.Ns, 1);
+for i = 1:model.Ns
+    isCarrier = model.carrier(i) > 0;
+    if isCarrier
+        isBandCarrier(i) = model.car_is_band(model.carrier(i));
+    end
+end
+band = find(isBandCarrier);
+amounts = zeros(numel(band), 1);
+for k = 1:numel(band)
+    amounts(k) = sum(c(band(k), inside).*volume(inside));
+end
+[largest, kLargest] = max(amounts);
+i = band(kLargest);
+factor = 1 - excess/(model.q(i)*max(largest, 1e-300));
+factor = min(max(factor, 0.5), 2);
+c(i, inside) = c(i, inside)*factor;
+Y(1 + i, inside) = log(c(i, inside) + c0);
 end
 
 
@@ -776,8 +857,14 @@ else
     Vk_new = mesh2.V(end);
 end
 keepSp = bc.type == 0;
+% a free surface Fermi level: every species is merged, which conserves the
+% charge; the next step brings the surface node to the surface values
+isEFFree = isfield(bc, 'EF_free') && bc.EF_free;
+if isEFFree
+    keepSp = true(model.Ns, 1);
+end
 c(keepSp, jk) = (c(keepSp, jk)*Vold(jk) + c(keepSp, jg)*Vold(jg))/Vk_new;
-isDir = bc.type == 1;
+isDir = (bc.type == 1) & ~keepSp;
 c(isDir, jk) = bc.c(isDir);
 Y(2:end, :) = log(c + c0);
 if isLeft

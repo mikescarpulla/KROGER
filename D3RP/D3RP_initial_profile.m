@@ -77,8 +77,13 @@ info.qe_iterations = it;
 info.qe_final_step = stepmax;
 EFloc = E_ref + kT*phi;
 c = kinetic_qe_concentrations(model, conditions, conditions.T_anneal, EFloc, Cfam);
-isDirL = bcL.type == 1;
-c(isDirL, 1) = bcL.c(isDirL);
+% a free surface Fermi level ('equilibrium'): the surface starts in the
+% initial bulk state (bcL.phi = 0 is then only the gauge of the solve)
+isEFFree = isfield(bcL, 'EF_free') && bcL.EF_free;
+if ~isEFFree
+    isDirL = bcL.type == 1;
+    c(isDirL, 1) = bcL.c(isDirL);
+end
 if hasRight
     isDirR = bcR.type == 1;
     c(isDirR, J) = bcR.c(isDirR);

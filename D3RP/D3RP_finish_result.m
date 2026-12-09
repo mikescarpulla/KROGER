@@ -8,6 +8,13 @@ D3RP_sol.c_bulk_T_init = setup.c_bulk_T_init;
 D3RP_sol.symmetric = symmetric;
 D3RP_sol.EFs_left = bcL.EFs;
 D3RP_sol.EFs_right = bcR.EFs;
+isEFFree = isfield(bcL, 'EF_free') && bcL.EF_free;
+if isEFFree
+    % the surface Fermi level is an unknown: its value at every output time,
+    % and the final one
+    D3RP_sol.EFs_left_t = sol.EFs_left_t;
+    D3RP_sol.EFs_left = sol.EFs_left_t(end);
+end
 D3RP_sol.mu_surface_left = bcL.mu;
 D3RP_sol.mu_surface_right = bcR.mu;
 % solver statistics

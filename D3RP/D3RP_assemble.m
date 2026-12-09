@@ -33,6 +33,15 @@ function [F, Jm, aux] = D3RP_assemble(y, model, conditions, mesh, bcL, bcR, ts, 
 % second, D3RP_light_cell_generation.m) is a source of the band electron and
 % hole (ts.generation_species).
 %
+% Free surface Fermi level (conditions.EFs_ref = 'equilibrium', bcL.EF_free,
+% symmetric half wafer): phi_1 is the unknown surface Fermi level, EFs =
+% E_ref + kBT*phi_1 (gauge: the electron electrochemical potential at the
+% surface is E_ref); the Dirichlet values at the first node follow it
+% (D3RP_surface_concentrations.m), and the Poisson row of that node keeps zero
+% field at the outer face (no surface charge), so the wafer stays neutral and,
+% with the charge-conserving species balances, no net charge crosses the
+% surface.
+%
 % ts : time-step struct with a0, dt, H (Ns x J history), HD (history of the
 %      displacement field at the first face, floating case only); optional
 %      ts.noscale = true returns the unscaled residual and Jacobian;
@@ -45,6 +54,10 @@ N = nv*J;
 floating = ~mesh.symmetric;
 if floating
     N = N + 1;
+end
+isEFFree = isfield(bcL, 'EF_free') && bcL.EF_free;
+if isEFFree && ~mesh.symmetric
+    error('conditions.EFs_ref = ''equilibrium'' is implemented for the symmetric half wafer only')
 end
 c0 = conditions.solver.c_shift;
 tiny = 1e-300;
@@ -64,6 +77,16 @@ e = conditions.q;
 kT = conditions.kB*conditions.T_anneal;
 epsV = conditions.eps_r*conditions.eps0*kT;
 q = model.q;
+if isEFFree
+    EFsNow = bcL.E_ref + kT*phi(1);
+    surfaceConcentrationsLeft = D3RP_surface_concentrations(model, conditions, bcL, EFsNow);
+    % d ln(c_s + c0)/d phi_1 by a finite difference (carriers: Fermi-Dirac)
+    dphiFiniteDifference = 1e-6;
+    surfaceConcentrationsShifted = D3RP_surface_concentrations(model, conditions, bcL, EFsNow + kT*dphiFiniteDifference);
+    dlncSurfaceDphi = (log(surfaceConcentrationsShifted + c0) - log(surfaceConcentrationsLeft + c0))/dphiFiniteDifference;
+else
+    surfaceConcentrationsLeft = bcL.c;
+end
 
 %% degeneracy corrections of all electronic carriers (derivatives w.r.t. ln c):
 %% Fermi-Dirac for band carriers, lattice gas for localized carriers
@@ -183,10 +206,12 @@ scS = 1./scS;
 scP = 1./(epsV*([1./h, 0] + [0, 1./h]));
 
 %% Dirichlet rows
-Fs(dirL, 1) = wv(dirL, 1) - log(bcL.c(dirL) + c0);
+Fs(dirL, 1) = wv(dirL, 1) - log(surfaceConcentrationsLeft(dirL) + c0);
 scS(dirL, 1) = 1;
-Fp(1) = phi(1) - bcL.phi;
-scP(1) = 1;
+if ~isEFFree
+    Fp(1) = phi(1) - bcL.phi;
+    scP(1) = 1;
+end
 vR = 0;
 if floating
     vR = y(end);
@@ -368,7 +393,7 @@ end
 
 % remove rows that are Dirichlet, then add their identity entries
 isDir = false(N, 1);
-isDir(1) = true;
+isDir(1) = ~isEFFree;
 isDir(1 + find(dirL)) = true;
 if hasRight
     isDir(1 + nv*(J-1)) = true;
@@ -382,6 +407,13 @@ dI = find(isDir);
 I = [I; dI];
 Jc = [Jc; dI];
 Vv = [Vv; ones(numel(dI), 1)];
+if isEFFree
+    % the Dirichlet values depend on the surface Fermi level (phi_1)
+    surfaceSpecies = find(dirL);
+    I = [I; 1 + surfaceSpecies];
+    Jc = [Jc; ones(numel(surfaceSpecies), 1)];
+    Vv = [Vv; -dlncSurfaceDphi(surfaceSpecies)];
+end
 if floating && hasRight
     I = [I; 1 + nv*(J-1)];
     Jc = [Jc; N];
