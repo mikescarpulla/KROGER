@@ -6,12 +6,17 @@
 % 1273 K in 1 atm O2 for 1e7 s, the anneal of examples/E11 (which uses a
 % 10 um wafer).  Two initial states, each uniform through the wafer:
 %   1  3e18 cm^-3 Sn and 2e16 cm^-3 Ga vacancies
-%   2  the same plus added_O_vacancies O vacancies
+%   2  the same plus added_divacancies V_Ga-V_O divacancies (1e17 cm^-3),
+%      all of them V_Ga1,ib-V_O1, the only V_Ga-V_O complex of the database
 % The defects of each initial state are spread over their configurations,
-% charge states and complexes (free and Sn-paired V_Ga, V_Ga-V_O, ...) as in
-% local equilibrium at the anneal temperature: KROGER.EQ with the Ga, O and
-% Sn defect totals fixed (Sn_Ga is a Ga deficit of one and an Sn excess of
-% one, a Ga vacancy a Ga deficit of one, an O vacancy an O deficit of one).
+% charge states and complexes (free and Sn-paired V_Ga, ...) as in local
+% equilibrium at the anneal temperature: KROGER.EQ with the Ga, O and Sn
+% defect totals fixed (Sn_Ga is a Ga deficit of one and an Sn excess of one,
+% a Ga vacancy a Ga deficit of one, a divacancy a deficit of one Ga and one
+% O).  The divacancies are held at their total in that calculation (only
+% their charge states follow local equilibrium), so they start as
+% divacancies and not as whatever local equilibrium would make of the extra
+% Ga and O vacancies.
 %
 % For each scenario the script reports, at the wafer centre: how much it
 % still changes over the last output interval; the comparison with
@@ -34,9 +39,10 @@ mesh_hmax_um = 1;
 output_times_s = logspace(-9, 7, 33);
 Sn_total = 3e18;               % cm^-3
 Ga_vacancies = 2e16;           % cm^-3, all configurations, free and Sn-paired
-added_O_vacancies = 1e17;      % cm^-3, scenario 2 only (all sites and complexes)
-scenario_names = {'Sn + V_Ga', 'Sn + V_Ga + V_O'};
-scenario_added_O_vacancies = [0 added_O_vacancies];
+added_divacancies = 1e17;      % cm^-3, scenario 2 only, all charge states
+divacancy_name = 'V_{Ga1,ib}-V_{O1}';
+scenario_names = {'Sn + V_Ga', 'Sn + V_Ga + V_Ga-V_O divacancies'};
+scenario_added_divacancies = [0 added_divacancies];
 make_plots = true;
 
 for scenario_number = 1:numel(scenario_names)
@@ -90,10 +96,20 @@ for scenario_number = 1:numel(scenario_names)
     kc.host_element_names = {'Ga', 'O'};
     kc.host_element_sites = {[1 2], [3 4 5]};
 
-    %% initial state: local equilibrium at T of the scenario's defect totals
-    initial_totals = [-(Sn_total + Ga_vacancies) -scenario_added_O_vacancies(scenario_number) Sn_total];
+    %% initial state: local equilibrium at T of the scenario's defect totals,
+    %% with the added divacancies held at their total
+    divacancies = scenario_added_divacancies(scenario_number);
+    initial_totals = [-(Sn_total + Ga_vacancies + divacancies) -divacancies Sn_total];
     kc_initial = kc;
     kc_initial.fixed_conc_values([iGa iO iSn]) = initial_totals;
+    hasDivacancies = divacancies > 0;
+    if hasDivacancies
+        i_divacancy = find(strcmp(cellstr(kroger_defects.defect_names), divacancy_name));
+        kc_initial.fixed_defects(i_divacancy) = 1;
+        kc_initial.num_fixed_defects = 1;
+        kc_initial.fixed_defects_concentrations = zeros(kroger_defects.num_defects, 1);
+        kc_initial.fixed_defects_concentrations(i_divacancy) = divacancies;
+    end
     eq_initial = KROGER.EQ(kc_initial, kroger_defects);
     c_initial = zeros(model.Ns, 1);
     c_initial(model.cs_map(1:num_cs)) = eq_initial.cs(:);
@@ -171,6 +187,8 @@ for scenario_number = 1:numel(scenario_names)
     end
     Ga_vacancies_profile = sum(fam_profile(:, is_Ga_vacancy_family), 2);
     O_vacancies_profile = sum(fam_profile(:, is_O_vacancy_family), 2);
+    is_divacancy_family = strcmp(model.fam_names(:), divacancy_name);
+    divacancies_profile = fam_profile(:, is_divacancy_family);
     x_centre = x_um(end);
     fprintf('\nGa vacancies (all forms): surface %.3e, centre %.3e cm^-3 (initially %.3e, ambient equilibrium %.3e)\n', Ga_vacancies_profile(1), Ga_vacancies_profile(end), sum(fam_initial(is_Ga_vacancy_family)), sum(fam_ambient(is_Ga_vacancy_family)));
     % in-diffusion front: where the total falls below the logarithmic
@@ -193,6 +211,7 @@ for scenario_number = 1:numel(scenario_names)
     else
         fprintf('  no healed layer: the centre value is not above the surface value\n');
     end
+    fprintf('%s divacancies: surface %.3e, centre %.3e cm^-3 (initially %.3e, ambient equilibrium %.3e, local equilibrium at the centre %.3e)\n', divacancy_name, divacancies_profile(1), divacancies_profile(end), fam_initial(is_divacancy_family), fam_ambient(is_divacancy_family), fam_local(is_divacancy_family));
 
     %% save and plot
     D3RP_sol = sol;
