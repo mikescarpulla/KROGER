@@ -100,6 +100,8 @@ Em_Oi = [0.28 0.24 0.24];            % eV
 % mobile species includes the correlation of the Sn and vacancy jumps.
 D0_VGaSn = 0.2;    % cm2/s, Frodason et al. (2023): fit to SIMS profiles, 1050-1250 C in O2
 Em_VGaSn = 3.0;    % eV, same fit (3.0 +/- 0.4 eV; NEB barriers of the complex 3.42, 3.15 and 3.37 eV along [100], [010] and [001])
+% (their reaction-diffusion fit, on (001) substrates, took free V_Ga as slow,
+% 0.1 cm2/s and 2.1 eV, and the pair binding as 1.6 eV)
 
 %% anisotropy of diffusion (beta-Ga2O3 is monoclinic, unique axis b)
 % The tensors are diagonal in the frame e1 = a*, e2 = b, e3 = c; D_i(T) is

@@ -42,13 +42,16 @@ D3RP_Ga2O3_Set_Kinetic_Conditions
 %% generation parameters (stored in rxns, nowhere else)
 % attempt frequency (s^-1) of V_Ga relaxation and 'Eb_attempt': the value
 % Kyrtsos et al. (PRB 95, 245202 (2017)), Frodason et al. (PRB 107, 024109
-% (2023)) and Lee et al. (Phys. Rev. Mater. 8, 054603 (2024)) use;
-% kB*738 K/h = 1.5e13 s^-1 for the Debye temperature Frodason et al. (APL
-% Mater. 11, 041121 (2023)) use for V_Ga-Sn_Ga dissociation
+% (2023)) and Lee et al. (Phys. Rev. Mater. 8, 054603 (2024)) use (Frodason
+% et al., APL Mater. 11, 041121 (2023), use 1e14 s^-1 from the Debye
+% temperature 738 K for V_Ga-Sn_Ga dissociation, which this database takes
+% from detailed balance instead)
 gen.nu0_attempt = 1e13;
-% capture radius 5 A, of the order of the lattice constant, as in the
-% reaction-diffusion (trap-limited) models of Ga2O3 reviewed in J. Appl.
-% Phys. 135, 170902 (2024)
+% capture radius 5 A, of the order of the lattice constant: the value of the
+% trap-limited 2H diffusion model of beta-Ga2O3 (Knausgard Hommedal et al.,
+% J. Appl. Phys. 135, 170902 (2024)).  With the Debye-Smoluchowski factor
+% (coulomb_flag, eps_r = 10) V_Ga^3- + Sn_Ga^+ capture gets 33-38 A at
+% 1050-1250 C; Frodason et al. (APL Mater. 2023) fitted 28-32 A.
 gen.r_capture_cm = 0.5e-7;
 gen.coulomb_flag = 1;                % Debye-Smoluchowski factor for charged pairs
 gen.complex_dissociation_flag = 'DetailedBalance';    % or 'Eb_attempt' (kb = nu0*exp(-Eb/kBT), not detailed balanced)
@@ -71,8 +74,9 @@ fprintf('Generated %d reactions\n', numel(rl.name));
 %% literature values the generator does not set
 % barriers of unrelaxed V_Ga -> split configuration (eV), nudged elastic band
 % for V_Ga^3- (Frodason et al., PRB 107, 024109 (2023), Table I: V_Ga1 -> ib
-% 0.43, V_Ga1 -> ic 0.34, V_Ga2 -> ia 0.66 eV; Lee et al. (2024), Table S2:
-% 0.48, 0.31 and, from V_Ga1, 0.40 eV); the same barrier for every charge state
+% 0.43, V_Ga1 -> ic 0.34, V_Ga2 -> ia 0.66 eV; Lee et al. (2024),
+% arXiv:2402.09354 Table S2: 0.48, 0.31 and, from V_Ga1, 0.40 eV); the same
+% barrier for every charge state
 relax_split_patterns = {'-> V_\{Ga1,ib\}\^', '-> V_\{Ga1,ic\}\^', '-> V_\{Ga2,ia\}\^'};
 relax_split_Ea = [0.43 0.34 0.66];
 for k = 1:numel(relax_split_patterns)
