@@ -11,7 +11,11 @@ function D3RP_viewer_plot(axes_handle, quantity_key, item_indices, time_indices,
 %                 'gross_rates')
 %   plot_view     struct: x_axis ('x' or 'depth'), log_x, log_y (signed
 %                 quantities are then shown as magnitudes), x_limits and
-%                 y_limits ([] = automatic)
+%                 y_limits ([] = automatic), and optionally x_user_limits
+%                 and y_user_limits: [min max] set by the user, NaN for a
+%                 side left automatic; they replace that side of x_limits
+%                 and y_limits.  With only the x range given, the automatic
+%                 y range holds the curves inside it.
 quantities = D3RP_viewer_quantities();
 quantity = quantities(strcmp({quantities.key}, quantity_key));
 item_names = D3RP_viewer_items(quantity_key, D3RP_sol, conditions, rates);
@@ -81,11 +85,23 @@ if isLogY
 end
 set(axes_handle, 'XScale', x_scale, 'YScale', y_scale, 'Box', 'on');
 grid(axes_handle, 'on');
-if ~isempty(plot_view.x_limits)
-    xlim(axes_handle, plot_view.x_limits);
+x_limits = plot_view.x_limits;
+y_limits = plot_view.y_limits;
+hasUserLimits = isfield(plot_view, 'x_user_limits') && isfield(plot_view, 'y_user_limits');
+if hasUserLimits
+    % the automatic y range of the curves inside a typed x range
+    needsYForXRange = isempty(y_limits) && any(isfinite(plot_view.x_user_limits));
+    if needsYForXRange
+        [~, y_limits] = D3RP_viewer_limits(quantity_key, item_indices, time_indices, D3RP_sol, rates, plot_view);
+    end
+    x_limits = local_user_limits(axes_handle, 'XLim', x_limits, plot_view.x_user_limits, plot_view.log_x);
+    y_limits = local_user_limits(axes_handle, 'YLim', y_limits, plot_view.y_user_limits, isLogY);
 end
-if ~isempty(plot_view.y_limits)
-    ylim(axes_handle, plot_view.y_limits);
+if ~isempty(x_limits)
+    xlim(axes_handle, x_limits);
+end
+if ~isempty(y_limits)
+    ylim(axes_handle, y_limits);
 end
 x_label = 'x (\mum)';
 if strcmp(plot_view.x_axis, 'depth')
@@ -130,6 +146,25 @@ if isOverlay
 end
 if num_items > 0
     legend(axes_handle, legend_handles, item_names(item_indices), 'Location', 'best');
+end
+end
+
+function limits = local_user_limits(axes_handle, limit_property, limits, user_limits, isLog)
+% the user's minimum and maximum (NaN = automatic) in place of that side of
+% the given limits (or of the automatic ones); unchanged if the result is
+% not an increasing range (positive on a log axis)
+isGiven = isfinite(user_limits);
+if ~any(isGiven)
+    return
+end
+new_limits = limits;
+if isempty(new_limits)
+    new_limits = get(axes_handle, limit_property);
+end
+new_limits(isGiven) = user_limits(isGiven);
+isUsable = new_limits(2) > new_limits(1) && (~isLog || new_limits(1) > 0);
+if isUsable
+    limits = new_limits;
 end
 end
 

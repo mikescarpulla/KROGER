@@ -1,8 +1,9 @@
 function [x_limits, y_limits] = D3RP_viewer_limits(quantity_key, item_indices, time_indices, D3RP_sol, rates, plot_view)
 % Axis limits that hold every selected curve at every selected output time
 % (fixed axes for animations and for comparing times).  plot_view: see
-% D3RP_viewer_plot.m (x_axis, log_x, log_y).  Empty limits when nothing
-% finite is plotted.
+% D3RP_viewer_plot.m (x_axis, log_x, log_y; with x_user_limits, the y
+% limits hold only the points inside that x range).  Empty limits when
+% nothing finite is plotted.
 quantities = D3RP_viewer_quantities();
 quantity = quantities(strcmp({quantities.key}, quantity_key));
 useMagnitude = plot_view.log_y && quantity.signed && quantity.log_allowed;
@@ -21,6 +22,12 @@ for k = time_indices(:)'
     end
     if plot_view.log_x
         x_um(x_um <= 0) = NaN;
+    end
+    hasUserX = isfield(plot_view, 'x_user_limits');
+    if hasUserX
+        % comparisons with NaN (a side left automatic) are false
+        isOutside = x_um < plot_view.x_user_limits(1) | x_um > plot_view.x_user_limits(2);
+        values(isOutside, :) = NaN;
     end
     x_finite = x_um(isfinite(x_um));
     y_finite = values(isfinite(values));

@@ -9,9 +9,11 @@ function figure_handle = D3RP_results_viewer(varargin)
 %      from the stored concentrations with the solver's rate constants
 %      (D3RP_reaction_rate_profiles.m; net rates below the round-off of the
 %      gross rate are shown as 0),
-% with each plot savable as an image (.png, .jpg, .tif, .pdf, .eps, .svg,
-% .fig), an animation over the output times in the window, and the
-% animation savable as a video (.mp4, .avi) or an animated .gif.
+% with linear or log axes and typed minimum and maximum of either axis
+% (blank = automatic), each plot savable as an image (.png, .jpg, .tif,
+% .pdf, .eps, .svg, .fig), an animation over the output times in the
+% window, and the animation savable as a video (.mp4, .avi) or an animated
+% .gif.
 %   D3RP_results_viewer                     opens an empty viewer ("Open results...")
 %   D3RP_results_viewer(file_name)          a .mat file holding a run (D3RP_sol, result or
 %                                           sol) and its conditions, defects and rxns
@@ -32,6 +34,7 @@ quantities = D3RP_viewer_quantities();
 time_index = 1;
 isAnimating = false;
 stopRequested = false;
+hasLimitProblem = false;
 figure_size_px = [1000 650];
 resolution_dpi = 150;
 
@@ -45,23 +48,32 @@ source_text = uicontrol(panel, 'Style', 'text', 'String', 'No results loaded.', 
 uicontrol(panel, 'Style', 'text', 'String', 'Plot', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.03 0.84 0.94 0.03]);
 quantity_menu = uicontrol(panel, 'Style', 'popupmenu', 'String', {quantities.label}, 'Value', 1, 'Units', 'normalized', 'Position', [0.03 0.805 0.94 0.035], 'Callback', @on_quantity);
 uicontrol(panel, 'Style', 'text', 'String', 'Curves (Ctrl/Shift-click for several)', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.03 0.77 0.94 0.03]);
-item_list = uicontrol(panel, 'Style', 'listbox', 'String', {}, 'Max', 2, 'Min', 0, 'Units', 'normalized', 'Position', [0.03 0.53 0.94 0.24], 'Callback', @on_redraw);
-uicontrol(panel, 'Style', 'pushbutton', 'String', 'All', 'Units', 'normalized', 'Position', [0.03 0.49 0.30 0.035], 'Callback', @on_select_all);
-uicontrol(panel, 'Style', 'pushbutton', 'String', 'Largest', 'TooltipString', 'The largest curves at the last output time', 'Units', 'normalized', 'Position', [0.35 0.49 0.30 0.035], 'Callback', @on_select_largest);
-uicontrol(panel, 'Style', 'pushbutton', 'String', 'None', 'Units', 'normalized', 'Position', [0.67 0.49 0.30 0.035], 'Callback', @on_select_none);
+item_list = uicontrol(panel, 'Style', 'listbox', 'String', {}, 'Max', 2, 'Min', 0, 'Units', 'normalized', 'Position', [0.03 0.575 0.94 0.195], 'Callback', @on_redraw);
+uicontrol(panel, 'Style', 'pushbutton', 'String', 'All', 'Units', 'normalized', 'Position', [0.03 0.53 0.30 0.035], 'Callback', @on_select_all);
+uicontrol(panel, 'Style', 'pushbutton', 'String', 'Largest', 'TooltipString', 'The largest curves at the last output time', 'Units', 'normalized', 'Position', [0.35 0.53 0.30 0.035], 'Callback', @on_select_largest);
+uicontrol(panel, 'Style', 'pushbutton', 'String', 'None', 'Units', 'normalized', 'Position', [0.67 0.53 0.30 0.035], 'Callback', @on_select_none);
 
-uicontrol(panel, 'Style', 'text', 'String', 'Output time', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.03 0.445 0.94 0.03]);
-time_slider = uicontrol(panel, 'Style', 'slider', 'Min', 0, 'Max', 1, 'Value', 0, 'Enable', 'off', 'Units', 'normalized', 'Position', [0.03 0.41 0.94 0.035], 'Callback', @on_time);
-time_text = uicontrol(panel, 'Style', 'text', 'String', '-', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.03 0.375 0.94 0.03]);
-all_times_box = uicontrol(panel, 'Style', 'checkbox', 'String', 'All output times on one plot, every', 'Value', 0, 'Units', 'normalized', 'Position', [0.03 0.34 0.72 0.03], 'Callback', @on_redraw);
-stride_edit = uicontrol(panel, 'Style', 'edit', 'String', '1', 'TooltipString', 'Use every n-th output time (the last one is always included)', 'Units', 'normalized', 'Position', [0.77 0.335 0.20 0.035], 'Callback', @on_redraw);
+uicontrol(panel, 'Style', 'text', 'String', 'Output time', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.03 0.495 0.94 0.03]);
+time_slider = uicontrol(panel, 'Style', 'slider', 'Min', 0, 'Max', 1, 'Value', 0, 'Enable', 'off', 'Units', 'normalized', 'Position', [0.03 0.46 0.94 0.035], 'Callback', @on_time);
+time_text = uicontrol(panel, 'Style', 'text', 'String', '-', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.03 0.43 0.94 0.03]);
+all_times_box = uicontrol(panel, 'Style', 'checkbox', 'String', 'All output times on one plot, every', 'Value', 0, 'Units', 'normalized', 'Position', [0.03 0.395 0.72 0.03], 'Callback', @on_redraw);
+stride_edit = uicontrol(panel, 'Style', 'edit', 'String', '1', 'TooltipString', 'Use every n-th output time (the last one is always included)', 'Units', 'normalized', 'Position', [0.77 0.39 0.20 0.035], 'Callback', @on_redraw);
 
-uicontrol(panel, 'Style', 'text', 'String', 'Position', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.03 0.295 0.25 0.03]);
-x_axis_menu = uicontrol(panel, 'Style', 'popupmenu', 'String', {'x (um), front surface at 0', 'depth below the front surface (um)'}, 'Value', 1, 'Units', 'normalized', 'Position', [0.28 0.295 0.69 0.035], 'Callback', @on_redraw);
-log_x_box = uicontrol(panel, 'Style', 'checkbox', 'String', 'log x', 'Value', 0, 'Units', 'normalized', 'Position', [0.03 0.255 0.22 0.03], 'Callback', @on_redraw);
-log_y_box = uicontrol(panel, 'Style', 'checkbox', 'String', 'log y', 'TooltipString', 'Signed quantities (currents, fluxes, rates) are then shown as magnitudes', 'Value', 0, 'Units', 'normalized', 'Position', [0.26 0.255 0.22 0.03], 'Callback', @on_redraw);
-fixed_axes_box = uicontrol(panel, 'Style', 'checkbox', 'String', 'same axes for all times', 'Value', 0, 'Units', 'normalized', 'Position', [0.49 0.255 0.48 0.03], 'Callback', @on_redraw);
-uicontrol(panel, 'Style', 'pushbutton', 'String', 'Save image...', 'TooltipString', 'Save the plot shown as .png, .jpg, .tif, .pdf, .eps, .svg or .fig', 'Units', 'normalized', 'Position', [0.03 0.20 0.94 0.04], 'Callback', @on_save_image);
+uicontrol(panel, 'Style', 'text', 'String', 'Position', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.03 0.355 0.25 0.03]);
+x_axis_menu = uicontrol(panel, 'Style', 'popupmenu', 'String', {'x (um), front surface at 0', 'depth below the front surface (um)'}, 'Value', 1, 'Units', 'normalized', 'Position', [0.28 0.355 0.69 0.035], 'Callback', @on_redraw);
+log_x_box = uicontrol(panel, 'Style', 'checkbox', 'String', 'log x', 'Value', 0, 'Units', 'normalized', 'Position', [0.03 0.32 0.22 0.03], 'Callback', @on_redraw);
+log_y_box = uicontrol(panel, 'Style', 'checkbox', 'String', 'log y', 'TooltipString', 'Signed quantities (currents, fluxes, rates) are then shown as magnitudes', 'Value', 0, 'Units', 'normalized', 'Position', [0.26 0.32 0.22 0.03], 'Callback', @on_redraw);
+fixed_axes_box = uicontrol(panel, 'Style', 'checkbox', 'String', 'same axes for all times', 'Value', 0, 'Units', 'normalized', 'Position', [0.49 0.32 0.48 0.03], 'Callback', @on_redraw);
+limits_tip = 'Leave blank for automatic; with only the x range given, the automatic y range fits the curves inside it';
+uicontrol(panel, 'Style', 'text', 'String', 'x from', 'HorizontalAlignment', 'left', 'TooltipString', limits_tip, 'Units', 'normalized', 'Position', [0.03 0.28 0.20 0.03]);
+x_min_edit = uicontrol(panel, 'Style', 'edit', 'String', '', 'TooltipString', limits_tip, 'Units', 'normalized', 'Position', [0.24 0.275 0.30 0.035], 'Callback', @on_redraw);
+uicontrol(panel, 'Style', 'text', 'String', 'to', 'HorizontalAlignment', 'center', 'Units', 'normalized', 'Position', [0.55 0.28 0.10 0.03]);
+x_max_edit = uicontrol(panel, 'Style', 'edit', 'String', '', 'TooltipString', limits_tip, 'Units', 'normalized', 'Position', [0.66 0.275 0.31 0.035], 'Callback', @on_redraw);
+uicontrol(panel, 'Style', 'text', 'String', 'y from', 'HorizontalAlignment', 'left', 'TooltipString', limits_tip, 'Units', 'normalized', 'Position', [0.03 0.24 0.20 0.03]);
+y_min_edit = uicontrol(panel, 'Style', 'edit', 'String', '', 'TooltipString', limits_tip, 'Units', 'normalized', 'Position', [0.24 0.235 0.30 0.035], 'Callback', @on_redraw);
+uicontrol(panel, 'Style', 'text', 'String', 'to', 'HorizontalAlignment', 'center', 'Units', 'normalized', 'Position', [0.55 0.24 0.10 0.03]);
+y_max_edit = uicontrol(panel, 'Style', 'edit', 'String', '', 'TooltipString', limits_tip, 'Units', 'normalized', 'Position', [0.66 0.235 0.31 0.035], 'Callback', @on_redraw);
+uicontrol(panel, 'Style', 'pushbutton', 'String', 'Save image...', 'TooltipString', 'Save the plot shown as .png, .jpg, .tif, .pdf, .eps, .svg or .fig', 'Units', 'normalized', 'Position', [0.03 0.19 0.94 0.04], 'Callback', @on_save_image);
 
 uicontrol(panel, 'Style', 'text', 'String', 'Animation over the output times', 'FontWeight', 'bold', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.03 0.155 0.94 0.03]);
 uicontrol(panel, 'Style', 'text', 'String', 'frames per second', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.03 0.12 0.50 0.03]);
@@ -365,12 +377,28 @@ end
         plot_view.log_y = get(log_y_box, 'Value') == 1;
         plot_view.x_limits = [];
         plot_view.y_limits = [];
+        [plot_view.x_user_limits, plot_view.y_user_limits] = user_limits(plot_view);
         plot_view.figure_size_px = figure_size_px;
         plot_view.resolution_dpi = resolution_dpi;
         useFixedAxes = get(fixed_axes_box, 'Value') == 1;
         if useFixedAxes
             [plot_view.x_limits, plot_view.y_limits] = D3RP_viewer_limits(current_quantity_key(), selected_items(), animation_times(), D3RP_sol, rates, plot_view);
         end
+    end
+
+    function [x_user_limits, y_user_limits] = user_limits(plot_view)
+        % the minimum and maximum typed for each axis (NaN = automatic);
+        % entries that cannot be used are reported and left automatic
+        [x_user_limits, x_problem] = local_read_limits(x_min_edit, x_max_edit, plot_view.log_x, 'x');
+        isLogY = plot_view.log_y && quantities(get(quantity_menu, 'Value')).log_allowed;
+        [y_user_limits, y_problem] = local_read_limits(y_min_edit, y_max_edit, isLogY, 'y');
+        problems = [x_problem y_problem];
+        if ~isempty(problems)
+            set_status(strtrim(problems));
+        elseif hasLimitProblem
+            set_status('');
+        end
+        hasLimitProblem = ~isempty(problems);
     end
 
     function set_status(message)
@@ -425,5 +453,29 @@ if t == 0
     text = '0 s';
 else
     text = sprintf('%.3g s', t);
+end
+end
+
+function [limits, problem] = local_read_limits(min_edit, max_edit, isLog, axis_name)
+% [min max] typed in two edit boxes, NaN where blank or unusable
+limits = [str2double(strtrim(get(min_edit, 'String'))) str2double(strtrim(get(max_edit, 'String')))];
+typed = {strtrim(get(min_edit, 'String')), strtrim(get(max_edit, 'String'))};
+problem = '';
+for side = 1:2
+    isNotNumber = ~isempty(typed{side}) && ~isfinite(limits(side));
+    if isNotNumber
+        problem = sprintf('%s limit "%s" is not a number (automatic). ', axis_name, typed{side});
+        limits(side) = NaN;
+    end
+    isNotPositive = isLog && limits(side) <= 0;
+    if isNotPositive
+        problem = sprintf('%s limits must be positive on a log axis (automatic). ', axis_name);
+        limits(side) = NaN;
+    end
+end
+isReversed = all(isfinite(limits)) && limits(2) <= limits(1);
+if isReversed
+    problem = sprintf('%s: the minimum must be below the maximum (automatic). ', axis_name);
+    limits = [NaN NaN];
 end
 end
