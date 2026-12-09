@@ -92,6 +92,8 @@ The Te_i escape to the surface and the precipitates within about 10 µm dissolve
 
 ## Notes
 
+- **Exploring the KROGER.D3RP1D results.** After E22 (or any KROGER.D3RP1D or KROGER.D3RP1D_TD run in the workspace), `D3RP_results_viewer(result, conditions, defects, rxns)` opens the results viewer: band diagrams, concentrations, currents and reaction rates vs position at one or all output times, saved as images or as videos (`D3RP/README_D3RP.md`). In E23–E25 each run has its own result and conditions names (for example `soaked` and `soak` in E24).
+
 - **The V_Ga1,ib–V_O1 complex is the slowest part of Ga2O3 equilibration.** It does not diffuse and holds most of the excess O vacancies. In E06(B), with sinks 10 nm away, it keeps its 1273 K content (7.2e13 against 1.1e12 at equilibrium at 1000 K) while every mobile species is at equilibrium. In E11 it is the reservoir that the O interstitials empty from the surfaces, as fast as their low solubility and their diffusion normal to the wafer allow.
 - `glp_simplex: unable to recover undefined or non-optimal solution` in E03 (Octave only) is glpk reporting the infeasible LP that the example sets up on purpose.
 - Octave prints `lu: function may fail when called with less than 4 output arguments and a sparse input` during KROGER.D3RP1D runs. It does not apply to MATLAB and does not affect the result.

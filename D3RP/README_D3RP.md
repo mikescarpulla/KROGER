@@ -10,7 +10,7 @@ KROGER.D3RP1D adds a 1D, isothermal, time-dependent simulator to KROGER2, for an
 2. (Optional) rebuild the defect database: `D3RP_Ga2O3_Build_Database.m` reads `..\Ga2O3\Ga2O3_Varley_all_defects_new_092724.mat` and writes `Ga2O3_D3RP_defects_12082026.mat`.
 3. (Optional) rebuild or curate the reaction database: `D3RP_Ga2O3_Build_Reactions.m` generates the standard network, lets you edit it (USER EDITS section), and writes `Ga2O3_D3RP_rxns_12082026.mat`.
 4. Edit the `D3RP_Ga2O3_Set_*` scripts, then run `D3RP_Ga2O3_Master_Script.m`.
-5. Results are saved to `D3RP_Ga2O3_T..._pO2_..._t...s.mat`. The file holds `D3RP_sol` (results), `conditions`, `defects` and `rxns` as separate variables. Plot with `D3RP_plot_results(D3RP_sol, defects, conditions)`.
+5. Results are saved to `D3RP_Ga2O3_T..._pO2_..._t...s.mat`. The file holds `D3RP_sol` (results), `conditions`, `defects` and `rxns` as separate variables. Plot with `D3RP_plot_results(D3RP_sol, defects, conditions)`, or explore them with `D3RP_results_viewer('<file>.mat')` (see "Results viewer" below).
 
 Pre-built copies of both databases are included.
 
@@ -94,6 +94,10 @@ General program:
 | KROGER `core`: `defect_vibrational_TdS.m`, `vibrational_entropy_TdS.m`, `defects_db_set_vibrational_entropy.m`, `defects_db_check_vibrational_entropy.m` | T·ΔS_vib of every chargestate: its own table vs T, else the per-atom estimate; storing and checking the tables |
 | KROGER `core`: `diffusion_coefficients.m`, `diffusion_capture_coefficient.m`, `crystal_direction_vector.m` | diffusion tensors at T from the database: along the depth direction (fluxes) and for 3D capture (reactions); Miller indices → directions in the crystal frame |
 | `D3RP_postprocess.m`, `D3RP_plot_results.m` | band diagrams, quasi-Fermi levels, family totals, local μ, conservation checks |
+| `D3RP_results_viewer.m` | the results viewer window (section "Results viewer") |
+| `D3RP_viewer_quantities/_items/_default_items/_series/_limits/_plot.m` | what the viewer can plot, the curves of each quantity, their values vs position at one output time, common axis limits, and drawing one plot (one time or many) |
+| `D3RP_viewer_save_image.m`, `D3RP_viewer_save_video.m` | a plot as an image file; an animation over the output times as .mp4, .avi or animated .gif |
+| `D3RP_reaction_rate_profiles.m` | net and gross reaction rates at every node and output time, recomputed from the stored concentrations (rates are not stored in `D3RP_sol`) |
 | `D3RP_qfl_steady_state.m` | quasi-Fermi-level engine: steady-state defect chargestates and self-trapped carriers for given EF_n, EF_p (see below) |
 | `core/+KROGER/D3RP1D_TD.m` | `KROGER.D3RP1D_TD` (D3RP1D-TD): applied bias, light, currents (section above) |
 | `D3RP_build_model.m`, `D3RP_finish_result.m`, `D3RP_mesh_from_nodes.m` | model and initial bulk state, result bookkeeping and the mesh of a previous run, shared by D3RP1D and D3RP1D_TD |
@@ -501,6 +505,40 @@ Checked against the papers in December 2026 (database `Ga2O3_D3RP_*_12082026.mat
 - Solver statistics: `nsteps`, `nrejected`, `nfailed`, `n_positivity_retries`, `n_factorizations`, `nodes_inserted/removed`, `step_stats` and `wall_time`.
 
 The species order of `C` and the family order of `Cfam` are those of `kinetic_species(defects, conditions, conditions.T_anneal)` (`names`, `fam_names`).
+
+## Results viewer (`D3RP_results_viewer`)
+
+A window for exploring a KROGER.D3RP1D or KROGER.D3RP1D_TD run:
+
+```matlab
+D3RP_results_viewer                                     % empty; "Open results..." loads a .mat file
+D3RP_results_viewer('D3RP_Ga2O3_T1273K_....mat')        % a saved run (D3RP_sol, conditions, defects, rxns)
+D3RP_results_viewer(result, conditions, defects, rxns)  % a run in the workspace, e.g. after examples/E22
+D3RP_results_viewer(result)                             % everything but the reaction rates
+```
+
+The KROGER.D3RP1D window (`KROGER_gui_D3RP`) opens its current run here with "Explore in the results viewer...".
+
+It plots against position (x, or depth below the front surface):
+
+| quantity | curves |
+|---|---|
+| band diagram | E_C, E_V, E_Fn, E_Fp, and the quasi-Fermi level of every other carrier (e.g. STH) |
+| species concentrations | every chargestate and carrier |
+| defect family totals | every family |
+| currents by species | the conduction current of every species (A/cm², at the cell faces), the displacement current and the total current |
+| particle fluxes by species | cm⁻² s⁻¹ at the cell faces; the only record of the transport of neutral species |
+| net reaction rates | forward − backward, every reaction (cm⁻³ s⁻¹) |
+| gross reaction rates | forward + backward: where a reaction is active even at equilibrium |
+
+- **Times.** The slider picks one output time (curves colored by item). "All output times on one plot, every N" draws every Nth time on one plot: color gives the time (colorbar), line style the item.
+- **Curves.** Select any number in the list (Ctrl/Shift-click); "Largest" selects the largest at the last output time.
+- **Axes.** Linear or log x and y (log y plots |value| for signed quantities). "Same axes for all times" fixes the limits to hold every selected curve at every output time, so the slider and the animation do not rescale.
+- **Saving.** "Save image..." writes the current plot (.png, .jpg, .tif, .pdf, .eps, .svg or .fig), drawn in a 1000 × 650-pixel figure and printed at 150 dpi. "Animate" steps through the output times in the window (frames per second; "keep the earlier times" accumulates them), and "Save video..." writes the same animation as .mp4 (MPEG-4), .avi (Motion JPEG) or an animated .gif. The axis limits of a video are fixed over all frames.
+- **Reaction rates** are not stored in `D3RP_sol`, so the viewer recomputes them from the stored concentrations at the anneal temperature with the solver's own network (`kinetic_network`, `kinetic_reaction_rates`), when that plot is first chosen (0.2 s for the 269 reactions of a Ga₂O₃ run). This needs the run's `conditions`, `defects` and `rxns`. Near equilibrium a net rate is the small difference of two large rates: net rates below 1e-12 of the gross rate are below the round-off of the stored concentrations and are shown as 0. Precipitate growth and dissolution are not included.
+- The plots and files come from functions that can be called from scripts: `D3RP_viewer_plot(axes, quantity, items, times, D3RP_sol, conditions, rates, plot_view)`, `D3RP_viewer_save_image` and `D3RP_viewer_save_video`.
+
+Checked in GNU Octave 8 (Qt): every quantity at one time and at all times, linear and log, the image formats and animated .gif, on E22 and on Ga₂O₃ runs with STH. Octave has no `VideoWriter`, so .mp4 and .avi were not tested there.
 
 ## Validation performed (GNU Octave 8, this release)
 

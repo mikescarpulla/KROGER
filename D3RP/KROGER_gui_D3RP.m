@@ -14,6 +14,9 @@ function figure_handle = KROGER_gui_D3RP(settings, results_file)
 % (histogram) at a chosen depth and time, and depth-integrated totals and
 % precipitate densities vs time.  Each selected item is its own curve;
 % every plotted data set can be saved as .mat or text (KROGER_loop_export).
+% "Explore in the results viewer" opens the run in D3RP_results_viewer
+% (band diagrams, concentrations, currents and reaction rates vs depth at
+% one or all output times, images and animations).
 if nargin < 1
     settings = [];
 end
@@ -27,6 +30,7 @@ kinetic_conditions = [];
 kinetic_defects = [];
 rxns = [];
 precips = [];
+shown_results_file = '';
 quantity_names = {'Defect families vs depth', 'Chargestates and carriers vs depth', 'Bands and Fermi levels vs depth', 'Element chemical potentials vs depth', 'Precipitate number density vs depth', 'Precipitate mean radius vs depth', 'Atoms (units) in precipitates vs depth', 'Precipitate size distribution at a depth', 'Depth-integrated family totals vs time', 'Element totals vs time', 'Precipitate number density vs time at a depth'};
 
 figure_handle = figure('Name', 'KROGER.D3RP1D: profiles vs depth', 'NumberTitle', 'off', 'MenuBar', 'none', 'ToolBar', 'figure', 'Units', 'normalized', 'Position', [0.05 0.05 0.9 0.88]);
@@ -96,6 +100,7 @@ uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'Plot', 'FontWeight', 
 uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'Save .mat...', 'Units', 'normalized', 'Position', [0.345 0.07 0.074 0.045], 'Callback', {@on_save, '*.mat'});
 uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'Save text...', 'Units', 'normalized', 'Position', [0.423 0.07 0.074 0.045], 'Callback', {@on_save, '*.txt'});
 uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'To workspace', 'Units', 'normalized', 'Position', [0.501 0.07 0.074 0.045], 'Callback', @on_to_workspace);
+uicontrol(figure_handle, 'Style', 'pushbutton', 'String', 'Explore in the results viewer...', 'Units', 'normalized', 'Position', [0.345 0.02 0.23 0.045], 'Callback', @on_results_viewer);
 plot_axes = axes('Parent', figure_handle, 'Units', 'normalized', 'Position', [0.63 0.08 0.35 0.82]);
 
 if ~isempty(settings)
@@ -198,6 +203,7 @@ end
             save(file_name, '-struct', 'saved', '-v7');
         catch save_error
             % the run is kept in the window even when it cannot be saved
+            shown_results_file = '';
             show_results(run_sol, cellstr(kinetic_defects.element_names), 'this run (not saved)');
             set(status_text, 'String', sprintf('Done: %d steps, but not saved: %s', run_sol.nsteps, save_error.message));
             return
@@ -322,6 +328,7 @@ end
             end
             set(problem_text, 'String', 'Inputs of the loaded run (to run, open this window from the KROGER main window).');
         end
+        shown_results_file = file_name;
         show_results(loaded.D3RP_sol, loaded_element_names, file_name);
     end
 
@@ -444,6 +451,19 @@ end
         assignin('base', 'extracted', extracted);
         assignin('base', 'D3RP_sol', D3RP_sol);
         fprintf('KROGER.D3RP1D: the plotted data are in "extracted", the full result in "D3RP_sol"\n');
+    end
+
+    function on_results_viewer(~, ~)
+        if isempty(D3RP_sol)
+            errordlg('Run an anneal or load results first.', 'KROGER');
+            return
+        end
+        if isempty(shown_results_file)
+            % an unsaved run: no reaction rates (they need its conditions, defects and rxns)
+            D3RP_results_viewer(D3RP_sol);
+        else
+            D3RP_results_viewer(shown_results_file);
+        end
     end
 
 end

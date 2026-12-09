@@ -142,6 +142,8 @@ The analysis plots each selected item as its own curve:
 - **the size distribution** at a chosen depth and time;
 - **against time:** depth-integrated family totals, element totals, and the precipitate number density at a chosen depth.
 
+"Explore in the results viewer..." opens the run in `D3RP_results_viewer` (`D3RP/README_D3RP.md`): band diagrams, concentrations, currents and reaction rates vs depth at one or all output times, saved as images, and animations over time saved as videos.
+
 ## Adding a material
 
 Add an entry to `core/KROGER_materials.m`. All of its fields are names: folders, functions and files. The entry needs:
