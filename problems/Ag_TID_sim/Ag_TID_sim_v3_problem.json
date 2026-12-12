@@ -1,0 +1,152 @@
+{
+  "format": "KROGER D3RP problem 1",
+  "name": "Ag_TID_sim_v3",
+  "description": "Ag_TID_sim with STH1 mobility 1e-5 cm2/Vs, Schottky-contact surface recombination velocities 1e7 (e-), 10 (h+) and 1 cm/s (STH1), self-trapping h+ -> STH1 at 1e12 s^-1 and STH1 + e- at sigma = 1e-21 cm2: beta-Ga2O3 Schottky diode (7 um at 1e16 cm^-3 on 2 um at 5e18 cm^-3, 300 K) ramped to -100 V in 1 s and struck at t = 1 s by a heavy ion (5e18 cm^-3 electron-hole pairs through the structure), then held at -100 V to t = 1e6 s",
+  "solver": "D3RP1D_TD",
+  "defects_file": "Ag_TID_sim_defects.json",
+  "rxns_file": "Ag_TID_sim_v3_rxns.json",
+  "material": {
+    "vibent_T0": 870,
+    "vib_ent_flag": "Quantum",
+    "vibent_f_S": 1,
+    "TRef": 300,
+    "EgRef": 4.8,
+    "EvRef": 0,
+    "NcRef": 1e+19,
+    "NvRef": 5e+20,
+    "T_dep_bands_flag": "On",
+    "Eg0": 5.1,
+    "varshini_a": 0.00105248259206626,
+    "varshini_b": 676.975385507958,
+    "EcT_fraction": 0.4,
+    "Boltz_or_FD_flag": "Hybrid",
+    "FD_threshold_kT": 3,
+    "FD_blend_kT": 1,
+    "eps_r": 10,
+    "lattice_constants_A": [12.214, 3.0371, 5.7981],
+    "lattice_angles_deg": [90, 103.83, 90],
+    "num_sites": [1.91e+22, 1.91e+22, 1.91e+22, 1.91e+22, 1.91e+22, 1.91e+22, 1.91e+22, 1.91e+22, 1.91e+22],
+    "carrier_names": ["e^{-}", "h^{+}", "STH_{1}^{+1}"],
+    "carrier_kind": ["band", "band", "localized"],
+    "carrier_q": [-1, 1, 1],
+    "carrier_band_ref": ["CB", "VB", "VB"],
+    "carrier_dE": [0, 0, 0.4],
+    "carrier_N_ratio": [1, 1, "NaN"],
+    "carrier_site_index": ["NaN", "NaN", 3],
+    "carrier_degen": [1, 1, 1],
+    "carrier_mstar_th": [0.28, 3, "NaN"],
+    "carrier_mu300": [100, 1, 1e-05],
+    "carrier_mu_Texp": [-1.5, -1.5, 0],
+    "carrier_hop_D0": ["NaN", "NaN", 0],
+    "carrier_hop_Em": ["NaN", "NaN", 0],
+    "T_anneal": 300
+  },
+  "kinetics": {
+    "kinetic_defect_list": [],
+    "mediated_diffusion_flag": "Off",
+    "diffusion_anisotropy_flag": "Off"
+  },
+  "boundary_conditions": {
+    "EFs_ref": ["Ec", "bulk"],
+    "EFs_left_eV": 1.2,
+    "EFs_right_eV": 0,
+    "carrier_surface_velocity_left_cm_s": [10000000, 10, 1],
+    "carrier_surface_velocity_right_cm_s": ["Inf", "Inf", "Inf"],
+    "ambient_mu_function": "D3RP_constant_ambient_mu",
+    "ambient_left": ["NaN", "NaN", "NaN"],
+    "ambient_right": ["NaN", "NaN", "NaN"],
+    "surface_exchange_flag": "Dirichlet",
+    "surface_velocity_cm_s": 1,
+    "surface_growth_flag": "Off"
+  },
+  "initial_conditions": {
+    "init_mode": "equilibrium",
+    "init_mu": [0, 0, "NaN"],
+    "fixed_element_names": ["X"],
+    "fixed_element_concs": 0
+  },
+  "mesh": {
+    "mesh_h0_nm": 1,
+    "mesh_ratio": 1.1,
+    "mesh_hmax_um": 0.02,
+    "symmetry_flag": "Off"
+  },
+  "layers": [
+    {
+      "name": "drift layer",
+      "thickness_um": 7,
+      "donor_density_cm3": 1e+16,
+      "acceptor_density_cm3": 0,
+      "fixed_element_concs": 0
+    },
+    {
+      "name": "n+ layer",
+      "thickness_um": 2,
+      "donor_density_cm3": 5e+18,
+      "acceptor_density_cm3": 0,
+      "fixed_element_concs": 0
+    }
+  ],
+  "solver_settings": {
+    "dt0": 1e-16,
+    "dt_min": 1e-20,
+    "dt_max": "Inf",
+    "dt_growth_max": 2,
+    "bdf_order": 2,
+    "rtol": 0.02,
+    "atol_conc": 100000000,
+    "newton_maxit": 30,
+    "chord_rate": 0.3,
+    "jac_reuse_ratio": 3,
+    "jac_reuse_maxit": 6,
+    "newton_tol": 1e-08,
+    "newton_tol_phi": 1e-06,
+    "newton_floor": 1e-05,
+    "newton_slow": 15,
+    "du_limit": 5,
+    "dphi_limit": 20,
+    "c_shift": 1000,
+    "u_max": 59.86721241784519,
+    "conservation_fixer": "On",
+    "verbose": 1
+  },
+  "other": {},
+  "stages": [
+    {
+      "name": "bias ramp to -100 V",
+      "output_times_s": [
+        0.001, 0.01, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8,
+        0.9, 1
+      ],
+      "add_at_start": [],
+      "bias_times_s": [0, 1],
+      "bias_voltages_V": [0, -100],
+      "bias_dV_max": 0.5
+    },
+    {
+      "name": "ion strike at -100 V",
+      "output_times_s": [
+        1e-15, 1.58e-15, 2.51e-15, 3.98e-15, 6.31e-15, 1e-14, 1.58e-14, 2.51e-14, 3.98e-14, 6.31e-14,
+        1e-13, 1.58e-13, 2.51e-13, 3.98e-13, 6.31e-13, 1e-12, 1.58e-12, 2.51e-12, 3.98e-12, 6.31e-12,
+        1e-11, 1.58e-11, 2.51e-11, 3.98e-11, 6.31e-11, 1e-10, 1.58e-10, 2.51e-10, 3.98e-10, 6.31e-10,
+        1e-09, 1.58e-09, 2.51e-09, 3.98e-09, 6.31e-09, 1e-08, 1.58e-08, 2.51e-08, 3.98e-08, 6.31e-08,
+        1e-07, 1.58e-07, 2.51e-07, 3.98e-07, 6.31e-07, 1e-06, 1.58e-06, 2.51e-06, 3.98e-06, 6.31e-06,
+        1e-05, 1.58e-05, 2.51e-05, 3.98e-05, 6.31e-05, 0.0001, 0.000158, 0.000251, 0.000398, 0.000631,
+        0.001, 0.00158, 0.00251, 0.00398, 0.00631, 0.01, 0.0158, 0.0251, 0.0398, 0.0631,
+        0.1, 0.158, 0.251, 0.398, 0.631, 1, 1.58, 2.51, 3.98, 6.31,
+        10, 15.8, 25.1, 39.8, 63.1, 100, 158, 251, 398, 631,
+        1000, 1580, 2510, 3980, 6310, 10000, 15800, 25100, 39800, 63100,
+        100000, 200000, 500000, 999999
+      ],
+      "add_at_start": {
+        "species": ["e^{-}", "h^{+}"],
+        "concentrations_cm3": [5e+18, 5e+18],
+        "x_from_um": 0,
+        "x_to_um": 9
+      },
+      "bias_times_s": 0,
+      "bias_voltages_V": -100,
+      "bias_dV_max": 0.5
+    }
+  ]
+}

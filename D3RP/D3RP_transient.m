@@ -146,8 +146,9 @@ if useFixer
         carriers_ = model.dm(:, kel) ~= 0;
         leaks = any(bcL.type(carriers_) ~= 0) || (hasRight && any(bcR.type(carriers_) ~= 0));
         total = sum((model.dm(:, kel)'*c00).*mesh.V);
-        % an element absent from the wafer (total 0) needs no fixing
-        isFixed = ~leaks && total > 0;
+        % an element absent from the wafer (a total below 1 cm^-2, i.e. 0 up
+        % to round-off) needs no fixing
+        isFixed = ~leaks && total >= 1;
         if isFixed
             fixIdx(end+1) = kel;
             fixTot(end+1) = total;

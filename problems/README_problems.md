@@ -62,6 +62,7 @@ Results with the December 2026 database (Python, 754 and 738 steps; on a 10 um t
 - `Ag_TID_sim_run.m`: runs it and saves `Ag_TID_sim_stage1.mat` (the ramp) and `Ag_TID_sim_stage2.mat` (after the strike, times from the strike). Open them with `D3RP_results_viewer`.
 - `Ag_TID_sim_make_problem.m`: shows how the file was made from a conditions struct.
 - `Ag_TID_sim_build_databases.m`: writes the databases (`Ag_TID_sim_defects.mat/.json`, `Ag_TID_sim_rxns.mat/.json`).
+- Versions 2-6: `Ag_TID_sim_v<n>_problem.json` (with `Ag_TID_sim_v2_rxns.json`, `Ag_TID_sim_v3_rxns.json`, `Ag_TID_sim_v4_defects.json` and `Ag_TID_sim_v4_rxns.json`), each made from the version before by `Ag_TID_sim_v<n>_make_problem.m` and run by `Ag_TID_sim_v<n>_run.m` (`Ag_TID_sim_v<n>_stage1.mat`, `_stage2.mat`).
 
 **Databases.** A simplified copy of the β-Ga₂O₃ D3RP databases:
 - the band electrons and holes and STH₁ (0.4 eV above E_v on O1 sites);
@@ -81,3 +82,25 @@ Results with the December 2026 database (Python, 754 and 738 steps; on a 10 um t
 - 7.7 % of the holes reach the Schottky contact as STH₁ by ~10 µs. That is the charge that passes through the external circuit (7.66 % of the pulse).
 - At the contact they form a ~1 nm sheet (6.8e21 cm⁻³, 36 % of the O1 sites). It empties only as detrapped holes cross into the metal at 10 cm/s: half by ~0.6 s, 99 % by ~6 s, with no external current.
 - Limits: 1D (the pairs are spread over the area); the sheet is resolved only by the 1 nm first cell; currents below ~1e-8 A/cm² are round-off.
+
+### Version 2
+
+The same problem with four changes (`Ag_TID_sim_v2_make_problem.m` writes them into the v1 files and nothing else):
+- STH₁ mobility 1e-5 cm²/Vs (v1: 0.01).
+- Surface recombination velocities at the Schottky contact: 1e7 cm/s for e⁻, 10 cm/s for h⁺ (unchanged), 1 cm/s for STH₁ (v1: 10, 10, 0).
+- Self-trapping h⁺ → STH₁ 1000 times slower: 1e9 s⁻¹. The reverse rate still follows from detailed balance, so detrapping is 1000 times slower too.
+
+**Results** (Python 266 + 2125 steps in 2.4 min; MATLAB in Octave 266 + 2120 steps, the same results within 2e-4 of the pulse):
+- The ramp is unchanged: the drift layer is depleted to 3.335 µm at −100 V.
+- The holes stay free for ~1 ns (half are trapped by 1 ns, 99 % by 6 ns). In that time the holes in the top ~0.5 µm, where the plasma has pushed the −100 V drop, drift to the contact: 5.6 % of the pulse is within 10 nm of it at 0.4 ns. Most of the charge through the external circuit (6.4 % of the 6.7 %) passes in this first nanosecond.
+- The holes at the contact leave into the metal, first as free holes (10 cm/s × p(0), with p(0) up to 4e21 cm⁻³) and then as STH₁ (1 cm/s × STH₁(0), up to 4e21 cm⁻³ in the 1 nm first cell): half by 40 ns, 90 % by 160 ns. In all, 6.7 % of the holes go into the metal (v1: 7.7 %, over ~1-10 s).
+- The rest recombine in the plasma as STH₁ + e⁻: 53 % by 10 ns, 92.2 % by 1 µs, 92.7 % in all. The STH₁ left in the depletion layer drift out at 1e-5 cm²/Vs or recombine by ~1 ms; no hole is left in the diode after ~1 ms (v1: ~10 s).
+- Electrons do not flow into the Schottky metal despite the 1e7 cm/s velocity: reverse bias keeps them away from the contact (n(0) stays ~1e-3 cm⁻³). The excess electrons are below 1 % of the pulse by ~0.6 µs.
+- Limits as in v1. The sheet's exit rate is v × c(0) at the contact node, so it depends on the 1 nm first cell; the free holes at the contact reach ~4e21 cm⁻³, 8 times N_v (5e20 cm⁻³), where the hybrid Boltzmann/Fermi-Dirac statistics are stretched.
+
+### Versions 3-5
+
+- **v3** = v2 with self-trapping back at 1e12 s⁻¹ and STH₁ + e⁻ at σ = 1e-21 cm² (STH₁ mobility 1e-5 cm²/Vs, contact velocities 1e7, 10 and 1 cm/s kept). Python 266 + 2289 steps, Octave 266 + 2284, within 5e-6 of the pulse. The fates are v1's exactly (92.19 % recombine, 7.66 % reach the contact and the metal) and the bulk timeline is v1's slowed 1000 times, because σ and the STH₁ mobility were both cut 1000 times (the electrons follow quasi-statically): half the pairs are gone by 10 µs, 99 % by 0.6 ms, 99.9 % by 4 ms. The swept STH₁ leave into the metal as they arrive (1 cm/s), so no sheet builds up.
+- **v4** = v3 with 1e15 cm⁻³ of a midgap acceptor A_mid (0/−1, the level of the v1-v3 donor; σ = 1e-21 cm² for e⁻, 1e-15 cm² for h⁺; no reaction with STH₁) in both layers. Python 266 + 2414 steps, Octave 266 + 2429, within 7e-6 of the pulse. The trap holds at most 9e11 cm⁻² (0.02 % of the pulse) and catches holes at ~1e7 s⁻¹ against self-trapping at 1e12 s⁻¹, so the pulse runs as in v3 (7.70 % into the metal). It leaves 2.7e9 cm⁻² of neutral A⁰ in the top 0.76 µm (up to 90 % of the traps there), where there are no electrons to capture; it is still there at 1e6 s.
+- **v5** = v3 with the band-hole velocity at the Schottky contact at 0.1 cm/s. Python 266 + 2297 steps. The same as v3 within 5e-6 of the pulse: with self-trapping at 1e12 s⁻¹ the free holes are ~1e-9 of the STH₁, so the holes leave the diode as STH₁ (1 cm/s) and the band-hole velocity carries almost nothing (8e-7 of the pulse in v3, 8e-9 in v5).
+- **v6** = v5 with immobile STH₁ (mobility 0) and no STH₁ exit at the contact. Python 266 + 1388 steps. 97.8 % of the pairs recombine (half by 10 µs, 90 % by 100 µs). 2.2 % of the holes end up in a ~1 nm STH₁ sheet at the contact (1.9e21 cm⁻³): 1.7 % arrive as free holes in the first picosecond, the rest by thermal detrapping and drift of the freed holes (immobile STH₁ still move by multiple trapping). The sheet leaves only as free holes, 0.1 cm/s × p(0) with p/STH₁ = 5.5e-9 from detailed balance: half by 100 s, 90 % by 250 s, 99 % by 630 s.

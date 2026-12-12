@@ -1,0 +1,72 @@
+{
+  "format": "KROGER JSON 1",
+  "description": "Ag_TID_sim_v2 reaction database (Ag_TID_sim_v2_make_problem.m): Ag_TID_sim_rxns.json with self-trapping 1000 times slower",
+  "rxns": {
+    "format_version": "D3RP rxns v1",
+    "num_rxns": 5,
+    "rxn_names": [
+      "SRH e: D_{mid}^{+1} + e -> D_{mid}^{0}",
+      "SRH h: D_{mid}^{0} + h -> D_{mid}^{+1}",
+      "band-to-band: e + h -> 0",
+      "self-trapping: h -> STH_{1}^{+1}",
+      "polaron recombination: STH_{1}^{+1} + e -> 0"
+    ],
+    "rxn_category": ["SRH_e", "SRH_h", "band_to_band", "self_trapping", "polaron_recombination"],
+    "notes": ["", "", "", "Ag_TID_sim_v2: kf = 1e+09 s^-1, 1000 times slower than Ag_TID_sim", ""],
+    "reactant_names": [
+      ["D_{mid}^{+1}", "e^{-}"],
+      ["D_{mid}^{0}", "h^{+}"],
+      ["e^{-}", "h^{+}"],
+      ["h^{+}", ""],
+      ["STH_{1}^{+1}", "e^{-}"]
+    ],
+    "reactants": [
+      [1, -1],
+      [2, -2],
+      [-1, -2],
+      [-2, 0],
+      [-3, -1]
+    ],
+    "r_stoich": [
+      [1, 1],
+      [1, 1],
+      [1, 1],
+      [1, 0],
+      [1, 1]
+    ],
+    "product_names": [
+      ["D_{mid}^{0}"],
+      ["D_{mid}^{+1}"],
+      [""],
+      ["STH_{1}^{+1}"],
+      [""]
+    ],
+    "products": [
+      [2],
+      [1],
+      [0],
+      [-3],
+      [0]
+    ],
+    "p_stoich": [
+      [1],
+      [1],
+      [0],
+      [1],
+      [0]
+    ],
+    "rate_type": ["SRH", "SRH", "arrhenius", "arrhenius", "SRH"],
+    "k0": ["NaN", "NaN", 1e-11, 1000000000, "NaN"],
+    "sigma": [1e-14, 1e-15, "NaN", "NaN", 1e-18],
+    "capture_radius": ["NaN", "NaN", "NaN", "NaN", "NaN"],
+    "coulomb_flag": [1, 1, 1, 1, 1],
+    "E_activation": [0, 0, 0, 0, 0],
+    "kb_mode": ["DetailedBalance", "DetailedBalance", "DetailedBalance", "DetailedBalance", "DetailedBalance"],
+    "kb_k0": ["NaN", "NaN", "NaN", "NaN", "NaN"],
+    "delta_G": ["NaN", "NaN", "NaN", "NaN", "NaN"],
+    "open_rxns": [true, true, true, true, true],
+    "frozen_rxns": [false, false, false, false, false],
+    "defects_file": "Ag_TID_sim_defects.mat",
+    "creation_date": "2026-12-11 20:44"
+  }
+}

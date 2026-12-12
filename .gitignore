@@ -1,4 +1,5 @@
 # results files written by the examples and the GUI
 examples/KROGER_loop_*.mat
-# results of problems/Ag_TID_sim (Ag_TID_sim_run.m)
+# results of problems/Ag_TID_sim (Ag_TID_sim_run.m and the Ag_TID_sim_v<n>_run.m versions)
 problems/Ag_TID_sim/Ag_TID_sim_stage*.mat
+problems/Ag_TID_sim/Ag_TID_sim_v*_stage*.mat
