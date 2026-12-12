@@ -188,8 +188,11 @@ else
     dirR = false(Ns, 1);
 end
 
-%% Poisson residual
+%% Poisson residual (with the fixed doping of a layered wafer, D3RP_mesh.m)
 rho = q'*c;
+if isfield(mesh, 'fixed_charge')
+    rho = rho + mesh.fixed_charge;
+end
 Fp = zeros(1, J);
 Fp(1:J-1) = Fp(1:J-1) - epsV*dphi./h;
 Fp(2:J) = Fp(2:J) + epsV*dphi./h;

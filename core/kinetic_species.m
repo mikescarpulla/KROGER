@@ -94,7 +94,18 @@ for k = 1:K
         vth(k) = 100*sqrt(3*kB_J*T/(mth(k)*conditions.mo));
         D(k) = mu300(k)*(T/300)^muTexp(k)*kT;
     else
-        D(k) = hopD0(k)*exp(-hopEm(k)/kT);
+        % localized carrier: a drift mobility (Einstein relation, as for the
+        % band carriers) or a hopping diffusivity, not both
+        hasMobility = mu300(k) > 0;
+        hasHopping = hopD0(k) > 0;
+        if hasMobility && hasHopping
+            error('kinetic_species: localized carrier %s has both carrier_mu300 and carrier_hop_D0; give one of them', names{k})
+        end
+        if hasMobility
+            D(k) = mu300(k)*(T/300)^muTexp(k)*kT;
+        else
+            D(k) = hopD0(k)*exp(-hopEm(k)/kT);
+        end
     end
     D_axes(k, :) = D(k);
     D_depth(k) = D(k);

@@ -1,6 +1,6 @@
 function rxns = rxns_load(src, defects, conditions)
-% Loads a reaction database (.mat file holding the struct 'rxns', or an
-% rxns struct) and normalizes it to the D3RP rxns format (see
+% Loads a reaction database (.mat file holding the struct 'rxns', a KROGER
+% JSON file (.json, rxns_save.m), or an rxns struct) and normalizes it to the D3RP rxns format (see
 % rxns_finalize for the field list).
 %
 % Reactions are identified by species NAMES.  The index arrays (reactants,
@@ -16,7 +16,13 @@ function rxns = rxns_load(src, defects, conditions)
 % frozen_rxns false, stoichiometry 1.
 isFile = ischar(src);
 if isFile
-    S = load(src);
+    [~, ~, extension] = fileparts(src);
+    isJson = strcmpi(extension, '.json');
+    if isJson
+        S = kroger_json_read(src);
+    else
+        S = load(src);
+    end
     hasRxns = isfield(S, 'rxns');
     if ~hasRxns
         error('rxns_load: file %s does not contain a variable named rxns', src)

@@ -72,6 +72,60 @@ Ideas taken from two device solvers (independent implementations; no code from e
 
 Limitations: site exclusion refuses reactions that change the occupancy of a limited site type (they would need site-blocking factors); surface growth is not available with an applied bias; ion layers at a blocking contact near the site density are thinner than the 1 nm first cell (the cap keeps them bounded, their structure is not resolved).
 
+## Layered wafers (`conditions.layers`)
+
+A wafer can be a stack of layers of the same material (same bands, defects and reactions) with their own doping and defect totals, from the front face (x = 0) to the back face. `conditions.layers` is a struct array:
+
+| field | meaning |
+|---|---|
+| `name` | label |
+| `thickness_um` | thickness (µm); the wafer thickness is their sum (leave `conditions.thickness_um` out) |
+| `donor_density_cm3`, `acceptor_density_cm3` | ionized donors and acceptors: a fixed, fully ionized background charge N_D − N_A (no dopant species, no freeze-out) |
+| `fixed_element_concs` | (optional) totals of `conditions.fixed_element_names` in this layer (default `conditions.fixed_element_concs`); a total of 0 leaves the element out of the layer |
+
+- Each layer gets its own bulk state (`D3RP_initial_bulk.m`, init modes 'equilibrium' and 'fullquench'), with its fixed doping in the charge balance (`kinetic_equilibrium.m` and `kinetic_fullquench.m` take an optional fixed charge). The layer at the back face is the reference: E_ref is its Fermi level.
+- The mesh (`D3RP_mesh.m`) puts a node on every interface and refines there as at a surface. Every control volume carries its layer content (`mesh.layer_weights`) and its averaged fixed doping (`mesh.fixed_charge`, `D3RP_layer_nodes.m`), which enters Poisson's equation in `D3RP_assemble.m`, `D3RP_initial_profile.m` and `D3RP_postprocess.m`.
+- The t = 0 state takes each layer's family totals and solves the band bending of the whole stack with a flat Fermi level (built-in potentials at the interfaces included). An ohmic face (`EFs_ref` 'bulk') sits at the bulk Fermi level of its own layer.
+- A layered wafer has both faces (no symmetric half wafer) and no surface growth.
+- Without `conditions.layers` nothing changes; the runs are bit-identical to those before layers were added. With one layer the results are those of the unlayered wafer, bit for bit.
+- The result holds `layer_c_bulk` and `layer_EF_bulk`.
+
+## Problem definition files (`D3RP_problem_*.m`)
+
+A whole problem can be kept in one plain-text JSON file, edited in any text editor, and loaded and run by MATLAB or by pyKROGER (`pykroger.d3rp.problem`, the same file):
+
+```matlab
+problem = D3RP_problem_from_conditions(conditions, stages, 'my_defects.json', 'my_rxns.json', 'name', 'description');
+D3RP_problem_save('my_problem.json', problem)          % plain text
+[results, stage_conditions, defects, rxns] = D3RP_problem_run('my_problem.json', '', 'my_run');   % saves my_run_stage<k>.mat
+D3RP_results_viewer('my_run_stage2.mat')
+```
+
+- **Sections.** A problem file (format "KROGER D3RP problem 1") holds `material`, `kinetics`, `layers`, `boundary_conditions`, `initial_conditions`, `mesh`, `solver_settings`, `other` and `stages` (`D3RP_problem_sections.m`). Every field keeps its `conditions` name; the physical constants are not stored.
+- **Stages.** These are the time-dependent conditions, run one after the other with KROGER.D3RP1D_TD, each from the last profile of the one before. A stage holds:
+  - the bias and light fields of a run (`bias_times_s`, `bias_voltages_V`, `bias_dV_max`, ...), with times from the start of the stage;
+  - its output times `output_times_s` (the stage ends at the last one);
+  - optionally `add_at_start`: `species`, `concentrations_cm3`, `x_from_um`, `x_to_um`. These concentrations are added to the last profile of the previous stage, e.g. the electron-hole pairs of an ion strike. A face where the species is held at its surface value keeps that value.
+- **Databases.** The defect and reaction databases are named by file (.mat or .json), relative to the problem file.
+- **Numbers and indices.** NaN, Inf and -Inf are written as the strings "NaN", "Inf" and "-Inf". Index fields (`carrier_site_index`, ...) are 1-based.
+- **Functions:**
+  - `D3RP_problem_load.m` reads a file;
+  - `D3RP_problem_conditions.m` builds the conditions and loads the databases;
+  - `D3RP_problem_stage_conditions.m` builds the conditions of one stage;
+  - `D3RP_problem_run.m` runs every stage.
+- **Example:** `problems/Ag_TID_sim/`.
+
+Localized carriers can have a drift mobility: a finite `carrier_mu300` gives the diffusivity by the Einstein relation, as for band carriers (`kinetic_species.m`). Use it instead of `carrier_hop_D0`, not together with it.
+
+## KROGER JSON databases
+
+Defect and reaction databases can be stored as plain-text JSON (format "KROGER JSON 1"): `defects_db_save(file, defects, description)` and `rxns_save(file, rxns, description)` write `.json` (or `.mat`, as before), and `defects_db_load` and `rxns_load` read both.
+
+- **Layout.** The JSON holds the fields and 1-based indices of the `.mat` database: one field per line, matrices one row per line (`kroger_json_write.m`, `kroger_json_read.m`, `defects_db_matrix_fields.m`).
+- **Round trip.** Reading back gives the same database bit for bit (the Ga₂O₃ D3RP databases checked).
+- **pyKROGER.** It reads and writes the same files (`pykroger.io.save_defects`, `save_rxns`, `load_defects`, `load_rxns`).
+- **Spreadsheets.** `defects_db_load` also reads a spreadsheet in the layout of `workflow_helpers/KROGER Defect Database Template.xlsx` (sheets Chargestates and Defects, columns found by their headers; `defects_db_from_xlsx.m`, `defects_db_from_sheets.m`; needs `readcell`, MATLAB R2019a+). Electronic × spin degeneracy becomes `cs_degen_factor_elec`. A chargestate without a charge, dHo or defect ID is refused with its name.
+
 Examples (made-up AB semiconductor, `D3RP_hypothetical_AB_*.m`): `E22` (floating wafer with a midgap-pinned surface, checked against an independent Poisson–Boltzmann solve), `E23` (J-V sweeps at several scan rates, a voltage step, the site cap at the blocking contact), `E24` (light soaking at open circuit, light J-V and C-V before and after with the donors frozen), `E25` (resistor, series resistance, impedance, Mott–Schottky doping, photoelectron collection, thermionic velocity against closed forms). The Python examples with the same numbers give the same results to round-off (same step counts).
 
 ## Files
@@ -104,6 +158,8 @@ General program:
 | `D3RP_build_model.m`, `D3RP_finish_result.m`, `D3RP_mesh_from_nodes.m` | model and initial bulk state, result bookkeeping and the mesh of a previous run, shared by D3RP1D and D3RP1D_TD |
 | `D3RP_site_exclusion_setup/_excess/_coupling/_surface.m` | site exclusion (lattice-gas statistics of limited site types) |
 | `D3RP_surface_EF_reference.m`, `D3RP_surface_carrier_velocity.m`, `D3RP_thermionic_emission_velocity.m` | per-face surface Fermi-level reference, carrier surface recombination velocities |
+| `D3RP_layers.m`, `D3RP_layer_nodes.m` | layered wafers: the layers of `conditions.layers`, the layer content and fixed doping of the control volumes |
+| `D3RP_problem_sections.m`, `D3RP_problem_from_conditions.m`, `D3RP_problem_save.m`, `D3RP_problem_load.m`, `D3RP_problem_conditions.m`, `D3RP_problem_stage_conditions.m`, `D3RP_problem_run.m` | problem definition files (plain-text JSON) |
 | `D3RP_bias_settings.m`, `D3RP_bias_voltage.m`, `D3RP_sine_bias.m`, `D3RP_table_value.m`, `D3RP_bias_table_cyclic_sweep.m`, `D3RP_bias_table_steps.m`, `D3RP_bias_table_staircase.m` | voltage protocols |
 | `D3RP_light_settings.m`, `D3RP_light_factor.m`, `D3RP_light_cell_generation.m`, `D3RP_has_light.m` | light |
 | `D3RP_lockin.m`, `D3RP_small_signal_impedance.m`, `D3RP_capacitance_voltage.m`, `D3RP_contact_charge.m`, `D3RP_jv_light_measurement.m` | impedance, C-V, J-V analysis |
@@ -126,6 +182,7 @@ General program:
 
 CdTe case: `D3RP_CdTe_Te_precipitates_example.m` (Te precipitates; placeholder parameters).
 | KROGER `core`: `carrier_list.m`, `carrier_concentrations.m`, `carrier_degeneracy.m`, `carrier_lnr_from_eta.m`, `carrier_legacy_totals.m`, `n_Fermi_Dirac.m`, `eta_Fermi_Dirac.m` | shared carrier statistics and Fermi–Dirac functions (also used by KROGER's equilibrium and full-quench solvers); the master and build scripts add `..\core` to the path |
+| KROGER `core`: `kroger_json_write.m`, `kroger_json_read.m`, `defects_db_save.m`, `rxns_save.m`, `defects_db_matrix_fields.m`, `defects_db_from_xlsx.m`, `defects_db_from_sheets.m` | KROGER JSON databases and problem files; the database spreadsheet template |
 | KROGER `core`: `defects_db_load.m`, `defects_db_new/_add_defect/_finalize.m`, `defects_db_insert_intermediates.m` | load and normalize a defect database (every naming generation → current names), build a kinetic database, insert the metastable intermediates of negative-U centers |
 | KROGER `core`: `rxns_new/_add/_finalize/_find/_print/_code/_reserved/_energetics/_load/_generate/_default_sigma.m` | the reaction database (shared with the 0D kinetic SQ) |
 | KROGER `core`: `kinetic_species.m`, `kinetic_network.m`, `kinetic_network_at_T.m`, `kinetic_band_params.m`, `kinetic_mediated_reactions.m`, `kinetic_reaction_rates.m`, `kinetic_reaction_jacobian.m`, `kinetic_bernoulli.m` | species at T, reaction network and rate constants at T (and its fast re-evaluation at another T), mass-action rates and their Jacobian |
@@ -177,7 +234,7 @@ The Ga₂O₃ tensors (at 1273 K; ratios to the (001) value; `E19` prints the fu
 | `carrier_band_ref`, `carrier_dE` | level = E_c or E_v plus dE, in electron energy: +E_relax above E_v for an STH, −E_relax below E_c for an STE, +ΔE above E_c for a higher CB valley |
 | `carrier_N_ratio` | band carriers: DOS = ratio·N_c or ratio·N_v (valley DOS, heavy/light-hole split) |
 | `carrier_site_index`, `carrier_degen` | localized carriers: site density `num_sites(index)` and the degeneracy g of an occupied site |
-| `carrier_mstar_th`, `carrier_mu300`, `carrier_mu_Texp` | band carriers (KROGER.D3RP1D only): thermal-velocity mass, mobility at 300 K, its T exponent |
+| `carrier_mstar_th`, `carrier_mu300`, `carrier_mu_Texp` | band carriers (KROGER.D3RP1D only): thermal-velocity mass, mobility at 300 K, its T exponent; a localized carrier may have a mobility instead of a hopping D (Einstein relation) |
 | `carrier_hop_D0`, `carrier_hop_Em` | localized carriers (KROGER.D3RP1D only): hopping diffusion (0 = immobile) |
 
 Statistics for localized carriers: lattice gas, c = N_sites·g·e^η/(1 + g·e^η). The activity correction is δ = −ln(1 − c/N_sites) in closed form, so c can never exceed the site density. Every reaction that produces a carrier is reduced by exp(−δ): Pauli blocking for band carriers, site exclusion for localized ones. This keeps detailed balance exact for every carrier kind. The default network couples each listed carrier automatically (see Reactions).

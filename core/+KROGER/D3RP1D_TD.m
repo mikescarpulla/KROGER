@@ -82,6 +82,15 @@ end
 setup = D3RP_build_model(conditions, defects, rxns, precips);
 model = setup.model;
 kT = conditions.kB*conditions.T_anneal;
+% bulk Fermi level at each face (an ohmic face is held at it): that of the
+% layer at the face of a layered wafer (conditions.layers), E_ref otherwise
+hasLayers = ~isempty(setup.layer_bulk);
+EF_left = setup.E_ref;
+EF_right = setup.E_ref;
+if hasLayers
+    EF_left = setup.layer_bulk.EF(1);
+    EF_right = setup.layer_bulk.EF(end);
+end
 hasStart = ~isempty(start);
 if hasStart
     if ~isequal(start.names, model.names)
@@ -91,18 +100,22 @@ if hasStart
         error('KROGER.D3RP1D_TD: the start result is a symmetric half wafer; it needs both faces')
     end
     setup.E_ref = start.E_ref;
+    if ~hasLayers
+        EF_left = setup.E_ref;
+        EF_right = setup.E_ref;
+    end
     P = start.prof(end);
-    mesh = D3RP_mesh_from_nodes(P.x_um'*1e-4);
+    mesh = D3RP_mesh_from_nodes(P.x_um'*1e-4, conditions);
     Y0 = [P.psi'/kT; log(max(P.C', 1e-200))];
     drives.vR0 = start.vR(end)/kT;
     fprintf('Start: last profile of the previous run (%d nodes), V = %+.4f V\n', mesh.J, start.vR(end));
-    bcL = D3RP_surface_bc(model, conditions, defects, 'left', setup.E_ref);
-    bcR = D3RP_surface_bc(model, conditions, defects, 'right', setup.E_ref);
+    bcL = D3RP_surface_bc(model, conditions, defects, 'left', setup.E_ref, EF_left);
+    bcR = D3RP_surface_bc(model, conditions, defects, 'right', setup.E_ref, EF_right);
 else
     mesh = D3RP_mesh(conditions, false);
-    bcL = D3RP_surface_bc(model, conditions, defects, 'left', setup.E_ref);
-    bcR = D3RP_surface_bc(model, conditions, defects, 'right', setup.E_ref);
-    [Y0, info0] = D3RP_initial_profile(model, conditions, mesh, setup.cbulk, setup.E_ref, bcL, bcR);
+    bcL = D3RP_surface_bc(model, conditions, defects, 'left', setup.E_ref, EF_left);
+    bcR = D3RP_surface_bc(model, conditions, defects, 'right', setup.E_ref, EF_right);
+    [Y0, info0] = D3RP_initial_profile(model, conditions, mesh, setup.cbulk, setup.E_ref, bcL, bcR, setup.layer_bulk);
     if setup.has_precips
         Y0(1 + model.precips_index, :) = repmat(log(setup.z0 + conditions.solver.c_shift), 1, mesh.J);
     end

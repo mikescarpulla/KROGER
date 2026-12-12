@@ -4,7 +4,9 @@ function setup = D3RP_build_model(conditions, defects, rxns, precips)
 % held in place (no transport), site exclusion (D3RP_site_exclusion_setup.m)
 % and precipitate cells when requested, and the initial bulk state.
 % Returns a struct with model, cbulk (with the precipitate cells), E_ref,
-% c_bulk_T_init, z0 (initial cells) and has_precips.
+% c_bulk_T_init, z0 (initial cells), has_precips and, for a layered wafer
+% (conditions.layers), layer_bulk (c and EF of every layer's bulk state,
+% D3RP_initial_bulk.m; [] otherwise).
 T = conditions.T_anneal;
 isAnisotropic = isfield(conditions, 'diffusion_anisotropy_flag') && strcmp(conditions.diffusion_anisotropy_flag, 'On');
 noDepth = ~isfield(conditions, 'depth_direction') || isempty(conditions.depth_direction);
@@ -41,8 +43,17 @@ if hasSiteExclusion
     fprintf('Site exclusion on site%s: %s\n', limited, strjoin(model.names(siteExclusion.species), ', '));
 end
 
-[cbulk, E_ref, c_init_T_init] = D3RP_initial_bulk(model, conditions, defects, rxns, T, conditions.init_mode);
-fprintf('Initial bulk: EF = %.4f eV (Ec - EF = %.4f eV), n = %.3e cm-3\n', E_ref, model.bands.Ec - E_ref, cbulk(model.ie));
+[cbulk, E_ref, c_init_T_init, layer_bulk] = D3RP_initial_bulk(model, conditions, defects, rxns, T, conditions.init_mode);
+hasLayers = ~isempty(layer_bulk);
+if hasLayers
+    layers = D3RP_layers(conditions);
+    for k = 1:layers.count
+        fprintf('Layer %d (%s, %.4g um, N_D - N_A = %.3e cm-3): EF = %.4f eV (Ec - EF = %.4f eV), n = %.3e cm-3\n', k, layers.names{k}, 1e4*layers.thickness_cm(k), layers.net_doping(k), layer_bulk.EF(k), model.bands.Ec - layer_bulk.EF(k), layer_bulk.c(model.ie, k));
+    end
+    fprintf('Reference (E_ref): layer %d at the back face\n', layers.reference);
+else
+    fprintf('Initial bulk: EF = %.4f eV (Ec - EF = %.4f eV), n = %.3e cm-3\n', E_ref, model.bands.Ec - E_ref, cbulk(model.ie));
+end
 
 % precipitates: immobile pseudo-species appended to the species list
 hasPrecips = nargin > 3 && ~isempty(precips);
@@ -72,4 +83,5 @@ setup.E_ref = E_ref;
 setup.c_bulk_T_init = c_init_T_init;
 setup.z0 = z0;
 setup.has_precips = hasPrecips;
+setup.layer_bulk = layer_bulk;
 end

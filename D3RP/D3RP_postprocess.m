@@ -72,6 +72,9 @@ ih = model.ih;
 icar = model.icar;
 hasRight = ~sol.mesh_final.symmetric;
 hasSiteExclusion = isfield(model, 'site_exclusion') && ~isempty(model.site_exclusion);
+% fixed doping of a layered wafer (conditions.layers, D3RP_layers.m)
+layers = D3RP_layers(conditions);
+hasLayers = ~isempty(layers);
 out.t = sol.t;
 % labels of the columns of prof(k).C and prof(k).Cfam (species and defect
 % families of the model, which can differ from the database: kinetic_defect_list)
@@ -158,6 +161,10 @@ for k = 1:nt
     P.flux = faces.flux';
     out.prof(k) = P;
     rho = model.q'*c;
+    if hasLayers
+        nodes = D3RP_layer_nodes(layers, x);
+        rho = rho + nodes.fixed_charge;
+    end
     out.Q_bulk(k) = e*sum(rho.*V);
     % charge held in the surface states (Gauss's law with zero field outside)
     out.sigma_L(k) = -epsS*(psi(2) - psi(1))/hh(1) - e*V(1)*rho(1);

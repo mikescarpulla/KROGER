@@ -1,0 +1,30 @@
+function sections = D3RP_problem_sections()
+% Which conditions fields go in which section of a D3RP problem definition
+% (D3RP_problem_from_conditions.m, D3RP_problem_conditions.m).  Each field
+% name keeps its conditions name (README_D3RP.md describes them); fields not
+% listed here go in the section 'other'.  The physical constants (q, h, kB,
+% mo, eps0) are not stored: KROGER_physical_constants.m sets them.
+%   material             temperature, bands, statistics, dielectric
+%                        constant, lattice, sites, electronic carriers
+%   kinetics             simulated defects, diffusion options, frozen species
+%   layers               conditions.layers (D3RP_layers.m), a section of its own
+%   boundary_conditions  surface Fermi levels, contact recombination
+%                        velocities, ambients, surface exchange and growth
+%   initial_conditions   initial bulk state and fixed element totals
+%   mesh                 thickness (without layers) and mesh controls
+%   solver               conditions.solver (D3RP_Set_Solver_Defaults.m)
+%   stages               the time-dependent conditions, one entry per stage
+%                        (D3RP_problem_run.m): bias, light, output times and
+%                        concentrations added at the start of the stage
+sections.material = {'T_anneal', 'TRef', 'EgRef', 'EvRef', 'NcRef', 'NvRef', 'T_dep_bands_flag', 'Eg0', 'varshini_a', 'varshini_b', 'EcT_fraction', 'Boltz_or_FD_flag', 'FD_threshold_kT', 'FD_blend_kT', 'eps_r', 'vibent_T0', 'vib_ent_flag', 'vibent_f_S', 'lattice_constants_A', 'lattice_angles_deg', 'num_sites', 'site_exclusion_site_types', 'carrier_names', 'carrier_kind', 'carrier_q', 'carrier_band_ref', 'carrier_dE', 'carrier_N_ratio', 'carrier_site_index', 'carrier_degen', 'carrier_mstar_th', 'carrier_mu300', 'carrier_mu_Texp', 'carrier_hop_D0', 'carrier_hop_Em'};
+sections.kinetics = {'kinetic_defect_list', 'mediated_diffusion_flag', 'mediated_diffusion_norm', 'diffusion_anisotropy_flag', 'depth_direction', 'frozen_species_names'};
+sections.boundary_conditions = {'EFs_ref', 'EFs_left_eV', 'EFs_right_eV', 'carrier_surface_velocity_left_cm_s', 'carrier_surface_velocity_right_cm_s', 'ambient_mu_function', 'ambient_left', 'ambient_right', 'mu_surface_extra', 'surface_exchange_flag', 'surface_velocity_cm_s', 'surface_growth_flag', 'growth_element', 'growth_element_sites', 'T_dep_matrix_mu_flag', 'P_units', 'P_tot', 'mu_O_fixed', 'mu_Ga2O3'};
+sections.initial_conditions = {'init_mode', 'init_mu', 'ambient_init', 'T_init', 'fixed_element_names', 'fixed_element_concs', 'init_user_cbulk', 'init_user_C', 'precips_init_cells'};
+sections.mesh = {'thickness_um', 'mesh_h0_nm', 'mesh_ratio', 'mesh_hmax_um', 'symmetry_flag'};
+% fields of a stage (the time-dependent conditions); output_times_s is
+% conditions.t_out of that stage
+sections.stage = {'name', 'output_times_s', 'add_at_start', 'bias_times_s', 'bias_voltages_V', 'bias_function', 'bias_sine_offset_V', 'bias_sine_amplitude_V', 'bias_sine_frequency_Hz', 'bias_breakpoints_s', 'bias_dV_max', 'bias_dt_max_s', 'bias_series_resistance_ohm_cm2', 'light_photon_flux_cm2_s', 'light_absorption_cm', 'light_side', 'light_reflectance', 'light_times_s', 'light_factors', 'generation_function'};
+sections.constants = {'q', 'h', 'kB', 'mo', 'eps0'};
+% index fields: 1-based in the problem file (MATLAB), 0-based in pyKROGER
+sections.index_fields = {'carrier_site_index', 'site_exclusion_site_types', 'growth_element_sites'};
+end

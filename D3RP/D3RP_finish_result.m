@@ -6,6 +6,11 @@ D3RP_sol.E_ref = setup.E_ref;
 D3RP_sol.c_bulk_init = setup.cbulk;
 D3RP_sol.c_bulk_T_init = setup.c_bulk_T_init;
 D3RP_sol.symmetric = symmetric;
+% bulk state of every layer of a layered wafer (conditions.layers)
+if isfield(setup, 'layer_bulk') && ~isempty(setup.layer_bulk)
+    D3RP_sol.layer_c_bulk = setup.layer_bulk.c;
+    D3RP_sol.layer_EF_bulk = setup.layer_bulk.EF;
+end
 D3RP_sol.EFs_left = bcL.EFs;
 D3RP_sol.EFs_right = bcR.EFs;
 isEFFree = isfield(bcL, 'EF_free') && bcL.EF_free;
@@ -36,6 +41,11 @@ end
 for k = 1:numel(conditions.fixed_element_names)
     kel = find(strcmp(defects.element_names, conditions.fixed_element_names{k}));
     N_el = D3RP_sol.element_totals(kel, :);
-    fprintf('%s total changed by %.2e (relative)\n', conditions.fixed_element_names{k}, abs(N_el(end)/N_el(1) - 1));
+    isNone = abs(N_el(1)) < 1;   % (cm^-2) none at the start but round-off
+    if isNone
+        fprintf('%s total: %.2e cm-2 (none at the start)\n', conditions.fixed_element_names{k}, N_el(end));
+    else
+        fprintf('%s total changed by %.2e (relative)\n', conditions.fixed_element_names{k}, abs(N_el(end)/N_el(1) - 1));
+    end
 end
 end

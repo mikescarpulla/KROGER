@@ -1,12 +1,18 @@
-function eq = kinetic_equilibrium(model, conditions, T, mu, fixed_el, fixed_tot)
+function eq = kinetic_equilibrium(model, conditions, T, mu, fixed_el, fixed_tot, fixed_charge)
 % Full (KROGER-type) defect equilibrium in the bulk at the model temperature.
 %   mu        : 1 x nel element chemical potentials (eV); use NaN for elements
 %               whose total concentration is fixed and -Inf for elements absent
 %   fixed_el  : indices of elements with fixed total concentration (e.g. Sn)
 %   fixed_tot : their total concentrations (cm^-3)
+%   fixed_charge (optional): net fixed ionized doping N_D - N_A (cm^-3) added
+%               to the charge balance (default 0; a layer of a layered
+%               wafer, D3RP_layers.m)
 % Solves charge neutrality for EF (bisection, robust) with the mu of fixed
 % elements found at each EF by Newton iteration.  Carriers use the same
 % Boltzmann/FD/Hybrid statistics as the transport model.
+if nargin < 7
+    fixed_charge = 0;
+end
 kT = conditions.kB*T;
 b = model.bands;
 Ns = model.Ns;
@@ -23,15 +29,15 @@ dmf = model.dm(:, fixed_el);
 
 EF_lo = b.Ev - 2.5;
 EF_hi = b.Ec + 2.5;
-Q_lo = local_charge(EF_lo, base, model, dmf, fixed_tot, conditions, kT);
-Q_hi = local_charge(EF_hi, base, model, dmf, fixed_tot, conditions, kT);
+Q_lo = local_charge(EF_lo, base, model, dmf, fixed_tot, conditions, kT, fixed_charge);
+Q_hi = local_charge(EF_hi, base, model, dmf, fixed_tot, conditions, kT, fixed_charge);
 bracketOK = (Q_lo > 0) && (Q_hi < 0);
 if ~bracketOK
     error('kinetic_equilibrium: charge balance is not bracketed between Ev-2.5 and Ec+2.5 eV')
 end
 for it = 1:200
     EF = 0.5*(EF_lo + EF_hi);
-    Q = local_charge(EF, base, model, dmf, fixed_tot, conditions, kT);
+    Q = local_charge(EF, base, model, dmf, fixed_tot, conditions, kT, fixed_charge);
     if Q > 0
         EF_lo = EF;
     else
@@ -43,7 +49,7 @@ for it = 1:200
     end
 end
 EF = 0.5*(EF_lo + EF_hi);
-[Q, c, muf] = local_charge(EF, base, model, dmf, fixed_tot, conditions, kT);
+[Q, c, muf] = local_charge(EF, base, model, dmf, fixed_tot, conditions, kT, fixed_charge);
 eq.EF = EF;
 eq.c = c;
 eq.mu = mu;
@@ -52,7 +58,7 @@ eq.charge_residual = Q;
 end
 
 
-function [Q, c, muf] = local_charge(EF, base, model, dmf, fixed_tot, conditions, kT)
+function [Q, c, muf] = local_charge(EF, base, model, dmf, fixed_tot, conditions, kT, fixed_charge)
 b = model.bands;
 lnc = base - model.q*EF/kT;
 nf = numel(fixed_tot);
@@ -65,7 +71,7 @@ end
 lnc = min(lnc, 690);
 c = exp(lnc);
 c(model.icar) = carrier_concentrations(EF, kT, b.Ec, b.Ev, b.Nc, b.Nv, conditions);
-Q = sum(model.q.*c);
+Q = sum(model.q.*c) + fixed_charge;
 end
 
 

@@ -55,16 +55,34 @@ isAuto = strcmp(conditions.symmetry_flag, 'Auto');
 sameReference = strcmp(D3RP_surface_EF_reference(conditions, 'left'), D3RP_surface_EF_reference(conditions, 'right'));
 sameFaces = isequal(conditions.ambient_left, conditions.ambient_right) && (conditions.EFs_left_eV == conditions.EFs_right_eV) && sameReference && ~D3RP_has_light(conditions);
 symmetric = isOn || (isAuto && sameFaces);
+% layered wafer (conditions.layers): both faces, no surface growth
+layers = D3RP_layers(conditions);
+hasLayers = ~isempty(layers);
+if hasLayers
+    growthOn = isfield(conditions, 'surface_growth_flag') && strcmp(conditions.surface_growth_flag, 'On');
+    if isOn || growthOn
+        error('KROGER.D3RP1D: a layered wafer (conditions.layers) needs symmetry_flag Off or Auto and surface_growth_flag Off')
+    end
+    symmetric = false;
+end
 mesh = D3RP_mesh(conditions, symmetric);
 fprintf('Mesh: %d nodes, symmetric half-wafer = %d, floating-potential unknown = %d\n', mesh.J, symmetric, ~symmetric);
 
-bcL = D3RP_surface_bc(model, conditions, defects, 'left', setup.E_ref);
+% bulk Fermi level at each face (an ohmic face is held at it): that of the
+% layer at the face of a layered wafer, E_ref otherwise
+EF_left = setup.E_ref;
+EF_right = setup.E_ref;
+if hasLayers
+    EF_left = setup.layer_bulk.EF(1);
+    EF_right = setup.layer_bulk.EF(end);
+end
+bcL = D3RP_surface_bc(model, conditions, defects, 'left', setup.E_ref, EF_left);
 if symmetric
     bcR = bcL;
 else
-    bcR = D3RP_surface_bc(model, conditions, defects, 'right', setup.E_ref);
+    bcR = D3RP_surface_bc(model, conditions, defects, 'right', setup.E_ref, EF_right);
 end
-[Y0, info0] = D3RP_initial_profile(model, conditions, mesh, setup.cbulk, setup.E_ref, bcL, bcR);
+[Y0, info0] = D3RP_initial_profile(model, conditions, mesh, setup.cbulk, setup.E_ref, bcL, bcR, setup.layer_bulk);
 if setup.has_precips
     Y0(1 + model.precips_index, :) = repmat(log(setup.z0 + conditions.solver.c_shift), 1, mesh.J);
 end

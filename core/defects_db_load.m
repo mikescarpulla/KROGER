@@ -1,6 +1,8 @@
 function defects = defects_db_load(src)
 % Loads a KROGER defect database (a .mat file name containing the struct
-% 'defects', or the defects struct itself) and normalizes the field names so that both the older KROGER
+% 'defects', a KROGER JSON file (.json, defects_db_save.m), a spreadsheet in
+% the layout of workflow_helpers/KROGER Defect Database Template.xlsx
+% (defects_db_from_xlsx.m), or the defects struct itself) and normalizes the field names so that both the older KROGER
 % naming (cs_dHo, cs_charge, chargestate_names, ...), the earlier kinetic
 % naming (defects_cs_lo, cs_D_Doo, cs_D_Emig, cs_num_sites_used) and the
 % current naming (cs_Eform, cs_q, cs_names, cs_indices_lo, cs_Do, ...) work.
@@ -26,7 +28,17 @@ function defects = defects_db_load(src)
 % part of the defect database; they live in the rxns database.
 isFile = ischar(src) || isstring(src);
 if isFile
-    S = load(src);
+    src = char(src);
+    [~, ~, extension] = fileparts(src);
+    isJson = strcmpi(extension, '.json');
+    isSpreadsheet = any(strcmpi(extension, {'.xlsx', '.xls', '.xlsm'}));
+    if isJson
+        S = kroger_json_read(src);
+    elseif isSpreadsheet
+        S.defects = defects_db_from_xlsx(src);
+    else
+        S = load(src);
+    end
     hasDefects = isfield(S, 'defects');
     if ~hasDefects
         error('defects_db_load: file %s does not contain a variable named defects', src)
@@ -107,6 +119,15 @@ defects.cs_D_axes_Eact = double(axes_Eact);
 vibrational_tables = local_get(d, {'cs_formation_vibrational_entropy'});
 if isempty(vibrational_tables)
     vibrational_tables = cell(ncs, 1);
+end
+% from JSON: tables of the same size come back as one ncs x n x 2 array
+isStacked = isnumeric(vibrational_tables) && ndims(vibrational_tables) == 3;
+if isStacked
+    stacked = vibrational_tables;
+    vibrational_tables = cell(size(stacked, 1), 1);
+    for k = 1:size(stacked, 1)
+        vibrational_tables{k} = reshape(stacked(k, :, :), size(stacked, 2), size(stacked, 3));
+    end
 end
 badSize = ~iscell(vibrational_tables) || numel(vibrational_tables) ~= ncs;
 if badSize

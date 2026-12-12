@@ -1,0 +1,50 @@
+{
+  "format": "KROGER JSON 1",
+  "description": "Ag_TID_sim defect database (Ag_TID_sim_build_databases.m)",
+  "defects": {
+    "cs_names": ["D_{mid}^{+1}", "D_{mid}^{0}"],
+    "defect_names": ["D_{mid}"],
+    "element_names": ["Ga", "O", "X"],
+    "cs_q": [1, 0],
+    "cs_Eform": [0.4403044196720769, 3],
+    "cs_dm": [
+      [0, 0, 1],
+      [0, 0, 1]
+    ],
+    "cs_num_each_site": [
+      [0, 0, 0, 0, 0, 0, 0, 0, 1],
+      [0, 0, 0, 0, 0, 0, 0, 0, 1]
+    ],
+    "num_cs": 2,
+    "num_defects": 1,
+    "num_elements": 3,
+    "cs_indices_lo": 1,
+    "cs_indices_hi": 2,
+    "cs_degen_factor_elec": [1, 1],
+    "cs_degen_factor_config": [1, 1],
+    "cs_site_prefactor": [1.91e+22, 1.91e+22],
+    "cs_tot_prefactor": [1.91e+22, 1.91e+22],
+    "cs_Do": [0, 0],
+    "cs_Emigration": [0, 0],
+    "cs_D_reference_direction": ["", ""],
+    "cs_D_axes_prefactor": [
+      [1, 1, 1],
+      [1, 1, 1]
+    ],
+    "cs_D_axes_Eact": [
+      [0, 0, 0],
+      [0, 0, 0]
+    ],
+    "cs_formation_vibrational_entropy": [
+      [],
+      []
+    ],
+    "cs_diffusion_mediator_name": ["", ""],
+    "cs_is_placeholder": [false, false],
+    "defect_is_complex": false,
+    "defect_constituents": [
+      ["", ""]
+    ],
+    "defect_relax_parent": [""]
+  }
+}

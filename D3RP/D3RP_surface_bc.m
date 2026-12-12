@@ -1,4 +1,4 @@
-function bc = D3RP_surface_bc(model, conditions, defects, side, E_ref)
+function bc = D3RP_surface_bc(model, conditions, defects, side, E_ref, EF_bulk)
 % Boundary values at one surface ('left' = front, x = 0; 'right' = back, x = L).
 % The surface is held at the anneal temperature, in equilibrium with the
 % ambient at that face, and at a pinned surface Fermi level.  The element
@@ -27,6 +27,9 @@ function bc = D3RP_surface_bc(model, conditions, defects, side, E_ref)
 %   bc.phi    : electrostatic potential psi/kBT at the surface
 % Gauge: the electron electrochemical potential at the surfaces is E_ref
 % (the initial bulk Fermi level), so psi = 0 in the initial bulk.
+% EF_bulk (optional, default E_ref): the bulk Fermi level of the layer at this
+% face of a layered wafer (D3RP_initial_bulk.m); an ohmic face ('bulk') is
+% held at it, so its carriers have that layer's bulk values.
 % A species exchanges with the ambient only if it is mobile and every
 % element it contains (nonzero dm) has a finite chemical potential at this
 % surface; species of elements the ambient does not set (e.g. dopants)
@@ -61,7 +64,12 @@ if isEc
     EFs = b.Ec - EFs_val;
 elseif isEv
     EFs = b.Ev + EFs_val;
-elseif isBulk || isEFFree
+elseif isBulk
+    EFs = E_ref;
+    if nargin > 5
+        EFs = EF_bulk;
+    end
+elseif isEFFree
     % 'equilibrium': the surface starts at the bulk Fermi level
     EFs = E_ref;
 else
