@@ -2,7 +2,7 @@ function item_names = D3RP_viewer_items(quantity_key, D3RP_sol, conditions, rate
 % Names of the curves that D3RP_results_viewer can draw for a quantity
 % (D3RP_viewer_quantities.m), in the column order of D3RP_viewer_series.
 %   quantity_key  'bands', 'species', 'families', 'currents', 'fluxes',
-%                 'rates' or 'gross_rates'
+%                 'rates', 'gross_rates' or 'leakage'
 %   D3RP_sol      result of KROGER.D3RP1D or KROGER.D3RP1D_TD
 %   conditions    the conditions of that run (carrier names)
 %   rates         D3RP_reaction_rate_profiles output ([] if not computed)
@@ -46,6 +46,12 @@ switch quantity_key
         item_names = {};
         if ~isempty(rates)
             item_names = rates.names(:)';
+        end
+    case 'leakage'
+        item_names = {};
+        hasLeakage = isfield(D3RP_sol, 'schottky_leakage');
+        if hasLeakage
+            item_names = {'thermionic + WKB tunneling (computed barrier)', 'over the barrier (thermionic)', 'through the barrier (tunneling)', 'Li-Jena-Xing closed form (surface field)'};
         end
     otherwise
         error('D3RP_viewer_items: unknown quantity %s', quantity_key)

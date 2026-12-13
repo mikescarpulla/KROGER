@@ -48,4 +48,6 @@ for k = 1:numel(conditions.fixed_element_names)
         fprintf('%s total changed by %.2e (relative)\n', conditions.fixed_element_names{k}, abs(N_el(end)/N_el(1) - 1));
     end
 end
+% Schottky reverse leakage of every stored profile (post-processing)
+D3RP_sol = D3RP_schottky_leakage_result(D3RP_sol, conditions);
 end

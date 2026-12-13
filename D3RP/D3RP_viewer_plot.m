@@ -21,6 +21,10 @@ quantity = quantities(strcmp({quantities.key}, quantity_key));
 item_names = D3RP_viewer_items(quantity_key, D3RP_sol, conditions, rates);
 item_indices = item_indices(:)';
 time_indices = time_indices(:)';
+% a quantity vs time is drawn once (it holds every output time)
+if quantity.versus_time
+    time_indices = time_indices(end);
+end
 num_items = numel(item_indices);
 num_times = numel(time_indices);
 isOverlay = num_times > 1;
@@ -106,6 +110,9 @@ end
 x_label = 'x (\mum)';
 if strcmp(plot_view.x_axis, 'depth')
     x_label = 'depth below the front surface (\mum)';
+end
+if quantity.versus_time
+    x_label = 'time (s)';
 end
 xlabel(axes_handle, x_label);
 y_label = quantity.y_label;

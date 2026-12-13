@@ -72,6 +72,17 @@ Ideas taken from two device solvers (independent implementations; no code from e
 
 Limitations: site exclusion refuses reactions that change the occupancy of a limited site type (they would need site-blocking factors); surface growth is not available with an applied bias; ion layers at a blocking contact near the site density are thinner than the 1 nm first cell (the cap keeps them bounded, their structure is not resolved).
 
+### Schottky reverse leakage (thermionic emission + tunneling)
+
+When `conditions.schottky_tunneling_mass` is set and the left surface Fermi level is referenced to E_c (a Schottky contact at x = 0), every run of D3RP1D and D3RP1D_TD ends by computing the electron current from the metal over and through the barrier at each output time (`D3RP_schottky_leakage_result`, called from `D3RP_finish_result`). It is post-processing: the tunneled electrons are not fed back into the solver.
+
+- `D3RP_schottky_leakage(x_um, barrier_eV, T, conditions)`: J = (A*T²/kT) ∫ P(E) ln(1 + e^(−E/kT)) dE plus the over-barrier term, with the WKB transmission P(E) through the solver's own E_c(x) − E_F(metal) (the metal Fermi level is `D3RP_sol.E_ref`) plus the image-force term −q/(16πε x). This is the reference model of W. Li, D. Jena and H. G. Xing, J. Appl. Phys. 131, 015702 (2022), https://doi.org/10.1063/5.0070668, applied to the computed barrier, so a barrier narrowed by near-contact charge is seen directly.
+- `D3RP_schottky_leakage_closed_form(field_V_cm, barrier_eV, T, conditions)`: their unified TE–TFE closed form for a triangular barrier (β from their Table II; θ written in dimensionless form), from the surface field; NaN above its validity limit E0·√(qφ_B/kT) (~1.6e6 V/cm for m_t = 0.3, φ_B = 1.2 eV). It agrees with the WKB result within 1.1–2.5× from 1e4 to 1.2e6 V/cm. Field emission is not included.
+- Inputs (`boundary_conditions` in a problem file): `schottky_tunneling_mass` (m_t/m₀), `schottky_ifl_eps_r` (ε_r for image-force lowering), `schottky_richardson_A_cm2K2` (A*), `schottky_field_depth_nm` (depth over which the surface field is taken for the closed form, default 10).
+- Output `D3RP_sol.schottky_leakage`: `t`, `J` (total, A/cm², positive = electrons from the metal), `J_over`, `J_tunnel`, `J_closed_form`, `field_V_cm`. The results viewer plots it against time ("Schottky reverse leakage vs time").
+- Resolve the barrier: use contact cells of ~0.1 nm (`mesh_h0_nm`). In Ag_TID_sim v6 the leakage with 1, 0.3 and 0.1 nm cells agrees within 2× after 60 s and within 10 % after 5 min, but not in the first second, when a sheet of carriers sits on the contact node (whose charge does not enter Poisson's equation there).
+- Checks: WKB = exact triangular-barrier result within 1 %; low field = thermionic emission with image-force lowering; MATLAB = Python to 2e-15; pyKROGER `tests/test_d3rp_schottky.py`.
+
 ## Layered wafers (`conditions.layers`)
 
 A wafer can be a stack of layers of the same material (same bands, defects and reactions) with their own doping and defect totals, from the front face (x = 0) to the back face. `conditions.layers` is a struct array:

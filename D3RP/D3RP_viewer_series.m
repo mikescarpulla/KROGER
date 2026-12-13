@@ -9,7 +9,8 @@ function [x_um, values] = D3RP_viewer_series(quantity_key, item_indices, D3RP_so
 %   time_index    output time (index into D3RP_sol.t)
 %   x_axis        'x' (material coordinate, um; the original front surface
 %                 is 0) or 'depth' (below the current front surface, um)
-% Currents and fluxes are given at the faces between the nodes.
+% Currents and fluxes are given at the faces between the nodes.  For
+% 'leakage' (vs time) x_um holds the output times (s) instead of positions.
 P = D3RP_sol.prof(time_index);
 isDepth = strcmp(x_axis, 'depth');
 x_nodes = P.x_um(:);
@@ -46,6 +47,11 @@ switch quantity_key
     case 'gross_rates'
         x_um = x_nodes;
         values = rates.gross{time_index}(:, item_indices);
+    case 'leakage'
+        leakage = D3RP_sol.schottky_leakage;
+        columns = [leakage.J(:) leakage.J_over(:) leakage.J_tunnel(:) leakage.J_closed_form(:)];
+        x_um = leakage.t(:);
+        values = columns(:, item_indices);
     otherwise
         error('D3RP_viewer_series: unknown quantity %s', quantity_key)
 end
