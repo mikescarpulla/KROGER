@@ -51,7 +51,7 @@ switch quantity_key
         item_names = {};
         hasLeakage = isfield(D3RP_sol, 'schottky_leakage');
         if hasLeakage
-            item_names = {'thermionic + WKB tunneling (computed barrier)', 'over the barrier (thermionic)', 'through the barrier (tunneling)', 'Li-Jena-Xing closed form (surface field)'};
+            item_names = {'thermionic + WKB tunneling (computed barrier)', 'over the barrier (thermionic)', 'through the barrier (tunneling)', 'field emission (from below the metal Fermi level)', 'closed form (surface field): Li-Jena-Xing TE-TFE, Murphy-Good FE above its limit', 'Murphy-Good field emission alone (surface field)'};
         end
     otherwise
         error('D3RP_viewer_items: unknown quantity %s', quantity_key)

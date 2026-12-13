@@ -49,7 +49,16 @@ switch quantity_key
         values = rates.gross{time_index}(:, item_indices);
     case 'leakage'
         leakage = D3RP_sol.schottky_leakage;
-        columns = [leakage.J(:) leakage.J_over(:) leakage.J_tunnel(:) leakage.J_closed_form(:)];
+        % runs saved before field emission was split out have no J_FE or J_closed_form_FE
+        J_FE = nan(numel(leakage.t), 1);
+        if isfield(leakage, 'J_FE')
+            J_FE = leakage.J_FE(:);
+        end
+        J_closed_form_FE = nan(numel(leakage.t), 1);
+        if isfield(leakage, 'J_closed_form_FE')
+            J_closed_form_FE = leakage.J_closed_form_FE(:);
+        end
+        columns = [leakage.J(:) leakage.J_over(:) leakage.J_tunnel(:) J_FE leakage.J_closed_form(:) J_closed_form_FE];
         x_um = leakage.t(:);
         values = columns(:, item_indices);
     otherwise
