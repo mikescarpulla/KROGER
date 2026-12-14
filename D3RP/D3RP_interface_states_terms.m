@@ -1,0 +1,164 @@
+function out = D3RP_interface_states_terms(interface, y, nv, J, phi, c, dcdw, del, ddel, rho_c, model, conditions, ts, needJac)
+% Rates of the interface states (D3RP_interface_states_build.m) at the
+% current iterate: residual rows of the state unknowns, (a0*n + H)/dt -
+% production, the carriers' losses (Ns x J, to add to their balances), the
+% sheet charge of every node (1 x J, units of e per cm^2) and the Jacobian
+% triplets (global 1-based indices).
+% Python: pykroger.d3rp.interface_states (interface_terms).
+kT = conditions.kB*conditions.T_anneal;
+c0 = conditions.solver.c_shift;
+nU = interface.n_unknowns;
+Ns = model.Ns;
+z = y(nv*J + (1:nU));
+z = z(:);
+dndz = exp(z);
+n = max(dndz - c0, 0);
+a = interface.t_upper;
+b = interface.t_lower;
+node = interface.t_node;
+A = n(a);
+B = n(b);
+production = zeros(nU, 1);
+gross = zeros(nU, 1);
+colZ = nv*J + (1:nU)';
+
+% carriers
+m = interface.m_transition;
+s = interface.m_species;
+j = node(m);
+sgn = interface.m_sign;
+coefficient = interface.m_coefficient;
+icar = model.icar(:);
+carrierOfSpecies = zeros(Ns, 1);
+carrierOfSpecies(icar) = 1:numel(icar);
+k = carrierOfSpecies(s);
+% density of the carrier with its Fermi level at the level: ln c1 =
+% ln N + sgn (Ec - d - E_k)/kBT - delta (independent of phi)
+carrierIndex = sub2ind([Ns, J], s, j);
+lnN = model.lnN(:);
+carrierSign = model.car_sgn(:);
+carrierLevel = model.car_E(:);
+lnc1 = lnN(s) + carrierSign(k).*(interface.Ec - interface.t_depth(m) - carrierLevel(k))/kT - del(carrierIndex);
+c1 = exp(lnc1);
+carrier = c(carrierIndex);
+isElectron = sgn < 0;
+% electron-like: R = coef (c A - c1 B), A loses; hole-like: R = coef (c B - c1 A), A gains
+take = B(m);
+take(isElectron) = A(m(isElectron));
+give = A(m);
+give(isElectron) = B(m(isElectron));
+forward = coefficient.*carrier.*take;
+backward = coefficient.*c1.*give;
+R = forward - backward;
+signA = ones(numel(m), 1);
+signA(isElectron) = -1;
+production = production + accumarray(a(m), signA.*R, [nU, 1]);
+production = production + accumarray(b(m), -signA.*R, [nU, 1]);
+gross = gross + accumarray(a(m), forward + backward, [nU, 1]);
+gross = gross + accumarray(b(m), forward + backward, [nU, 1]);
+carrierLoss = accumarray([s, j], R, [Ns, J]);
+
+% the metal (left contact)
+tM = find(interface.t_metal > 0);
+if ~isempty(tM)
+    phiNodes = phi(:);
+    x = (interface.metal_EF_eV - (interface.Ec - interface.t_depth(tM)) + kT*phiNodes(node(tM)))/kT;
+    % occupied (lower state) share in equilibrium with the metal
+    share = local_expit(x);
+    rate = interface.t_metal(tM);
+    RMetal = rate.*(A(tM).*share - B(tM).*(1 - share));
+    production = production + accumarray(a(tM), -RMetal, [nU, 1]);
+    production = production + accumarray(b(tM), RMetal, [nU, 1]);
+    grossMetal = rate.*(A(tM).*share + B(tM).*(1 - share));
+    gross = gross + accumarray(a(tM), grossMetal, [nU, 1]);
+    gross = gross + accumarray(b(tM), grossMetal, [nU, 1]);
+end
+
+if isfield(ts, 'H_interface')
+    H = ts.H_interface(:);
+else
+    H = -n;
+end
+a0 = ts.a0;
+dt = ts.dt;
+out = struct();
+out.n = n;
+out.F = (a0*n + H)/dt - production;
+out.scale = 1./(a0*dndz/dt + gross + 1e-300);
+out.carrier_loss = carrierLoss;
+out.charge = D3RP_interface_states_charge(interface, n, J);
+out.rows = [];
+out.cols = [];
+out.values = [];
+if ~needJac
+    return
+end
+
+% time derivative
+rows = colZ;
+cols = colZ;
+values = a0*dndz/dt;
+% carrier captures: dR/d(carrier w), dR/d(z of take), dR/d(z of give)
+colCarrier = 1 + s + nv*(j - 1);
+dRdw = coefficient.*take.*dcdw(carrierIndex) + backward.*ddel(carrierIndex).*rho_c(carrierIndex);
+takeIndex = b(m);
+takeIndex(isElectron) = a(m(isElectron));
+giveIndex = a(m);
+giveIndex(isElectron) = b(m(isElectron));
+dRdTake = coefficient.*carrier.*dndz(takeIndex);
+dRdGive = -coefficient.*c1.*dndz(giveIndex);
+% production of a: -R (electron-like) or +R (hole-like); of b: the opposite
+unknownRows = {a(m), b(m)};
+unknownSigns = {signA, -signA};
+derivativeCols = {colCarrier, nv*J + takeIndex, nv*J + giveIndex};
+derivatives = {dRdw, dRdTake, dRdGive};
+for u = 1:2
+    row = nv*J + unknownRows{u};
+    for d = 1:3
+        rows = [rows; row];
+        cols = [cols; derivativeCols{d}];
+        values = [values; -unknownSigns{u}.*derivatives{d}];
+    end
+end
+% carrier rows: + R (the loss), rows of the carrier at node j
+for d = 1:3
+    rows = [rows; colCarrier];
+    cols = [cols; derivativeCols{d}];
+    values = [values; derivatives{d}];
+end
+% the metal: dR_m/dA, dR_m/dB, dR_m/dphi
+if ~isempty(tM)
+    dshare = share.*(1 - share);
+    dRmdA = rate.*share.*dndz(a(tM));
+    dRmdB = -rate.*(1 - share).*dndz(b(tM));
+    dRmdphi = rate.*(A(tM) + B(tM)).*dshare;
+    metalRows = {a(tM), b(tM)};
+    metalSigns = [-1, 1];
+    metalCols = {nv*J + a(tM), nv*J + b(tM), 1 + nv*(node(tM) - 1)};
+    metalDerivatives = {dRmdA, dRmdB, dRmdphi};
+    for u = 1:2
+        row = nv*J + metalRows{u};
+        for d = 1:3
+            rows = [rows; row];
+            cols = [cols; metalCols{d}];
+            values = [values; -metalSigns(u)*metalDerivatives{d}];
+        end
+    end
+end
+% Poisson rows: -e * sum q n at the node
+rows = [rows; 1 + nv*(interface.u_node - 1)];
+cols = [cols; colZ];
+values = [values; -conditions.q*interface.u_charge.*dndz];
+out.rows = rows;
+out.cols = cols;
+out.values = values;
+end
+
+function out = local_expit(x)
+% 1/(1 + exp(-x)) without overflow
+out = zeros(size(x));
+positive = x >= 0;
+out(positive) = 1./(1 + exp(-x(positive)));
+ex = exp(x(~positive));
+out(~positive) = ex./(1 + ex);
+end

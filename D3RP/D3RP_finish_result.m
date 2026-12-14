@@ -1,7 +1,7 @@
 function D3RP_sol = D3RP_finish_result(D3RP_sol, sol, conditions, defects, setup, symmetric, bcL, bcR)
 % Initial state, surface conditions and solver statistics of a run of
 % KROGER.D3RP1D or KROGER.D3RP1D_TD (computed results, stored once here);
-% prints the summary.
+% prints the summary, and runs the post-run solution checks.
 D3RP_sol.E_ref = setup.E_ref;
 D3RP_sol.c_bulk_init = setup.cbulk;
 D3RP_sol.c_bulk_T_init = setup.c_bulk_T_init;
@@ -50,4 +50,8 @@ for k = 1:numel(conditions.fixed_element_names)
 end
 % Schottky reverse leakage of every stored profile (post-processing)
 D3RP_sol = D3RP_schottky_leakage_result(D3RP_sol, conditions);
+% post-run solution checks: a pass/fail table in D3RP_sol.checks, printed
+% (D3RP_solution_check_run.m)
+D3RP_sol.checks = D3RP_solution_check_run(D3RP_sol, setup.model, conditions, defects, bcL, bcR);
+fprintf('%s\n', D3RP_solution_check_format(D3RP_sol.checks));
 end

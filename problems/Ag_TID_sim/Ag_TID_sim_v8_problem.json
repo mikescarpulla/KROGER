@@ -72,7 +72,8 @@
     "mesh_h0_nm": 0.1,
     "mesh_ratio": 1.1,
     "mesh_hmax_um": 0.02,
-    "symmetry_flag": "Off"
+    "symmetry_flag": "Off",
+    "device_area_cm2": 1
   },
   "layers": [
     {
@@ -124,7 +125,8 @@
       "add_at_start": [],
       "bias_times_s": [0, 1],
       "bias_voltages_V": [0, -100],
-      "bias_dV_max": 0.5
+      "bias_dV_max": 0.5,
+      "bias_series_resistance_ohm": 0
     },
     {
       "name": "ion strike at -100 V",
@@ -161,7 +163,8 @@
       },
       "bias_times_s": 0,
       "bias_voltages_V": -100,
-      "bias_dV_max": 0.5
+      "bias_dV_max": 0.5,
+      "bias_series_resistance_ohm": 0
     }
   ]
 }

@@ -73,7 +73,8 @@ uicontrol(panel, 'Style', 'text', 'String', 'y from', 'HorizontalAlignment', 'le
 y_min_edit = uicontrol(panel, 'Style', 'edit', 'String', '', 'TooltipString', limits_tip, 'Units', 'normalized', 'Position', [0.24 0.235 0.30 0.035], 'Callback', @on_redraw);
 uicontrol(panel, 'Style', 'text', 'String', 'to', 'HorizontalAlignment', 'center', 'Units', 'normalized', 'Position', [0.55 0.24 0.10 0.03]);
 y_max_edit = uicontrol(panel, 'Style', 'edit', 'String', '', 'TooltipString', limits_tip, 'Units', 'normalized', 'Position', [0.66 0.235 0.31 0.035], 'Callback', @on_redraw);
-uicontrol(panel, 'Style', 'pushbutton', 'String', 'Save image...', 'TooltipString', 'Save the plot shown as .png, .jpg, .tif, .pdf, .eps, .svg or .fig', 'Units', 'normalized', 'Position', [0.03 0.19 0.94 0.04], 'Callback', @on_save_image);
+uicontrol(panel, 'Style', 'pushbutton', 'String', 'Save image...', 'TooltipString', 'Save the plot shown as .png, .jpg, .tif, .pdf, .eps, .svg or .fig', 'Units', 'normalized', 'Position', [0.03 0.19 0.46 0.04], 'Callback', @on_save_image);
+uicontrol(panel, 'Style', 'pushbutton', 'String', 'Post-run checks', 'TooltipString', 'Show the pass/fail table of the post-run solution checks of the run shown', 'Units', 'normalized', 'Position', [0.51 0.19 0.46 0.04], 'Callback', @on_show_checks);
 
 uicontrol(panel, 'Style', 'text', 'String', 'Animation over the output times', 'FontWeight', 'bold', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.03 0.155 0.94 0.03]);
 uicontrol(panel, 'Style', 'text', 'String', 'frames per second', 'HorizontalAlignment', 'left', 'Units', 'normalized', 'Position', [0.03 0.12 0.50 0.03]);
@@ -126,6 +127,22 @@ end
         saved.rxns = rxns;
         save(fullfile(folder, file), '-struct', 'saved', '-v7');
         set_status(['Saved ' file]);
+    end
+
+    function on_show_checks(~, ~)
+        if isempty(D3RP_sol)
+            set_status('No results loaded.');
+            return
+        end
+        hasChecks = isfield(D3RP_sol, 'checks') && ~isempty(D3RP_sol.checks);
+        if ~hasChecks
+            set_status('This run holds no post-run checks.');
+            return
+        end
+        report = D3RP_solution_check_format(D3RP_sol.checks);
+        lines = regexp(report, '\n', 'split');
+        checks_figure = figure('Name', ['Post-run checks: ' source_name], 'NumberTitle', 'off', 'MenuBar', 'none', 'ToolBar', 'none');
+        uicontrol(checks_figure, 'Style', 'edit', 'Max', 2, 'Min', 0, 'Enable', 'inactive', 'HorizontalAlignment', 'left', 'FontName', 'FixedWidth', 'String', lines, 'Units', 'normalized', 'Position', [0.01 0.01 0.98 0.98]);
     end
 
     function on_quantity(~, ~)

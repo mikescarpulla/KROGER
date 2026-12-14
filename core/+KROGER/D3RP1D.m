@@ -1,4 +1,4 @@
-function D3RP_sol = D3RP1D(conditions, defects, rxns, precips)
+function D3RP_sol = D3RP1D(conditions, defects, rxns, precips, run_options)
 % KROGER.D3RP1D - defect drift-diffusion-reaction-Poisson in 1D.  Runs one
 % isothermal anneal of a wafer:
 %   1) builds the model (species + reaction network from rxns) at T_anneal;
@@ -32,6 +32,13 @@ function D3RP_sol = D3RP1D(conditions, defects, rxns, precips)
 %                    the floating wafer then develops its photovoltage
 % The result also holds the currents of every species (D3RP_postprocess.m).
 % With an applied bias, see KROGER.D3RP1D_TD.
+% run_options (optional struct, may be []): how the run treats the pre-run
+% problem check (D3RP_problem_check.m), which runs first:
+%   accept_warnings  go on after warnings without asking (default false)
+%   check_problem    run the check (default true)
+%   ask              function handle replacing input() (tests)
+% Errors of the check stop the run with every problem listed; warnings are
+% printed and the user is asked whether to go on (D3RP_problem_check_decide.m).
 %
 % The inputs conditions, defects and rxns are not modified and are not
 % copied into the result.  D3RP_sol holds computed results only;
@@ -44,6 +51,14 @@ if exist('D3RP_transient', 'file') ~= 2
 end
 if nargin < 4
     precips = [];
+end
+if nargin < 5 || isempty(run_options)
+    run_options = struct();
+end
+checksProblem = ~isfield(run_options, 'check_problem') || run_options.check_problem;
+if checksProblem
+    report = D3RP_problem_check(conditions, defects, rxns, 'D3RP1D');
+    D3RP_problem_check_decide(report, 'D3RP1D', run_options);
 end
 setup = D3RP_build_model(conditions, defects, rxns, precips);
 model = setup.model;

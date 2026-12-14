@@ -1,4 +1,4 @@
-function [Y0, info] = D3RP_initial_profile(model, conditions, mesh, cbulk, E_ref, bcL, bcR, layer_bulk)
+function [Y0, info] = D3RP_initial_profile(model, conditions, mesh, cbulk, E_ref, bcL, bcR, layer_bulk, interface)
 % Initial state at t = 0 for the isothermal anneal.
 % Every defect family keeps its (uniform) bulk total, but its chargestates,
 % the carriers and the STH are put in electronic quasi-equilibrium with a
@@ -12,6 +12,8 @@ function [Y0, info] = D3RP_initial_profile(model, conditions, mesh, cbulk, E_ref
 % Layered wafer (layer_bulk from D3RP_initial_bulk.m, mesh.layer_weights and
 % mesh.fixed_charge from D3RP_mesh.m): each family total is that of the
 % layers in each control volume, and the fixed doping is part of the charge.
+% Interface states (interface, D3RP_interface_states_build.m, optional):
+% their equilibrium sheet charge is part of the charge of their nodes.
 kT = conditions.kB*conditions.T_anneal;
 J = mesh.J;
 Ns = model.Ns;
@@ -27,6 +29,7 @@ if hasLayers
         Cfam(f, :) = sum(layer_bulk.c(model.fam_members{f}, :), 1)*mesh.layer_weights;
     end
 end
+hasInterface = nargin > 8 && ~isempty(interface);
 fixedCharge = zeros(1, J);
 if isfield(mesh, 'fixed_charge')
     fixedCharge = mesh.fixed_charge;
@@ -66,6 +69,11 @@ for it = 1:400
     dmain(1:J-1) = dmain(1:J-1) + epsV./h;
     dmain(2:J) = dmain(2:J) + epsV./h;
     dmain = dmain - e*V.*drho;
+    if hasInterface
+        [states, dstates] = D3RP_interface_states_equilibrium(interface, phi, E_ref, kT);
+        F = F - e*D3RP_interface_states_charge(interface, states, J);
+        dmain = dmain - e*D3RP_interface_states_charge(interface, dstates, J);
+    end
     dlow = -epsV./h;
     dup = -epsV./h;
     F(dirRow) = 0;

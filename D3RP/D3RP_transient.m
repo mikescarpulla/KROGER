@@ -2,7 +2,9 @@ function sol = D3RP_transient(model, conditions, defects, mesh, bcL, bcR, Y0, dr
 % Isothermal time integration of the coupled drift-diffusion-reaction-
 % Poisson system of KROGER.D3RP1D and KROGER.D3RP1D_TD.
 % drives (optional struct): bias (D3RP_bias_settings.m, or empty), light
-% (D3RP_light_settings.m, or empty) and vR0 (initial vR, units of kBT).
+% (D3RP_light_settings.m, or empty) and vR0 (initial vR, units of kBT);
+% optional interface (the interface states, D3RP_interface_states_build.m)
+% with Z0, their starting shifted-log sheet densities ln(n + c0).
 %  - variable-step BDF2 (BDF1 for the first step, after a mesh change, or
 %    after repeated Newton failures)
 %  - damped Newton iterations on (psi/kBT, ln c) with a sparse direct solver
@@ -34,11 +36,29 @@ function sol = D3RP_transient(model, conditions, defects, mesh, bcL, bcR, Y0, dr
 %    change light.dfactor_max
 %  - after a step (jump) of the voltage or the light the BDF history is
 %    restarted (BDF1, no extrapolation across the jump)
+%  - option conditions.solver.current_step_control (default false): the
+%    terminal current controls the step too, its local error being the
+%    difference from its extrapolation over the accepted steps since the last
+%    history restart, scaled by rtol*(|J| + current_atol_A_cm2)
+%  - tunneling feedback (conditions.schottky_tunneling_feedback, full wafer):
+%    the electrons that tunnel through the left Schottky barrier enter the
+%    electron balance at their exit points (D3RP_schottky_tunneling_source.m);
+%    the energy floor of that source is found from the accepted state at the
+%    start of each step and held fixed during it, and the tunneled electrons'
+%    face current is part of the total current; the currents then hold
+%    J_tunneling (the net tunneling current, -e times the electrons from the
+%    metal), J_tunneling_forward (its metal-to-semiconductor part alone) and
+%    J_tunneling_left (its share at the first face), and J_faces J_tunneling
 if nargin < 8
     drives = struct('bias', [], 'light', [], 'vR0', 0);
 end
 hasBias = ~isempty(drives.bias);
 hasLight = ~isempty(drives.light);
+hasInterface = isfield(drives, 'interface') && ~isempty(drives.interface);
+interface = [];
+if hasInterface
+    interface = drives.interface;
+end
 sv = conditions.solver;
 Ns = model.Ns;
 nv = Ns + 1;
@@ -60,6 +80,12 @@ c0 = conditions.solver.c_shift;
 wmin = log(c0);
 Y0(2:end, :) = log(exp(Y0(2:end, :)) + c0);
 y = Y0(:);
+if hasInterface
+    if mesh.symmetric
+        error('D3RP_transient: interface states need the full wafer (no symmetry)')
+    end
+    y = [y; drives.Z0(:)];
+end
 if floating
     y = [y; drives.vR0];
 end
@@ -104,9 +130,23 @@ for ks = 1:numel(tStops)
 end
 iStop = 1;
 
-[th_hist, yh_hist, ch_hist, Dh_hist, Dfaces_hist] = local_reset_history(0, y, model, conditions, mesh, bcL, bcR);
+[th_hist, yh_hist, ch_hist, Dh_hist, Dfaces_hist, ih_hist] = local_reset_history(0, y, model, conditions, mesh, bcL, bcR, interface);
+% terminal current of each history point (NaN where unknown: at a restart)
+Jh_hist = NaN;
+currentControl = isfield(sv, 'current_step_control') && logical(sv.current_step_control);
+currentAtol = 1e-12;
+if isfield(sv, 'current_atol_A_cm2')
+    currentAtol = sv.current_atol_A_cm2;
+end
+% tunneling feedback: the metal Fermi level of the left contact (E_ref of the
+% bands' scale: the left contact is the potential reference)
+tunnelingFeedback = floating && isfield(conditions, 'schottky_tunneling_feedback') && logical(conditions.schottky_tunneling_feedback);
+if tunnelingFeedback
+    metalEF = bcL.EFs - kT*bcL.phi;
+end
 % currents: per accepted step at the outer faces; per face at the output times
 stepCurrents = zeros(0, 7 + 6*Ns);
+stepTunneling = zeros(0, 3);
 % particles carried through the first and last face, integrated with the BDF
 % formula of the steps (so that they balance the content changes exactly)
 transfer_hist = zeros(2*Ns, 1);
@@ -174,7 +214,7 @@ stats = zeros(0, 5);
 tic0 = tic;
 while t < t_end*(1 - 1e-12)
     J = mesh.J;
-    [isU, isPhi, noErr, N] = local_index_sets(model, mesh, bcL, bcR);
+    [isU, isPhi, noErr, N] = local_index_sets(model, mesh, bcL, bcR, interface);
     nextOut = tStops(iStop);
     dt = min(dt, sv.dt_max);
     if hasBias
@@ -205,14 +245,20 @@ while t < t_end*(1 - 1e-12)
         a2 = w^2/(1 + w);
         H = a1*ch_hist{end} + a2*ch_hist{end-1};
         HD = a1*Dh_hist(end) + a2*Dh_hist(end-1);
+        H_interface = a1*ih_hist{end} + a2*ih_hist{end-1};
         p = 2;
     else
         a0 = 1;
         H = -ch_hist{end};
         HD = -Dh_hist(end);
+        H_interface = -ih_hist{end};
         p = 1;
     end
     ts = struct('a0', a0, 'dt', dt, 'H', H, 'HD', HD);
+    if hasInterface
+        ts.interface = interface;
+        ts.H_interface = H_interface;
+    end
     tn = t + dt;
     if hitOut
         tn = nextOut;
@@ -223,6 +269,9 @@ while t < t_end*(1 - 1e-12)
     if hasLight
         ts.generation = D3RP_light_cell_generation(conditions, mesh, tn);
         ts.generation_species = generationSpecies;
+    end
+    if tunnelingFeedback
+        ts.tunneling = struct('metal_EF_eV', metalEF, 'floor_eV', local_tunneling_floor(yh_hist{end}, model, conditions, mesh, metalEF));
     end
     if nh >= 3
         yp = local_lagrange(th_hist(end-2:end), yh_hist(end-2:end), tn);
@@ -406,6 +455,22 @@ while t < t_end*(1 - 1e-12)
         end
     end
 
+    % currents of the step: conduction e*q_i*Flux_i at every face and
+    % the displacement current d(eps*E)/dt with the BDF formula of the step
+    % (with the same formula in the species balances the total is the same
+    % at every face)
+    if useBDF2
+        J_displacement = (a0*auxa.D_faces + a1*Dfaces_hist{end} + a2*Dfaces_hist{end-1})/dt;
+    else
+        J_displacement = (auxa.D_faces - Dfaces_hist{end})/dt;
+    end
+    J_species = e*q.*auxa.Flux;
+    J_total = sum(J_species, 1) + J_displacement;
+    if tunnelingFeedback
+        J_total = J_total + auxa.tunneling.face_current;
+    end
+    J_mean = mean(J_total);
+
     % local error estimate
     if efac > 0
         ev = (ynew - yp)*efac;
@@ -417,6 +482,10 @@ while t < t_end*(1 - 1e-12)
     else
         errn = 0;
     end
+    % option: the terminal current controls the step too
+    if currentControl
+        errn = max(errn, local_current_error(th_hist, Jh_hist, tn, dt, J_mean, sv.rtol, currentAtol));
+    end
     if errn > 1
         nrej = nrej + 1;
         fac = max(0.2, 0.9*errn^(-1/(p + 1)));
@@ -424,24 +493,16 @@ while t < t_end*(1 - 1e-12)
         continue
     end
 
-    % currents of the accepted step: conduction e*q_i*Flux_i at every face and
-    % the displacement current d(eps*E)/dt with the BDF formula of the step
-    % (with the same formula in the species balances the total is the same
-    % at every face)
-    if useBDF2
-        J_displacement = (a0*auxa.D_faces + a1*Dfaces_hist{end} + a2*Dfaces_hist{end-1})/dt;
-    else
-        J_displacement = (auxa.D_faces - Dfaces_hist{end})/dt;
-    end
-    J_species = e*q.*auxa.Flux;
-    J_total = sum(J_species, 1) + J_displacement;
-    J_mean = mean(J_total);
     J_scale = max(auxa.gross_current + abs(J_displacement));
     vRNow = 0;
     if floating
         vRNow = ynew(end);
     end
     faceFlux = [auxa.Flux(:, 1); auxa.Flux(:, end)];
+    if tunnelingFeedback
+        % the tunneled electrons that cross the first face
+        faceFlux(model.ie) = faceFlux(model.ie) + auxa.tunneling.first_face_flux;
+    end
     if useBDF2
         transferNew = (dt*faceFlux - a1*transfer_hist(:, end) - a2*transfer_hist(:, end-1))/a0;
     else
@@ -452,6 +513,9 @@ while t < t_end*(1 - 1e-12)
         V_applied = D3RP_bias_voltage(conditions, tn);
     end
     stepCurrents(end+1, :) = [tn, V_applied, vRNow*kT, J_mean, max(abs(J_total - J_mean))/max(J_scale, 1e-300), J_displacement(1), J_displacement(end), J_species(:, 1)', J_species(:, end)', auxa.Flux(:, 1)', auxa.Flux(:, end)', transferNew'];
+    if tunnelingFeedback
+        stepTunneling(end+1, :) = [-auxa.tunneling.J_net_A_cm2, -auxa.tunneling.J_forward_A_cm2, auxa.tunneling.face_current(1)];
+    end
 
     % accept the step
     consecFail = 0;
@@ -462,17 +526,25 @@ while t < t_end*(1 - 1e-12)
     th_hist = [th_hist t];
     yh_hist{end+1} = y;
     ch_hist{end+1} = auxa.c;
+    if hasInterface
+        ih_hist{end+1} = auxa.interface_n;
+    else
+        ih_hist{end+1} = zeros(0, 1);
+    end
     Dh_hist = [Dh_hist auxa.D1];
     Dfaces_hist{end+1} = auxa.D_faces;
     transfer_hist = [transfer_hist transferNew];
+    Jh_hist = [Jh_hist J_mean];
     tooMany = numel(th_hist) > 3;
     if tooMany
         th_hist = th_hist(end-2:end);
         yh_hist = yh_hist(end-2:end);
         ch_hist = ch_hist(end-2:end);
+        ih_hist = ih_hist(end-2:end);
         Dh_hist = Dh_hist(end-2:end);
         Dfaces_hist = Dfaces_hist(end-2:end);
         transfer_hist = transfer_hist(:, end-2:end);
+        Jh_hist = Jh_hist(end-2:end);
     end
     stats(end+1, :) = [t dt it errn p];
     if sv.verbose > 1
@@ -604,7 +676,8 @@ while t < t_end*(1 - 1e-12)
         end
     end
     if meshChanged
-        [th_hist, yh_hist, ch_hist, Dh_hist, Dfaces_hist] = local_reset_history(t, y, model, conditions, mesh, bcL, bcR);
+        [th_hist, yh_hist, ch_hist, Dh_hist, Dfaces_hist, ih_hist] = local_reset_history(t, y, model, conditions, mesh, bcL, bcR, interface);
+        Jh_hist = NaN;
         transfer_hist = transfer_hist(:, end);
         GRes_hist = GRes_hist(:, end);
         GIns = GIns + local_growth_deficit(y, model, mesh, dmG, c0) - GDefBefore;
@@ -623,6 +696,9 @@ while t < t_end*(1 - 1e-12)
             J_faces{iout} = struct('J_species', NaN(Ns, mesh.J - 1), 'J_displacement', NaN(1, mesh.J - 1), 'flux', NaN(Ns, mesh.J - 1));
         else
             J_faces{iout} = struct('J_species', J_species, 'J_displacement', J_displacement, 'flux', auxa.Flux);
+            if tunnelingFeedback
+                J_faces{iout}.J_tunneling = auxa.tunneling.face_current;
+            end
         end
         dd_out(:, iout) = [GRes_L/neffL; GRes_R/neffR];
         EFs_out(iout) = bcL.EFs;
@@ -654,7 +730,8 @@ while t < t_end*(1 - 1e-12)
     % (BDF1, no extrapolation across the jump) with a small step
     atJump = reachedStop && any(abs(jumpTimes - t) <= 1e-12*max(t, 1e-30));
     if atJump
-        [th_hist, yh_hist, ch_hist, Dh_hist, Dfaces_hist] = local_reset_history(t, y, model, conditions, mesh, bcL, bcR);
+        [th_hist, yh_hist, ch_hist, Dh_hist, Dfaces_hist, ih_hist] = local_reset_history(t, y, model, conditions, mesh, bcL, bcR, interface);
+        Jh_hist = NaN;
         transfer_hist = transfer_hist(:, end);
         GRes_hist = GRes_hist(:, end);
         dt = sv.dt0;
@@ -678,6 +755,11 @@ sol.currents.flux_left = columns(:, 7 + 2*Ns + (1:Ns));
 sol.currents.flux_right = columns(:, 7 + 3*Ns + (1:Ns));
 sol.currents.transferred_left = columns(:, 7 + 4*Ns + (1:Ns));
 sol.currents.transferred_right = columns(:, 7 + 5*Ns + (1:Ns));
+if tunnelingFeedback
+    sol.currents.J_tunneling = stepTunneling(:, 1);
+    sol.currents.J_tunneling_forward = stepTunneling(:, 2);
+    sol.currents.J_tunneling_left = stepTunneling(:, 3);
+end
 sol.J_faces = J_faces;
 sol.surface_growth_cm = dd_out;
 sol.EFs_left_t = EFs_out;
@@ -693,18 +775,21 @@ sol.n_positivity_retries = nPosRetry;
 sol.n_factorizations = nFact;
 sol.step_stats = stats;
 sol.wall_time = toc(tic0);
+sol.interface = interface;
 end
 
 
-function [isU, isPhi, noErr, N] = local_index_sets(model, mesh, bcL, bcR)
+function [isU, isPhi, noErr, N] = local_index_sets(model, mesh, bcL, bcR, interface)
 nv = model.Ns + 1;
 J = mesh.J;
 isU = true(nv, J);
 isU(1, :) = false;
 noErr = false(nv, J);
-% a free surface Fermi level (phi_1) is a dynamic unknown with error control
+% a free surface Fermi level (phi_1), or phi_1 behind an interfacial layer,
+% is a dynamic unknown with error control
 isEFFree = isfield(bcL, 'EF_free') && bcL.EF_free;
-noErr(1, 1) = ~isEFFree;
+phiFree = isEFFree || (~isempty(interface) && ~isempty(interface.layer));
+noErr(1, 1) = ~phiFree;
 noErr(2:end, 1) = bcL.type == 1;
 hasRight = ~mesh.symmetric;
 if hasRight
@@ -713,6 +798,11 @@ if hasRight
 end
 isU = isU(:);
 noErr = noErr(:);
+if ~isempty(interface)
+    % interface states: shifted-log sheet densities, with error control
+    isU = [isU; true(interface.n_unknowns, 1)];
+    noErr = [noErr; false(interface.n_unknowns, 1)];
+end
 if hasRight
     isU = [isU; false];
     noErr = [noErr; false];
@@ -722,14 +812,21 @@ N = numel(isU);
 end
 
 
-function [th, yh, ch, Dh, Dfaces] = local_reset_history(t, y, model, conditions, mesh, bcL, bcR)
+function [th, yh, ch, Dh, Dfaces, ih] = local_reset_history(t, y, model, conditions, mesh, bcL, bcR, interface)
 ts0 = struct('a0', 1, 'dt', 1, 'H', zeros(model.Ns, mesh.J), 'HD', 0);
+if ~isempty(interface)
+    ts0.interface = interface;
+end
 [~, ~, aux] = D3RP_assemble(y, model, conditions, mesh, bcL, bcR, ts0, false);
 th = t;
 yh = {y};
 ch = {aux.c};
 Dh = aux.D1;
 Dfaces = {aux.D_faces};
+ih = {zeros(0, 1)};
+if ~isempty(interface)
+    ih = {aux.interface_n};
+end
 end
 
 
@@ -886,6 +983,27 @@ end
 end
 
 
+function floorEnergy = local_tunneling_floor(y, model, conditions, mesh, metalEF)
+% energy floor of the tunneling source for one time step, from the accepted
+% state y at its start (ts.tunneling.floor_eV)
+nv = model.Ns + 1;
+J = mesh.J;
+Y = reshape(y(1:nv*J), nv, J);
+phi = Y(1, :);
+c = max(exp(Y(2:end, :)) - conditions.solver.c_shift, 0);
+lnc = log(max(c, 1e-300));
+icar = model.icar;
+deltaCarriers = carrier_degeneracy(lnc(icar, :) - model.lnN(icar), model.car_is_band, model.car_degen, conditions);
+ie = model.ie;
+electron = find(icar == ie, 1);
+kT = conditions.kB*conditions.T_anneal;
+barrier = model.bands.Ec - metalEF - kT*phi;
+EFn = model.car_E(electron) - kT*phi + model.car_sgn(electron)*kT*(lnc(ie, :) - model.lnN(ie) + deltaCarriers(electron, :)) - metalEF;
+source = D3RP_schottky_tunneling_source((mesh.x - mesh.x(1))*1e7, barrier, EFn, conditions.T_anneal, conditions, [], false);
+floorEnergy = source.floor_eV;
+end
+
+
 function yp = local_lagrange(tt, yy, tn)
 n = numel(tt);
 yp = zeros(size(yy{1}));
@@ -898,4 +1016,32 @@ for a = 1:n
     end
     yp = yp + La*yy{a};
 end
+end
+
+
+function err = local_current_error(th_hist, Jh_hist, tn, dt, J_new, rtol, atol)
+% Local error of the terminal current (option current_step_control): the
+% step's current against its extrapolation from the accepted steps since the
+% last history restart (at most three, the same rule as the unknowns), scaled
+% by rtol*(|J| + current_atol_A_cm2).  Zero while fewer than two currents are
+% known.
+n = numel(th_hist);
+first = max(1, n - 2);
+times = th_hist(first:n);
+currents = Jh_hist(first:n);
+known = isfinite(currents);
+times = times(known);
+currents = currents(known);
+nKnown = numel(times);
+if nKnown < 2
+    err = 0;
+    return
+end
+J_predicted = local_lagrange(times, num2cell(currents), tn);
+if nKnown == 3
+    errorFactor = dt/(tn - times(1));
+else
+    errorFactor = 0.5*dt/(tn - times(1));
+end
+err = abs(J_new - J_predicted)*errorFactor/(rtol*(abs(J_new) + atol));
 end

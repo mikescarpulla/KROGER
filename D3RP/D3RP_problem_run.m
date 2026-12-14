@@ -1,4 +1,4 @@
-function [results, stage_conditions, defects, rxns] = D3RP_problem_run(problem, folder, save_prefix)
+function [results, stage_conditions, defects, rxns] = D3RP_problem_run(problem, folder, save_prefix, run_options)
 % Runs a D3RP problem definition: its stages one after the other with
 % KROGER.D3RP1D_TD, each starting from the last profile of the one before
 % (the first from the initial state of the conditions: the initial bulk of
@@ -24,6 +24,12 @@ function [results, stage_conditions, defects, rxns] = D3RP_problem_run(problem, 
 % Returns the results of the stages (cell, one D3RP_sol each, times from the
 % start of the stage; results{k}.stage_start_s is its start on the problem's
 % clock), the conditions of every stage, and the databases.
+% Before any stage runs, the problem is checked (D3RP_problem_check_files.m,
+% then every stage with D3RP_problem_check_stages.m): errors stop the run with
+% every problem listed, warnings are printed and the user is asked whether to
+% go on (D3RP_problem_check_decide.m).  run_options (optional struct):
+%   accept_warnings  go on after warnings without asking (default false)
+%   ask              function handle replacing input() (tests)
 if ischar(problem) || isstring(problem)
     [problem, folder] = D3RP_problem_load(char(problem));
 end
@@ -33,11 +39,18 @@ end
 if nargin < 3
     save_prefix = '';
 end
+if nargin < 4 || isempty(run_options)
+    run_options = struct();
+end
 hasSolver = isfield(problem, 'solver') && ~isempty(problem.solver);
 if hasSolver && ~strcmp(problem.solver, 'D3RP1D_TD')
     error('D3RP_problem_run: problem.solver must be D3RP1D_TD (the stages are runs of KROGER.D3RP1D_TD)')
 end
+D3RP_problem_check_decide(D3RP_problem_check_files(problem, folder), 'D3RP_problem_run', run_options);
 [conditions, defects, rxns] = D3RP_problem_conditions(problem, folder);
+D3RP_problem_check_decide(D3RP_problem_check_stages(problem, conditions, defects, rxns), 'D3RP_problem_run', run_options);
+stage_options = run_options;
+stage_options.check_problem = false;
 stages = problem.stages;
 if isstruct(stages)
     stages = num2cell(stages);
@@ -62,7 +75,7 @@ for k = 1:nstages
         end
         start = local_add(start, stage.add_at_start, stage_conditions{k});
     end
-    result = KROGER.D3RP1D_TD(stage_conditions{k}, defects, rxns, start);
+    result = KROGER.D3RP1D_TD(stage_conditions{k}, defects, rxns, start, [], stage_options);
     result.stage_start_s = stage_start;
     result.stage_name = stage_name;
     results{k} = result;
@@ -98,6 +111,8 @@ inside = (x >= x_from - 1e-9) & (x <= x_to + 1e-9);
 numCarriers = numel(conditions.carrier_names);
 velocity_left = D3RP_surface_carrier_velocity(conditions, 'left', numCarriers);
 velocity_right = D3RP_surface_carrier_velocity(conditions, 'right', numCarriers);
+thermionicLeft = D3RP_thermionic_contact_carriers(conditions, 'left');
+thermionicRight = D3RP_thermionic_contact_carriers(conditions, 'right');
 for k = 1:numel(species)
     index = find(strcmp(start.names, species{k}));
     if isempty(index)
@@ -106,10 +121,11 @@ for k = 1:numel(species)
     nodes = inside;
     carrier = find(strcmp(conditions.carrier_names, species{k}));
     if ~isempty(carrier)
-        if isinf(velocity_left(carrier))
+        % a Dirichlet contact node keeps its value (a thermionic contact is Robin)
+        if isinf(velocity_left(carrier)) && ~thermionicLeft(carrier)
             nodes(1) = false;
         end
-        if isinf(velocity_right(carrier))
+        if isinf(velocity_right(carrier)) && ~thermionicRight(carrier)
             nodes(end) = false;
         end
     end

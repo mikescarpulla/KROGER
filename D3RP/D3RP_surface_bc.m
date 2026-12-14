@@ -21,7 +21,14 @@ function bc = D3RP_surface_bc(model, conditions, defects, side, E_ref, EF_bulk)
 %   bc.type(i): 0 = no flux, 1 = Dirichlet (surface equilibrium), 2 = Robin;
 %               mobile electronic carriers are Dirichlet unless
 %               conditions.carrier_surface_velocity_<side>_cm_s gives them a
-%               finite surface recombination velocity (Robin)
+%               finite surface recombination velocity (Robin); with
+%               conditions.schottky_thermionic_emission_contact the band
+%               carriers of a Schottky contact are Robin with their
+%               Richardson velocity (D3RP_thermionic_contact_setup.m)
+%   bc.image_force_charge(i), bc.image_force_coefficient_eV: the charge of
+%               the species with a thermionic contact (0 for the others) and
+%               the coefficient of their image-force lowering, applied in
+%               D3RP_assemble.m (D3RP_image_force_factor.m)
 %   bc.c(i)   : surface-equilibrium concentration (cm^-3)
 %   bc.v(i)   : surface exchange velocity (cm/s) for Robin species
 %   bc.phi    : electrostatic potential psi/kBT at the surface
@@ -84,8 +91,14 @@ bc.v = zeros(Ns, 1);
 useRobin = strcmp(conditions.surface_exchange_flag, 'Robin');
 % electronic carriers: mobile ones (band carriers, hopping polarons) are in
 % equilibrium with the pinned surface Fermi level; immobile ones get no flux
-ccar = carrier_concentrations(EFs, kT, b.Ec, b.Ev, b.Nc, b.Nv, conditions);
+[ccar, carrierInfo] = carrier_concentrations(EFs, kT, b.Ec, b.Ev, b.Nc, b.Nv, conditions);
 velocity = D3RP_surface_carrier_velocity(conditions, side, numel(ccar));
+% thermionic-emission contact (D3RP_thermionic_contact_setup.m): the band
+% carriers of a Schottky contact get their Richardson velocity, raised by the
+% image-force lowering in D3RP_assemble.m
+[thermionicVelocity, imageForceCharge, imageForceCoefficient] = D3RP_thermionic_contact_setup(conditions, side, carrierInfo, model);
+derived = ~isnan(thermionicVelocity);
+velocity(derived) = thermionicVelocity(derived);
 for i = 1:Ns
     isCar = model.carrier(i) > 0;
     if isCar
@@ -125,6 +138,8 @@ if hasSiteExclusion && any(exchanging)
     cExcluded = D3RP_site_exclusion_surface(model.site_exclusion, lncDilute, exchanging);
     bc.c(exchanging) = cExcluded(exchanging);
 end
+bc.image_force_charge = imageForceCharge.*(bc.type == 2);
+bc.image_force_coefficient_eV = imageForceCoefficient;
 bc.EFs = EFs;
 bc.phi = (EFs - E_ref)/kT;
 bc.mu = mu;

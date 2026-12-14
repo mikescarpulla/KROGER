@@ -23,6 +23,9 @@ function out = D3RP_postprocess(sol, model, conditions, defects)
 %                     J_total, flux ((J-1) x Ns particle fluxes, cm^-2 s^-1)
 %                     at the faces between the nodes (BDF formula of the
 %                     accepted step; NaN at t = 0 and after a mesh change)
+%   prof(k).J_tunneling  with conditions.schottky_tunneling_feedback: the
+%                     current of the tunneled electrons at the faces (A/cm^2,
+%                     along +x), part of J_total
 % Labels: names (columns of prof.C), fam_names (columns of prof.Cfam);
 % with precipitates also precips_index (columns of prof.C holding the size
 % cells) and precips_size_grid (core/precips_size_grid.m) for size
@@ -93,6 +96,9 @@ out.sigma_R = zeros(1, nt);
 out.Q_total = zeros(1, nt);
 out.element_totals = zeros(nel, nt);
 out.vR = zeros(1, nt);
+% tunneling feedback: every profile gets J_tunneling (NaN where the faces have
+% no step, as J_species)
+hasTunnelingFaces = any(cellfun(@(faces) isfield(faces, 'J_tunneling'), sol.J_faces));
 for k = 1:nt
     x = sol.Xc{k};
     J = numel(x);
@@ -158,6 +164,13 @@ for k = 1:nt
     P.J_species = faces.J_species';
     P.J_displacement = faces.J_displacement';
     P.J_total = sum(P.J_species, 2) + P.J_displacement;
+    if hasTunnelingFaces
+        P.J_tunneling = NaN(numel(P.J_displacement), 1);
+        if isfield(faces, 'J_tunneling')
+            P.J_tunneling = faces.J_tunneling(:);
+        end
+        P.J_total = P.J_total + P.J_tunneling;
+    end
     P.flux = faces.flux';
     out.prof(k) = P;
     rho = model.q'*c;

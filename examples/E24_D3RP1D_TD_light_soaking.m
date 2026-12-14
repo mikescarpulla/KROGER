@@ -12,7 +12,7 @@
 % 2) measure with the donors frozen (conditions.frozen_species_names): light
 %    J-V sweep (Voc, Jsc, fill factor) and dark C-V at 100 kHz
 %    (Mott-Schottky);
-% 3) light soak at open circuit (series resistance 1e40 ohm cm^2) for 1e3 s:
+% 3) light soak at open circuit (series resistance 1e40 ohm on 1 cm^2) for 1e3 s:
 %    the photovoltage lowers the band bending and the donors move back
 %    toward the left contact;
 % 4) measure again.
@@ -35,6 +35,9 @@ absorption = 1e4;
 frozen = {'M_{i}^{+1}', 'M_{i}^{0}'};
 parameters = D3RP_hypothetical_AB_parameters();
 [conditions, defects, rxns] = D3RP_hypothetical_AB_setup(parameters);
+% the external circuit of the D3RP1D_TD runs: no series resistance, a 1 cm2 device
+conditions.bias_series_resistance_ohm = 0;
+conditions.device_area_cm2 = 1;
 conditions.t_out = logspace(-12, 5, 18);
 evalc('equilibrium = KROGER.D3RP1D(conditions, defects, rxns);');
 q = conditions.q;
@@ -53,7 +56,7 @@ openCircuit = lit;
 openCircuit.frozen_species_names = frozen;
 openCircuit.bias_times_s = 0;
 openCircuit.bias_voltages_V = 0;
-openCircuit.bias_series_resistance_ohm_cm2 = 1e40;
+openCircuit.bias_series_resistance_ohm = 1e40;
 openCircuit.t_out = logspace(-12, -3, 10);
 evalc('frozenOpen = KROGER.D3RP1D_TD(openCircuit, defects, rxns, equilibrium);');
 
@@ -75,7 +78,7 @@ fprintf('3) light soak at open circuit for 1e3 s (donors mobile)\n');
 soak = lit;
 soak.bias_times_s = 0;
 soak.bias_voltages_V = 0;
-soak.bias_series_resistance_ohm_cm2 = 1e40;
+soak.bias_series_resistance_ohm = 1e40;
 soak.t_out = logspace(-12, 3, 31);
 evalc('soaked = KROGER.D3RP1D_TD(soak, defects, rxns, equilibrium);');
 fprintf('   open-circuit voltage: %+.4f V at %.0e s, %+.4f V after %.0e s\n', soaked.vR(2), soaked.t(2), soaked.vR(end), soaked.t(end));

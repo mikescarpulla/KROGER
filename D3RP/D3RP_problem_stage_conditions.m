@@ -16,8 +16,21 @@ for k = 1:numel(names)
         end
         stage_conditions.(field) = value;
     elseif ~any(strcmp({'name', 'output_times_s', 'add_at_start'}, field))
-        error('D3RP_problem_stage_conditions: stage field %s is not a time-dependent condition (D3RP_problem_sections.m)', field)
+        error('D3RP_problem_stage_conditions: stage field %s is not a time-dependent condition; %s', field, field_place(sections, field))
     end
 end
 stage_conditions.t_out = reshape(stage.output_times_s, 1, []);
+end
+
+function place = field_place(sections, field)
+% Where a field that a stage cannot set belongs, for the error message
+% (same words as pyKROGER problem.py).
+place = 'it is not a field of a problem file';
+section_names = {'material', 'kinetics', 'boundary_conditions', 'initial_conditions', 'mesh'};
+for k = 1:numel(section_names)
+    if any(strcmp(sections.(section_names{k}), field))
+        place = sprintf('it belongs in the %s section', section_names{k});
+        return
+    end
+end
 end

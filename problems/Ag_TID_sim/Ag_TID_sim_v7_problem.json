@@ -1,7 +1,7 @@
 {
   "format": "KROGER D3RP problem 1",
   "name": "Ag_TID_sim_v7",
-  "description": "Ag_TID_sim_v6 with the STH1 level 0.69 eV above Ev, band holes leaving the Schottky contact at 10 cm/s, the ion pairs added from 1 um below the contact, Schottky reverse leakage (thermionic + WKB tunneling) at every output, 0.1 nm contact cells and outputs every 30 s to 1 h: immobile STH1, Schottky-contact velocities 1e7 (e-), 10 (h+) and 0 cm/s (STH1), self-trapping at 1e12 s^-1, STH1 + e- at sigma = 1e-21 cm2; beta-Ga2O3 Schottky diode (7 um at 1e16 cm^-3 on 2 um at 5e18 cm^-3, 300 K) ramped to -100 V in 1 s and struck at t = 1 s by a heavy ion (5e18 cm^-3 electron-hole pairs from 1 to 9 um), then held at -100 V to t = 1e6 s",
+  "description": "Ag_TID_sim_v6 with the STH1 level 0.69 eV above Ev, band holes leaving the Schottky contact at 10 cm/s, the ion pairs added from 10 nm below the contact, Schottky reverse leakage (thermionic + WKB tunneling) at every output, 0.1 nm contact cells and outputs every 30 s to 1 h: immobile STH1, Schottky-contact velocities 1e7 (e-), 10 (h+) and 0 cm/s (STH1), self-trapping at 1e12 s^-1, STH1 + e- at sigma = 1e-21 cm2; beta-Ga2O3 Schottky diode (7 um at 1e16 cm^-3 on 2 um at 5e18 cm^-3, 300 K) ramped to -100 V in 1 s and struck at t = 1 s by a heavy ion (5e18 cm^-3 electron-hole pairs from 0.01 to 9 um), then held at -100 V to t = 1e6 s",
   "solver": "D3RP1D_TD",
   "defects_file": "Ag_TID_sim_defects.json",
   "rxns_file": "Ag_TID_sim_v3_rxns.json",
@@ -72,7 +72,8 @@
     "mesh_h0_nm": 0.1,
     "mesh_ratio": 1.1,
     "mesh_hmax_um": 0.02,
-    "symmetry_flag": "Off"
+    "symmetry_flag": "Off",
+    "device_area_cm2": 1
   },
   "layers": [
     {
@@ -124,7 +125,8 @@
       "add_at_start": [],
       "bias_times_s": [0, 1],
       "bias_voltages_V": [0, -100],
-      "bias_dV_max": 0.5
+      "bias_dV_max": 0.5,
+      "bias_series_resistance_ohm": 0
     },
     {
       "name": "ion strike at -100 V",
@@ -156,12 +158,13 @@
       "add_at_start": {
         "species": ["e^{-}", "h^{+}"],
         "concentrations_cm3": [5e+18, 5e+18],
-        "x_from_um": 1,
+        "x_from_um": 0.01,
         "x_to_um": 9
       },
       "bias_times_s": 0,
       "bias_voltages_V": -100,
-      "bias_dV_max": 0.5
+      "bias_dV_max": 0.5,
+      "bias_series_resistance_ohm": 0
     }
   ]
 }
