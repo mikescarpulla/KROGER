@@ -48,6 +48,12 @@ function report = D3RP_problem_check(conditions, defects, rxns, solver, start, r
 % Interface defects (conditions.interface_defects,
 % D3RP_problem_check_interface_defects.m): bad entries are errors, an unknown
 % entry field is a warning.
+% Trap-assisted tunneling and field enhancement
+% (schottky_trap_tunneling_*, trap_field_enhancement_*,
+% D3RP_problem_check_trap_tunneling.m): bad reaction names or forms, missing
+% masses, no Schottky barrier at the left contact and bad depth or coupling
+% are errors; a first contact cell coarser than a quarter of the depth is a
+% warning.
 % pyKROGER: pykroger.d3rp.problem_check.check_conditions (same messages).
 if nargin < 5
     start = [];
@@ -70,6 +76,7 @@ report = local_check_current_step_control(conditions, report);
 report = local_check_tunneling_feedback(conditions, solver, report);
 report = local_check_velocity_saturation(conditions, limits, report);
 report = D3RP_problem_check_interface_defects(conditions, solver, report);
+report = D3RP_problem_check_trap_tunneling(conditions, rxns, solver, report);
 report = local_check_reaction_modes(rxns, report);
 report = local_check_warnings(conditions, start, limits, report);
 end
@@ -481,6 +488,18 @@ if D3RP_problem_check_present(conditions, 'T_anneal')
     temperature = conditions.T_anneal(1);
 end
 kT = conditions.kB*temperature;
+% traps that exchange electrons with the metal need nodes within their depth
+trapTunnelingMinNodes = 4;
+if ~isempty(D3RP_reaction_name_list(conditions, 'schottky_trap_tunneling_reactions'))
+    depth = 20;
+    if D3RP_problem_check_present(conditions, 'schottky_trap_tunneling_depth_nm')
+        depth = double(conditions.schottky_trap_tunneling_depth_nm(1));
+    end
+    firstCell = local_first_cell_nm(conditions, start);
+    if depth > 0 && firstCell > depth/trapTunnelingMinNodes
+        report.warnings{end+1} = sprintf('the first cell at the Schottky contact is %.3g nm, so fewer than %d nodes lie within the %g nm where traps exchange electrons with the metal (schottky_trap_tunneling_reactions): make mesh_h0_nm smaller', firstCell, trapTunnelingMinNodes, depth);
+    end
+end
 % contact cells and the barrier, when the Schottky leakage is computed
 computesLeakage = isfield(conditions, 'schottky_tunneling_mass') && strcmp(D3RP_problem_check_reference(conditions, 'left'), 'Ec');
 if computesLeakage

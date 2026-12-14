@@ -40,7 +40,7 @@ end
 function value = local_shape(name, value)
 % JSON lists come back as columns; the conditions vectors are rows, and lists
 % of text are cells (a single text in a list field stays a cell)
-textListFields = {'carrier_names', 'carrier_kind', 'carrier_band_ref', 'fixed_element_names', 'kinetic_defect_list', 'frozen_species_names', 'EFs_ref'};
+textListFields = {'carrier_names', 'carrier_kind', 'carrier_band_ref', 'fixed_element_names', 'kinetic_defect_list', 'frozen_species_names', 'EFs_ref', 'schottky_trap_tunneling_reactions', 'trap_field_enhancement_reactions'};
 isTextList = any(strcmp(textListFields, name));
 if isTextList && ischar(value) && ~strcmp(name, 'EFs_ref')
     value = {value};

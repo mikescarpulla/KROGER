@@ -26,6 +26,9 @@ function out = D3RP_postprocess(sol, model, conditions, defects)
 %   prof(k).J_tunneling  with conditions.schottky_tunneling_feedback: the
 %                     current of the tunneled electrons at the faces (A/cm^2,
 %                     along +x), part of J_total
+%   prof(k).J_trap_tunneling  with conditions.schottky_trap_tunneling_reactions:
+%                     the current of the electrons from the metal into the
+%                     traps at the faces (A/cm^2, along +x), part of J_total
 % Labels: names (columns of prof.C), fam_names (columns of prof.Cfam);
 % with precipitates also precips_index (columns of prof.C holding the size
 % cells) and precips_size_grid (core/precips_size_grid.m) for size
@@ -99,6 +102,7 @@ out.vR = zeros(1, nt);
 % tunneling feedback: every profile gets J_tunneling (NaN where the faces have
 % no step, as J_species)
 hasTunnelingFaces = any(cellfun(@(faces) isfield(faces, 'J_tunneling'), sol.J_faces));
+hasTrapFaces = any(cellfun(@(faces) isfield(faces, 'J_trap_tunneling'), sol.J_faces));
 for k = 1:nt
     x = sol.Xc{k};
     J = numel(x);
@@ -170,6 +174,14 @@ for k = 1:nt
             P.J_tunneling = faces.J_tunneling(:);
         end
         P.J_total = P.J_total + P.J_tunneling;
+    end
+    if hasTrapFaces
+        % trap-assisted tunneling: the electrons from the metal into the traps
+        P.J_trap_tunneling = NaN(numel(P.J_displacement), 1);
+        if isfield(faces, 'J_trap_tunneling')
+            P.J_trap_tunneling = faces.J_trap_tunneling(:);
+        end
+        P.J_total = P.J_total + P.J_trap_tunneling;
     end
     P.flux = faces.flux';
     out.prof(k) = P;

@@ -54,6 +54,17 @@ function [F, Jm, aux] = D3RP_assemble(y, model, conditions, mesh, bcL, bcR, ts, 
 % contact the first Poisson row is Gauss's law across the layer,
 % ... + (eps_i*kBT/delta)*(phi_1 - phi_metal) = 0, phi_1 is solved and the
 % contact species' surface densities follow phi_1.
+% Trap-assisted tunneling (ts.trap_tunneling: metal_EF_eV and setup,
+% conditions.schottky_trap_tunneling_*, D3RP_trap_tunneling_terms.m): traps
+% within the depth exchange electrons with the metal at rate R (metal ->
+% trap), a loss of the empty trap and a gain of the filled one at their
+% node; the electrons cross the faces between the contact and the node, so
+% -e times their flux at the first face is part of the total current, and
+% the Jacobian holds the dense block of the trap rows and the phi of the
+% nodes within the depth.  Field enhancement (ts.field_enhancement,
+% conditions.trap_field_enhancement_reactions, D3RP_field_enhancement_factor.m):
+% the forward and backward rates of the chosen reactions times 1 + Gamma(F)
+% at each node (Hurkx), with the derivatives through the field at the node.
 %
 % Free surface Fermi level (conditions.EFs_ref = 'equilibrium', bcL.EF_free,
 % symmetric half wafer): phi_1 is the unknown surface Fermi level, EFs =
@@ -69,7 +80,8 @@ function [F, Jm, aux] = D3RP_assemble(y, model, conditions, mesh, bcL, bcR, ts, 
 %      ts.noscale = true returns the unscaled residual and Jacobian;
 %      optional ts.bias (V_over_kT, R_over_kT), ts.generation and
 %      ts.generation_species; optional ts.tunneling (metal_EF_eV, floor_eV);
-%      optional ts.interface and ts.H_interface (interface states).
+%      optional ts.interface and ts.H_interface (interface states);
+%      optional ts.trap_tunneling and ts.field_enhancement.
 Ns = model.Ns;
 nv = Ns + 1;
 J = mesh.J;
@@ -172,6 +184,21 @@ G = Dh.*(dBp.*cL + dBm.*cR);
 rx = model.rx;
 hasMedR = rx.nmed > 0;
 [Ef, Eb, rate, Rp, gross, sR] = kinetic_reaction_rates(rx, c, lnc, del(icar, :));
+% field enhancement of chosen capture reactions (Hurkx): both directions
+% times 1 + Gamma(F) at the node
+hasEnhancement = isfield(ts, 'field_enhancement') && ~isempty(ts.field_enhancement);
+if hasEnhancement
+    enhancement = ts.field_enhancement;
+    [enhancementFactor, denhancementDleft, denhancementDright, fieldLeft, fieldRight] = D3RP_field_enhancement_factor(enhancement, phi, mesh.x, conditions);
+    enhanced = enhancement.reactions;
+    % the rates without the factor
+    enhancedRate = rate(enhanced, :);
+    Ef(enhanced, :) = Ef(enhanced, :).*enhancementFactor;
+    Eb(enhanced, :) = Eb(enhanced, :).*enhancementFactor;
+    rate = Ef - Eb;
+    Rp = rx.S*rate;
+    gross = rx.Sabs*(Ef + Eb);
+end
 
 %% precipitates (core/precips_rates.m, model from core/precips_attach.m), node by node:
 %% nucleation, growth and dissolution with the local monomers and carriers;
@@ -239,6 +266,20 @@ if hasTunneling
     tunnelingNodes = tunnelingSource.num_nodes;
     Fs(ie, 1:tunnelingNodes) = Fs(ie, 1:tunnelingNodes) - tunnelingSource.generation';
 end
+% trap-assisted tunneling: traps within the depth exchange electrons with the metal
+hasTrapTunneling = isfield(ts, 'trap_tunneling') && ~isempty(ts.trap_tunneling);
+if hasTrapTunneling
+    trapSetup = ts.trap_tunneling.setup;
+    trapNodes = trapSetup.num_nodes;
+    trapElectron = find(icar == model.ie, 1);
+    trapBarrier = model.car_E(trapElectron) - ts.trap_tunneling.metal_EF_eV - kT*phi;
+    trapTerms = D3RP_trap_tunneling_terms(trapSetup, (mesh.x - mesh.x(1))*1e7, trapBarrier, c(trapSetup.trap, 1:trapNodes), c(trapSetup.filled, 1:trapNodes), V(1:trapNodes), conditions.T_anneal, conditions, needJac);
+    trapPerArea = trapTerms.rate.*V(1:trapNodes);
+    for k = 1:numel(trapSetup.reactions)
+        Fs(trapSetup.trap(k), 1:trapNodes) = Fs(trapSetup.trap(k), 1:trapNodes) + trapPerArea(k, :);
+        Fs(trapSetup.filled(k), 1:trapNodes) = Fs(trapSetup.filled(k), 1:trapNodes) - trapPerArea(k, :);
+    end
+end
 % interface states: capture and emission at their nodes (sheet rates)
 if hasInterface
     states = D3RP_interface_states_terms(interface, y, nv, J, phi, c, dcdw, del, ddel, rho_c, model, conditions, ts, needJac);
@@ -299,6 +340,12 @@ if hasGeneration
 end
 if hasTunneling
     scS(ie, 1:tunnelingNodes) = scS(ie, 1:tunnelingNodes) + abs(tunnelingSource.generation');
+end
+if hasTrapTunneling
+    for k = 1:numel(trapSetup.reactions)
+        scS(trapSetup.trap(k), 1:trapNodes) = scS(trapSetup.trap(k), 1:trapNodes) + abs(trapPerArea(k, :));
+        scS(trapSetup.filled(k), 1:trapNodes) = scS(trapSetup.filled(k), 1:trapNodes) + abs(trapPerArea(k, :));
+    end
 end
 % a thermionic contact row is dominated by its (lowered) emission term
 scaleL = robL & imageL;
@@ -363,6 +410,11 @@ if floating
         K = K - e*tunnelingSource.face_flux(1);
         scK = 1/(1/scK + e*abs(tunnelingSource.face_flux(1)));
     end
+    if hasTrapTunneling && ~isempty(trapTerms.face_flux)
+        % electrons from the metal into traps beyond the first face
+        K = K - e*trapTerms.face_flux(1);
+        scK = 1/(1/scK + e*abs(trapTerms.face_flux(1)));
+    end
     if biased
         resistanceOverKT = ts.bias.R_over_kT;
         K = vR - ts.bias.V_over_kT + resistanceOverKT*K;
@@ -402,6 +454,23 @@ if hasTunneling
     aux.tunneling.J_forward_A_cm2 = tunnelingSource.J_forward_A_cm2;
     aux.tunneling.floor_eV = tunnelingSource.floor_eV;
     aux.gross_current = aux.gross_current + abs(tunnelingFaceCurrent);
+end
+if hasTrapTunneling
+    % charge current of the electrons from the metal into traps at every face (A/cm2)
+    trapFaceCurrent = zeros(1, J - 1);
+    trapFaceCurrent(1:numel(trapTerms.face_flux)) = -e*trapTerms.face_flux';
+    trapFirstFaceFlux = 0;
+    if ~isempty(trapTerms.face_flux)
+        trapFirstFaceFlux = trapTerms.face_flux(1);
+    end
+    aux.trap_tunneling = struct();
+    aux.trap_tunneling.rate = trapTerms.rate;
+    aux.trap_tunneling.face_current = trapFaceCurrent;
+    aux.trap_tunneling.first_face_flux = trapFirstFaceFlux;
+    aux.trap_tunneling.J_A_cm2 = trapTerms.J_A_cm2;
+    aux.trap_tunneling.level_eV = trapTerms.level_eV;
+    aux.trap_tunneling.transmission = trapTerms.transmission;
+    aux.gross_current = aux.gross_current + abs(trapFaceCurrent);
 end
 if ~needJac
     Jm = [];
@@ -532,7 +601,20 @@ if hasMedR
     Vv = [Vv; vMt(:)];
 end
 
-% tunneling: dense block of the electron rows and the nodes within the depth
+% field enhancement: d Rp_i/d phi through 1 + Gamma(F),
+% S_ir * rate_r (without the factor) * dfactor/dphi of the node's neighbours
+if hasEnhancement
+    enhancedStoichiometry = rx.S(:, enhanced);
+    speciesRows = (2:nv)' + offs;
+    neighbourColumnsLeft = repmat(1 + nv*(fieldLeft - 1), Ns, 1);
+    neighbourColumnsRight = repmat(1 + nv*(fieldRight - 1), Ns, 1);
+    dRpLeft = full(enhancedStoichiometry*(enhancedRate.*denhancementDleft));
+    dRpRight = full(enhancedStoichiometry*(enhancedRate.*denhancementDright));
+    I = [I; speciesRows(:); speciesRows(:)];
+    Jc = [Jc; neighbourColumnsLeft(:); neighbourColumnsRight(:)];
+    volumeBySpecies = repmat(V, Ns, 1);
+    Vv = [Vv; -dRpLeft(:).*volumeBySpecies(:); -dRpRight(:).*volumeBySpecies(:)];
+end
 % (b = Ec - E_F(metal) - kT phi, E_Fn = car_E - kT phi + sgn kT (ln c - ln N + del))
 if hasTunneling
     nodes = 0:tunnelingNodes - 1;
@@ -548,6 +630,37 @@ if hasTunneling
     Vv = [Vv; -generationDphi(:); -generationDw(:)];
     fluxDphi = -kT*(tunnelingSource.dface_flux_db(1, :) + tunnelingSource.dface_flux_df(1, :));
     fluxDw = tunnelingSource.dface_flux_df(1, :).*dEFnDw;
+end
+
+% trap-assisted tunneling: trap rows at the nodes within the depth
+if hasTrapTunneling
+    trapNodeOffsets = nv*(0:trapNodes - 1);
+    trapCount = numel(trapSetup.reactions);
+    % d rate/d phi = -kT d rate/d b (reactions x m x m)
+    trapDrateDphi = -kT*trapTerms.drate_db;
+    trapPhiColumns = repmat(1 + trapNodeOffsets, trapNodes, 1);
+    trapVolume = V(1:trapNodes);
+    trapSpeciesList = {trapSetup.trap, trapSetup.filled};
+    trapSigns = [1, -1];
+    trapDrateDc = {trapTerms.drate_dtrap, trapTerms.drate_dfilled};
+    for k = 1:trapCount
+        dratePhi = reshape(trapDrateDphi(k, :, :), trapNodes, trapNodes);
+        for side = 1:2
+            species = trapSpeciesList{side}(k);
+            rowSign = trapSigns(side);
+            speciesRows = repmat((1 + species + trapNodeOffsets)', 1, trapNodes);
+            I = [I; speciesRows(:)];
+            Jc = [Jc; trapPhiColumns(:)];
+            Vv = [Vv; reshape(rowSign*dratePhi.*trapVolume', [], 1)];
+            for partnerSide = 1:2
+                partner = trapSpeciesList{partnerSide}(k);
+                drateDc = trapDrateDc{partnerSide}(k, :);
+                I = [I; (1 + species + trapNodeOffsets)'];
+                Jc = [Jc; (1 + partner + trapNodeOffsets)'];
+                Vv = [Vv; (rowSign*drateDc.*dcdw(partner, 1:trapNodes).*trapVolume)'];
+            end
+        end
+    end
 end
 
 % floating row and column
@@ -567,6 +680,20 @@ if floating
     if hasTunneling
         cK = [cK; (1 + nv*nodes)'; (1 + ie + nv*nodes)'];
         vK = [vK; -e*fluxDphi'; -e*fluxDw'];
+    end
+    if hasTrapTunneling && trapNodes > 1
+        % d(face_flux(1))/d: the nodes beyond the first face
+        beyond = 2:trapNodes;
+        beyondVolume = V(beyond);
+        trapFluxDphi = zeros(1, trapNodes);
+        for k = 1:trapCount
+            dratePhi = reshape(trapDrateDphi(k, beyond, :), numel(beyond), trapNodes);
+            trapFluxDphi = trapFluxDphi + beyondVolume*dratePhi;
+            cK = [cK; (1 + trapSetup.trap(k) + nv*(beyond - 1))'; (1 + trapSetup.filled(k) + nv*(beyond - 1))'];
+            vK = [vK; (-e*trapTerms.drate_dtrap(k, beyond).*dcdw(trapSetup.trap(k), beyond).*beyondVolume)'; (-e*trapTerms.drate_dfilled(k, beyond).*dcdw(trapSetup.filled(k), beyond).*beyondVolume)'];
+        end
+        cK = [cK; (1 + trapNodeOffsets)'];
+        vK = [vK; -e*trapFluxDphi'];
     end
     if biased
         cK = [cK; N];

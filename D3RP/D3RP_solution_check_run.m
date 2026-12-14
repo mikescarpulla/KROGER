@@ -266,6 +266,9 @@ currentLeft = sum(currents.J_species_left(end, :)) + currents.J_displacement_lef
 if isfield(currents, 'J_tunneling_left')
     currentLeft = currentLeft + currents.J_tunneling_left(end);
 end
+if isfield(currents, 'J_trap_tunneling_left')
+    currentLeft = currentLeft + currents.J_trap_tunneling_left(end);
+end
 currentRight = sum(currents.J_species_right(end, :)) + currents.J_displacement_right(end);
 detail = sprintf('A/cm2 at the end, first face %.3g, last face %.3g; smaller currents are not resolved', currentLeft, currentRight);
 rows(end+1) = local_row('face current gap', 'info', abs(currentLeft - currentRight), NaN, detail);

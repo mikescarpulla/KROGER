@@ -49,6 +49,15 @@ function sol = D3RP_transient(model, conditions, defects, mesh, bcL, bcR, Y0, dr
 %    J_tunneling (the net tunneling current, -e times the electrons from the
 %    metal), J_tunneling_forward (its metal-to-semiconductor part alone) and
 %    J_tunneling_left (its share at the first face), and J_faces J_tunneling
+%  - trap-assisted tunneling (conditions.schottky_trap_tunneling_reactions,
+%    full wafer, D3RP_trap_tunneling_terms.m): traps near the left contact
+%    exchange electrons with the metal; their face current is part of the
+%    total current, and the currents hold J_trap_tunneling (-e times the
+%    electrons from the metal into the traps) and J_trap_tunneling_left (its
+%    share at the first face), and J_faces J_trap_tunneling.  Field
+%    enhancement (conditions.trap_field_enhancement_reactions,
+%    D3RP_field_enhancement_factor.m) raises the rates of chosen capture
+%    reactions with the field (Hurkx)
 if nargin < 8
     drives = struct('bias', [], 'light', [], 'vR0', 0);
 end
@@ -141,9 +150,15 @@ end
 % tunneling feedback: the metal Fermi level of the left contact (E_ref of the
 % bands' scale: the left contact is the potential reference)
 tunnelingFeedback = floating && isfield(conditions, 'schottky_tunneling_feedback') && logical(conditions.schottky_tunneling_feedback);
-if tunnelingFeedback
+% trap-assisted tunneling (D3RP_trap_tunneling_setup.m): traps near the left
+% contact exchange electrons with the metal; field enhancement of chosen
+% capture reactions (D3RP_field_enhancement_setup.m)
+trapTunneling = floating && ~isempty(D3RP_trap_tunneling_setup(model, conditions, mesh));
+if tunnelingFeedback || trapTunneling
     metalEF = bcL.EFs - kT*bcL.phi;
 end
+fieldEnhancement = D3RP_field_enhancement_setup(model, conditions);
+stepTrapTunneling = zeros(0, 2);
 % currents: per accepted step at the outer faces; per face at the output times
 stepCurrents = zeros(0, 7 + 6*Ns);
 stepTunneling = zeros(0, 3);
@@ -269,6 +284,12 @@ while t < t_end*(1 - 1e-12)
     if hasLight
         ts.generation = D3RP_light_cell_generation(conditions, mesh, tn);
         ts.generation_species = generationSpecies;
+    end
+    if trapTunneling
+        ts.trap_tunneling = struct('metal_EF_eV', metalEF, 'setup', D3RP_trap_tunneling_setup(model, conditions, mesh));
+    end
+    if ~isempty(fieldEnhancement)
+        ts.field_enhancement = fieldEnhancement;
     end
     if tunnelingFeedback
         ts.tunneling = struct('metal_EF_eV', metalEF, 'floor_eV', local_tunneling_floor(yh_hist{end}, model, conditions, mesh, metalEF));
@@ -469,6 +490,9 @@ while t < t_end*(1 - 1e-12)
     if tunnelingFeedback
         J_total = J_total + auxa.tunneling.face_current;
     end
+    if trapTunneling
+        J_total = J_total + auxa.trap_tunneling.face_current;
+    end
     J_mean = mean(J_total);
 
     % local error estimate
@@ -503,6 +527,10 @@ while t < t_end*(1 - 1e-12)
         % the tunneled electrons that cross the first face
         faceFlux(model.ie) = faceFlux(model.ie) + auxa.tunneling.first_face_flux;
     end
+    if trapTunneling
+        % the electrons from the metal into traps beyond the first face
+        faceFlux(model.ie) = faceFlux(model.ie) + auxa.trap_tunneling.first_face_flux;
+    end
     if useBDF2
         transferNew = (dt*faceFlux - a1*transfer_hist(:, end) - a2*transfer_hist(:, end-1))/a0;
     else
@@ -515,6 +543,9 @@ while t < t_end*(1 - 1e-12)
     stepCurrents(end+1, :) = [tn, V_applied, vRNow*kT, J_mean, max(abs(J_total - J_mean))/max(J_scale, 1e-300), J_displacement(1), J_displacement(end), J_species(:, 1)', J_species(:, end)', auxa.Flux(:, 1)', auxa.Flux(:, end)', transferNew'];
     if tunnelingFeedback
         stepTunneling(end+1, :) = [-auxa.tunneling.J_net_A_cm2, -auxa.tunneling.J_forward_A_cm2, auxa.tunneling.face_current(1)];
+    end
+    if trapTunneling
+        stepTrapTunneling(end+1, :) = [auxa.trap_tunneling.J_A_cm2, auxa.trap_tunneling.face_current(1)];
     end
 
     % accept the step
@@ -699,6 +730,9 @@ while t < t_end*(1 - 1e-12)
             if tunnelingFeedback
                 J_faces{iout}.J_tunneling = auxa.tunneling.face_current;
             end
+            if trapTunneling
+                J_faces{iout}.J_trap_tunneling = auxa.trap_tunneling.face_current;
+            end
         end
         dd_out(:, iout) = [GRes_L/neffL; GRes_R/neffR];
         EFs_out(iout) = bcL.EFs;
@@ -759,6 +793,10 @@ if tunnelingFeedback
     sol.currents.J_tunneling = stepTunneling(:, 1);
     sol.currents.J_tunneling_forward = stepTunneling(:, 2);
     sol.currents.J_tunneling_left = stepTunneling(:, 3);
+end
+if trapTunneling
+    sol.currents.J_trap_tunneling = stepTrapTunneling(:, 1);
+    sol.currents.J_trap_tunneling_left = stepTrapTunneling(:, 2);
 end
 sol.J_faces = J_faces;
 sol.surface_growth_cm = dd_out;
