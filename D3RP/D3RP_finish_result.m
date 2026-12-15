@@ -49,7 +49,7 @@ for k = 1:numel(conditions.fixed_element_names)
     end
 end
 % Schottky reverse leakage of every stored profile (post-processing)
-D3RP_sol = D3RP_schottky_leakage_result(D3RP_sol, conditions);
+D3RP_sol = D3RP_schottky_leakage_result(D3RP_sol, conditions, setup.model);
 % post-run solution checks: a pass/fail table in D3RP_sol.checks, printed
 % (D3RP_solution_check_run.m)
 D3RP_sol.checks = D3RP_solution_check_run(D3RP_sol, setup.model, conditions, defects, bcL, bcR);

@@ -3,11 +3,14 @@ function report = D3RP_problem_check_trap_tunneling(conditions, rxns, solver, re
 % trap_field_enhancement_* (D3RP_trap_tunneling_setup.m,
 % D3RP_field_enhancement_setup.m), called by D3RP_problem_check.m.  Errors:
 % a name that is not a reaction of the rxns database, a metal-exchange
-% reaction that is not an electron capture X + e -> X-, a field-enhanced
+% reaction that is not an electron capture X + e -> X- (or, with
+% conditions.schottky_barriers, a hole capture X + h -> X+), a field-enhanced
 % reaction that is not the capture of a band carrier by a trap, a missing
 % tunneling mass of its carrier; with metal exchange, a missing
 % schottky_tunneling_mass or schottky_ifl_eps_r, no Schottky barrier at the
-% left contact, the symmetric half wafer, a depth that is not one positive
+% left contact (with conditions.schottky_barriers: a captured carrier with no
+% named barrier, and D3RP_problem_check_named_barriers.m for the barriers of
+% the captured carriers), the symmetric half wafer, a depth that is not one positive
 % number or a coupling that is not one number >= 0.
 % pyKROGER: pykroger.d3rp.problem_check (_check_trap_tunneling, same messages).
 electron = 'e^{-}';
@@ -16,7 +19,13 @@ trapNames = D3RP_reaction_name_list(conditions, 'schottky_trap_tunneling_reactio
 enhancedNames = D3RP_reaction_name_list(conditions, 'trap_field_enhancement_reactions');
 fields = {'schottky_trap_tunneling_reactions', 'trap_field_enhancement_reactions'};
 nameLists = {trapNames, enhancedNames};
-carrierLists = {{electron}, {electron, hole}};
+namedBarriers = isfield(conditions, 'schottky_barriers');
+trapCarriers = {electron};
+if namedBarriers
+    trapCarriers = {electron, hole};
+end
+carrierLists = {trapCarriers, {electron, hole}};
+usedCarriers = {};
 for f = 1:2
     field = fields{f};
     names = nameLists{f};
@@ -36,19 +45,29 @@ for f = 1:2
         if numel(reactants) ~= 2 || numel(products) ~= 1 || numel(band) ~= 1
             if isTrapField
                 kind = 'the capture of a band carrier by a trap (two reactants, one of them e^{-} or h^{+}, one product)';
+            elseif namedBarriers
+                kind = 'an electron capture X + e -> X- or a hole capture X + h -> X+ (two reactants, one of them e^{-} or h^{+}, one product)';
             else
                 kind = 'an electron capture X + e -> X- (two reactants, one of them e^{-}, one product)';
             end
             report.errors{end+1} = sprintf('conditions.%s: %s is not %s', field, name, kind);
             continue
         end
+        if ~isTrapField
+            if strcmp(band{1}, electron)
+                usedCarriers{end+1} = 'electron';
+            else
+                usedCarriers{end+1} = 'hole';
+            end
+        end
         if isTrapField
             hasElectronMass = local_positive_number(conditions, 'trap_field_enhancement_mass_electron') || local_positive_number(conditions, 'schottky_tunneling_mass');
             if strcmp(band{1}, electron) && ~hasElectronMass
                 report.errors{end+1} = sprintf('conditions.%s: %s captures electrons and needs trap_field_enhancement_mass_electron (or schottky_tunneling_mass), the tunneling mass / m0, one positive number', field, name);
             end
-            if strcmp(band{1}, hole) && ~local_positive_number(conditions, 'trap_field_enhancement_mass_hole')
-                report.errors{end+1} = sprintf('conditions.%s: %s captures holes and needs trap_field_enhancement_mass_hole, the hole tunneling mass / m0, one positive number', field, name);
+            hasHoleMass = local_positive_number(conditions, 'trap_field_enhancement_mass_hole') || local_positive_number(conditions, 'schottky_tunneling_mass_hole');
+            if strcmp(band{1}, hole) && ~hasHoleMass
+                report.errors{end+1} = sprintf('conditions.%s: %s captures holes and needs trap_field_enhancement_mass_hole (or schottky_tunneling_mass_hole), the hole tunneling mass / m0, one positive number', field, name);
             end
         end
     end
@@ -57,15 +76,33 @@ if isempty(trapNames)
     return
 end
 field = 'schottky_trap_tunneling_reactions';
-needed = {'schottky_tunneling_mass', 'schottky_ifl_eps_r'};
-meanings = {'the tunneling effective mass / m0', 'the relative permittivity of the image-force lowering'};
-for k = 1:numel(needed)
-    if ~local_positive_number(conditions, needed{k})
-        report.errors{end+1} = sprintf('%s needs conditions.%s (%s), one positive number', field, needed{k}, meanings{k});
+if namedBarriers
+    usedCarriers = sort(unique(usedCarriers));
+    covered = {};
+    names = D3RP_barrier_names(conditions);
+    for k = 1:numel(names)
+        [~, carrier, ok] = D3RP_barrier_parse_name(names{k});
+        if ok
+            covered{end+1} = carrier;
+        end
     end
-end
-if ~strcmp(D3RP_problem_check_reference(conditions, 'left'), 'Ec')
-    report.errors{end+1} = sprintf('%s needs a Schottky barrier at the left contact (EFs_ref Ec there): the traps exchange electrons with the left contact only', field);
+    for k = 1:numel(usedCarriers)
+        if ~any(strcmp(covered, usedCarriers{k}))
+            report.errors{end+1} = sprintf('%s: a reaction captures %ss but conditions.schottky_barriers names no %s barrier', field, usedCarriers{k}, usedCarriers{k});
+        end
+    end
+    report = D3RP_problem_check_named_barriers(conditions, field, false, report, usedCarriers);
+else
+    needed = {'schottky_tunneling_mass', 'schottky_ifl_eps_r'};
+    meanings = {'the tunneling effective mass / m0', 'the relative permittivity of the image-force lowering'};
+    for k = 1:numel(needed)
+        if ~local_positive_number(conditions, needed{k})
+            report.errors{end+1} = sprintf('%s needs conditions.%s (%s), one positive number', field, needed{k}, meanings{k});
+        end
+    end
+    if ~strcmp(D3RP_problem_check_reference(conditions, 'left'), 'Ec')
+        report.errors{end+1} = sprintf('%s needs a Schottky barrier at the left contact (EFs_ref Ec there): the traps exchange electrons with the left contact only (name others in schottky_barriers)', field);
+    end
 end
 isHalfWafer = isfield(conditions, 'symmetry_flag') && strcmp(conditions.symmetry_flag, 'On');
 if strcmp(solver, 'D3RP1D') && isHalfWafer

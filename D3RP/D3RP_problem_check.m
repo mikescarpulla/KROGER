@@ -74,6 +74,12 @@ report.warnings = [report.warnings, contactWarnings];
 report.notes = [report.notes, contactNotes];
 report = local_check_current_step_control(conditions, report);
 report = local_check_tunneling_feedback(conditions, solver, report);
+barrierProblems = D3RP_barrier_problems(conditions);
+for k = 1:numel(barrierProblems)
+    if ~any(strcmp(report.errors, barrierProblems{k}))
+        report.errors{end+1} = barrierProblems{k};
+    end
+end
 report = local_check_velocity_saturation(conditions, limits, report);
 report = D3RP_problem_check_interface_defects(conditions, solver, report);
 report = D3RP_problem_check_trap_tunneling(conditions, rxns, solver, report);
@@ -332,20 +338,24 @@ end
 if ~logical(value)
     return
 end
-needed = {'schottky_tunneling_mass', 'schottky_ifl_eps_r', 'schottky_richardson_A_cm2K2'};
-meanings = {'the tunneling effective mass / m0', 'the relative permittivity of the image-force lowering', 'the Richardson constant of the electrons, A/cm2/K2'};
-for k = 1:numel(needed)
-    number = [];
-    if isfield(conditions, needed{k}) && isnumeric(conditions.(needed{k}))
-        number = conditions.(needed{k});
+if isfield(conditions, 'schottky_barriers')
+    report = D3RP_problem_check_named_barriers(conditions, field, true, report);
+else
+    needed = {'schottky_tunneling_mass', 'schottky_ifl_eps_r', 'schottky_richardson_A_cm2K2'};
+    meanings = {'the tunneling effective mass / m0', 'the relative permittivity of the image-force lowering', 'the Richardson constant of the electrons, A/cm2/K2'};
+    for k = 1:numel(needed)
+        number = [];
+        if isfield(conditions, needed{k}) && isnumeric(conditions.(needed{k}))
+            number = conditions.(needed{k});
+        end
+        isPositive = numel(number) == 1 && isfinite(number) && number > 0;
+        if ~isPositive
+            report.errors{end+1} = sprintf('%s needs conditions.%s (%s), one positive number', field, needed{k}, meanings{k});
+        end
     end
-    isPositive = numel(number) == 1 && isfinite(number) && number > 0;
-    if ~isPositive
-        report.errors{end+1} = sprintf('%s needs conditions.%s (%s), one positive number', field, needed{k}, meanings{k});
+    if ~strcmp(D3RP_problem_check_reference(conditions, 'left'), 'Ec')
+        report.errors{end+1} = sprintf('%s needs a Schottky barrier at the left contact (EFs_ref Ec there): the tunneling is computed through the left contact only (name others in schottky_barriers)', field);
     end
-end
-if ~strcmp(D3RP_problem_check_reference(conditions, 'left'), 'Ec')
-    report.errors{end+1} = sprintf('%s needs a Schottky barrier at the left contact (EFs_ref Ec there): the tunneling is computed through the left contact only', field);
 end
 isHalfWafer = isfield(conditions, 'symmetry_flag') && strcmp(conditions.symmetry_flag, 'On');
 if strcmp(solver, 'D3RP1D') && isHalfWafer

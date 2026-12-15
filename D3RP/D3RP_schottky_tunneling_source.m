@@ -1,4 +1,4 @@
-function source = D3RP_schottky_tunneling_source(x_nm, barrier, EFn, T, conditions, floor_eV, need_derivatives)
+function source = D3RP_schottky_tunneling_source(x_nm, barrier, EFn, T, conditions, floor_eV, need_derivatives, constants)
 % The electrons that tunnel through the left Schottky barrier as a
 % generation term at their exit points (conditions.schottky_tunneling_feedback,
 % used by D3RP_assemble.m).  The current per energy is that of
@@ -29,19 +29,24 @@ function source = D3RP_schottky_tunneling_source(x_nm, barrier, EFn, T, conditio
 % and dface_flux_db, dface_flux_df (faces x nodes): derivatives with respect
 % to the barrier (b) and E_Fn (f) at the nodes, with the floor held fixed.
 % pyKROGER: pykroger.d3rp.schottky_tunneling.tunneling_source
+% constants (optional; D3RP_barrier_carrier_constants.m): the mass, eps_r
+% and Richardson constant of a barrier's carrier, in place of the electron
+% values of conditions.
 depth_nm = 200;
 num_energies = 200;
 sub_points = 8;
 floor_tolerance = 1e-9;
 deepest_eV = -20;
-charge = 1.602176634e-19;
-hbar = 1.054571817e-34;
-electron_mass = 9.1093837015e-31;
-eps0 = 8.8541878128e-12;
-boltzmann_eV = 8.617333262e-5;
-mass = conditions.schottky_tunneling_mass;
-eps_r = conditions.schottky_ifl_eps_r;
-richardson = conditions.schottky_richardson_A_cm2K2;
+si = D3RP_si_constants();
+charge = si.elementary_charge_C;
+hbar = si.reduced_planck_J_s;
+electron_mass = si.electron_mass_kg;
+eps0 = si.vacuum_permittivity_F_m;
+boltzmann_eV = si.boltzmann_eV_K;
+if nargin < 8
+    constants = [];
+end
+[mass, eps_r, richardson] = D3RP_barrier_constant_values(conditions, constants);
 kT = boltzmann_eV*T;
 x_nm = x_nm(:);
 barrier = barrier(:);

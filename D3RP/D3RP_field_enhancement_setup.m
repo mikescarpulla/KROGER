@@ -12,6 +12,8 @@ function setup = D3RP_field_enhancement_setup(model, conditions)
 %   mass       the tunneling mass / m0 of each reaction's carrier:
 %              trap_field_enhancement_mass_electron (default
 %              schottky_tunneling_mass) or trap_field_enhancement_mass_hole
+%              (default schottky_tunneling_mass_hole;
+%              D3RP_barrier_tunneling_mass.m)
 %   names      the reaction names
 % pyKROGER: pykroger.d3rp.trap_tunneling.field_enhancement_setup
 field = 'trap_field_enhancement_reactions';
@@ -25,8 +27,8 @@ ih = [];
 if isfield(model, 'ih')
     ih = model.ih;
 end
-massElectron = local_number(conditions, 'trap_field_enhancement_mass_electron', local_number(conditions, 'schottky_tunneling_mass', NaN));
-massHole = local_number(conditions, 'trap_field_enhancement_mass_hole', NaN);
+massElectron = D3RP_barrier_tunneling_mass(conditions, 'electron', 'trap_field_enhancement_mass_electron');
+massHole = D3RP_barrier_tunneling_mass(conditions, 'hole', 'trap_field_enhancement_mass_hole');
 kT = conditions.kB*conditions.T_anneal;
 bandCarriers = [ie, ih];
 count = numel(names);
@@ -60,12 +62,4 @@ setup.reactions = reactions;
 setup.depth_eV = depth;
 setup.mass = mass;
 setup.names = names;
-end
-
-
-function value = local_number(conditions, field, default)
-value = default;
-if isfield(conditions, field) && ~isempty(conditions.(field))
-    value = double(conditions.(field)(1));
-end
 end

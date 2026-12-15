@@ -270,6 +270,12 @@ if isfield(currents, 'J_trap_tunneling_left')
     currentLeft = currentLeft + currents.J_trap_tunneling_left(end);
 end
 currentRight = sum(currents.J_species_right(end, :)) + currents.J_displacement_right(end);
+if isfield(currents, 'J_tunneling_right')
+    currentRight = currentRight + currents.J_tunneling_right(end);
+end
+if isfield(currents, 'J_trap_tunneling_right')
+    currentRight = currentRight + currents.J_trap_tunneling_right(end);
+end
 detail = sprintf('A/cm2 at the end, first face %.3g, last face %.3g; smaller currents are not resolved', currentLeft, currentRight);
 rows(end+1) = local_row('face current gap', 'info', abs(currentLeft - currentRight), NaN, detail);
 V = currents.V_applied(:);
@@ -299,22 +305,51 @@ function rows = local_check_tunneling(D3RP_sol, tolerances)
 % tunneling current against the post-processed one
 % (D3RP_sol.schottky_leakage.J_tunnel) at the output times of low injection,
 % where the backflow is below tunneling_low_injection of the forward part.
+% With conditions.schottky_barriers: one row per barrier, against its entry
+% of D3RP_sol.schottky_leakage_barriers.
 rows = local_empty();
 hasCurrents = isfield(D3RP_sol, 'currents') && isfield(D3RP_sol.currents, 'J_tunneling');
 if ~hasCurrents
     return
 end
-name = 'tunneling: coupled vs post-processed';
-if ~isfield(D3RP_sol, 'schottky_leakage')
-    rows = local_row(name, 'not checked', NaN, NaN, 'no post-processed Schottky leakage');
-    return
-end
 currents = D3RP_sol.currents;
 stepTimes = currents.t(:);
-coupled = -currents.J_tunneling(:);
-forward = -currents.J_tunneling_forward(:);
-leakTimes = D3RP_sol.schottky_leakage.t(:);
-leakTunnel = D3RP_sol.schottky_leakage.J_tunnel(:);
+if ~isfield(currents, 'tunneling_barriers')
+    leakage = [];
+    if isfield(D3RP_sol, 'schottky_leakage')
+        leakage = D3RP_sol.schottky_leakage;
+    end
+    rows = local_compare_tunneling('tunneling: coupled vs post-processed', stepTimes, -currents.J_tunneling(:), -currents.J_tunneling_forward(:), leakage, tolerances);
+    return
+end
+posts = {};
+if isfield(D3RP_sol, 'schottky_leakage_barriers')
+    posts = D3RP_sol.schottky_leakage_barriers;
+end
+for k = 1:numel(currents.tunneling_barriers)
+    barrierName = currents.tunneling_barriers{k};
+    leakage = [];
+    for p = 1:numel(posts)
+        if strcmp(posts{p}.name, barrierName)
+            leakage = posts{p};
+        end
+    end
+    name = sprintf('tunneling: coupled vs post-processed (%s)', barrierName);
+    rows(end+1) = local_compare_tunneling(name, stepTimes, currents.J_tunneling_from_metal(:, k), currents.J_tunneling_forward_from_metal(:, k), leakage, tolerances);
+end
+end
+
+
+function row = local_compare_tunneling(name, stepTimes, coupled, forward, leakage, tolerances)
+% One row of local_check_tunneling: the coupled current from the metal
+% (coupled, its forward part forward, per step) against the post-processed
+% leakage.J_tunnel at the output times of low injection.
+if isempty(leakage)
+    row = local_row(name, 'not checked', NaN, NaN, 'no post-processed Schottky leakage');
+    return
+end
+leakTimes = leakage.t(:);
+leakTunnel = leakage.J_tunnel(:);
 worst = 0;
 compared = 0;
 for k = 1:numel(leakTimes)
@@ -334,10 +369,10 @@ for k = 1:numel(leakTimes)
     worst = max(worst, abs(coupled(j) - post)/post);
 end
 if compared == 0
-    rows = local_row(name, 'not checked', NaN, NaN, 'no output time at low injection');
+    row = local_row(name, 'not checked', NaN, NaN, 'no output time at low injection');
     return
 end
-rows = local_judge(name, worst, tolerances.tunneling_coupled_vs_post, sprintf('largest relative difference over %d output times at low injection', compared));
+row = local_judge(name, worst, tolerances.tunneling_coupled_vs_post, sprintf('largest relative difference over %d output times at low injection', compared));
 end
 
 function rows = local_check_contacts(D3RP_sol, model, conditions, bcL, bcR, tolerances)

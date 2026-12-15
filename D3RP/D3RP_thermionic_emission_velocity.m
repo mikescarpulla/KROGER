@@ -6,7 +6,8 @@ function velocity = D3RP_thermionic_emission_velocity(conditions, carrier_index)
 % conditions.schottky_thermionic_emission_contact the solver derives the
 % band-carrier velocities of a Schottky contact itself
 % (D3RP_thermionic_contact_setup.m).
-electronMassKg = 9.1093837015e-31;
+si = D3RP_si_constants();
+electronMassKg = si.electron_mass_kg;
 mass = conditions.carrier_mstar_th(carrier_index)*electronMassKg;
 energy = conditions.kB*conditions.T_anneal*conditions.q;
 velocity = 100*sqrt(energy/(2*pi*mass));

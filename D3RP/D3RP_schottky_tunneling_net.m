@@ -34,6 +34,9 @@ function tunneling = D3RP_schottky_tunneling_net(x_um, barrier_eV, EFn_eV, T, co
 % exit), exit_cell (index j of the cell [x_j, x_j+1] holding x_t, 0 where
 % none), EFn_exit_eV and top_eV.
 % pyKROGER: pykroger.d3rp.schottky_tunneling.tunneling_per_energy
+% options.constants (optional; D3RP_barrier_carrier_constants.m): the mass, eps_r
+% and Richardson constant of a barrier's carrier, in place of the electron
+% values of conditions.
 if nargin < 6
     options = struct();
 end
@@ -43,14 +46,13 @@ sub_points = local_option(options, 'sub_points', 8);
 energy_floor_eV = local_option(options, 'energy_floor_eV', []);
 floor_tolerance = local_option(options, 'floor_tolerance', 1e-9);
 deepest_eV = local_option(options, 'deepest_eV', -20);
-charge = 1.602176634e-19;
-hbar = 1.054571817e-34;
-electron_mass = 9.1093837015e-31;
-eps0 = 8.8541878128e-12;
-boltzmann_eV = 8.617333262e-5;
-mass = conditions.schottky_tunneling_mass;
-eps_r = conditions.schottky_ifl_eps_r;
-richardson = conditions.schottky_richardson_A_cm2K2;
+si = D3RP_si_constants();
+charge = si.elementary_charge_C;
+hbar = si.reduced_planck_J_s;
+electron_mass = si.electron_mass_kg;
+eps0 = si.vacuum_permittivity_F_m;
+boltzmann_eV = si.boltzmann_eV_K;
+[mass, eps_r, richardson] = D3RP_barrier_constant_values(conditions, local_option(options, 'constants', []));
 kT = boltzmann_eV*T;
 x_nm = x_um(:)*1e3;
 barrier = barrier_eV(:);
