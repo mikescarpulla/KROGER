@@ -17,7 +17,7 @@ The examples have no helpers of their own; they use the same functions as the re
 
 | file | what it does |
 |---|---|
-| `core/KROGER_physical_constants.m` | the physical constants, set in one place |
+| `core/KROGER_physical_constants.m` | the physical constants, set in one place (2019 SI values; mo and eps0 from CODATA 2018, doi:10.1103/RevModPhys.93.025010) |
 | `core/report_check.m` | prints one PASS/FAIL line of a check |
 | `core/ambient_mu_table.m` | tabulates an ambient chemical-potential function vs T for `KROGER.DK` |
 | `Ga2O3/KROGER_Ga2O3_default_conditions.m` | a complete, non-interactive KROGER β-Ga2O3 problem: `KROGER_Set_Ga2O3_Material_Conditions`, O2 at 1 atm (`Ga_O_Ga2O3_chem_potentials_from_conditions`), impurities absent, FD carriers with STH |

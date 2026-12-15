@@ -34,7 +34,7 @@ function [G_substance] = G_substance(T, P_tot, X_i, P_units)
 
 % define constants
 q = 1.602176634e-19;
-avo = 6.0221409e+23;
+avo = 6.02214076e+23;
 kB_eV = 8.617333262e-5;
 
 % select the Pref for specified units of pressure 
