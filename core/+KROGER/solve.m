@@ -39,7 +39,12 @@ for k = 1:numel(problems)
     report.(kind){end+1} = problems(k).message;
 end
 D3RP_problem_check_decide(report, 'solve', runOptions);
-switch choice.engine
+engine = choice.engine;
+if strcmp(name, '1D.SS')
+    conditions.steady_state = true;
+    engine = 'D3RP1D_TD';
+end
+switch engine
     case 'EQ'
         result = KROGER.EQ(conditions, defects);
     case 'qfl_steady_state'

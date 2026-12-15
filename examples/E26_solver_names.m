@@ -4,8 +4,9 @@
 % or a time-dependent drive (TD).
 %   (a) solver_choice picks the name and engine from the fields of the
 %       conditions
-%   (b) solver_problems: an unknown name, a solver not built yet, a 0D name
-%       for a wafer and TR for a changing bias
+%   (b) solver_problems: an unknown name, a solver not built yet, SS for a
+%       changing bias, TD with steady_state set, a 0D name for a wafer and TR
+%       for a changing bias
 %   (c) KROGER.solve('auto', ...) gives exactly the result of the engine
 %       called directly (KROGER.D3RP1D_TD on the AB wafer of E22)
 %   (d) the solver name of a problem file: 1D.TR warns for the stage that
@@ -44,8 +45,12 @@ end
 report_check('cases with a wrong choice', wrong, 0);
 
 fprintf('\n(b) names that do not fit\n');
+steadyHeld = held;
+steadyHeld.steady_state = true;
 checks = {'1D.XX', device, 'error', 'is not one of'
-    '1D.SS', device, 'error', 'not built yet'
+    '1D.EQ', device, 'error', 'not built yet'
+    '1D.SS', device, 'warning', 'bias_voltages_V changes'
+    '1D.TD', steadyHeld, 'error', 'which is ''1D.SS'''
     '0D.TD', device, 'error', 'which is ''1D.TD'''
     '1D.TR', device, 'warning', 'bias_voltages_V changes'
     '0D.SS', struct('T_equilibrium', 1000), 'error', 'which is ''0D.EQ'''};
@@ -56,6 +61,7 @@ for k = 1:size(checks, 1)
     wrong = wrong + ~(strcmp(problems(1).level, checks{k, 3}) && ~isempty(strfind(problems(1).message, checks{k, 4})));
 end
 wrong = wrong + ~isempty(solver_problems('1D.TD', held));
+wrong = wrong + ~isempty(solver_problems('1D.SS', held));
 report_check('messages of the wrong kind', wrong, 0);
 
 fprintf('\n(c) a run by name equals the engine\n');

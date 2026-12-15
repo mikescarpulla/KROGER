@@ -12,6 +12,10 @@ isDevice = false;
 for k = 1:numel(deviceFields)
     isDevice = isDevice || local_has(conditions, deviceFields{k});
 end
+if isDevice && isfield(conditions, 'steady_state') && logical(conditions.steady_state)
+    choice = local_choice('1D.SS', 'D3RP1D_TD', 'a wafer started from its steady state under the drive at t = 0 (steady_state)');
+    return
+end
 if isDevice
     changes = local_device_changes(conditions);
     if ~isempty(changes)

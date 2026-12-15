@@ -83,7 +83,11 @@ function report = local_check_stage_solver(problem, conditions, report)
 if ~isfield(problem, 'solver') || ~any(strcmp(problem.solver, {'1D.TR', '1D.TD'}))
     return
 end
-problems = solver_problems(problem.solver, conditions);
+solver = problem.solver;
+if isfield(conditions, 'steady_state') && logical(conditions.steady_state)
+    solver = '1D.SS';
+end
+problems = solver_problems(solver, conditions);
 for k = 1:numel(problems)
     kind = [problems(k).level, 's'];
     report.(kind){end+1} = problems(k).message;

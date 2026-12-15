@@ -3,7 +3,7 @@
 Each `E##_*.m` script sets up one problem, runs it and prints `[PASS]`/`[FAIL]` lines with the measured error and its tolerance. Together they test the new solvers and the kinetic models against limits whose answer is known. Run one from the `examples` folder (each script adds the folders it needs, e.g. `..\core`, to the path), or run them all:
 
 ```matlab
-run_all_examples        % E01-E10, E13-E27 (E17 if the dbt optics package is on the path): about 8 min
+run_all_examples        % E01-E10, E13-E28 (E17 if the dbt optics package is on the path): about 8 min
 run_all_examples(1:21)  % adds the two KROGER.D3RP1D runs, about 4.5 min more
 ```
 
@@ -57,6 +57,7 @@ The Ga2O3 chemical potentials need the thermochemistry G functions (G_O2_gv, G_G
 | 25 | `E25_D3RP1D_TD_device_checks` | KROGER.D3RP1D_TD against closed forms on the AB wafer without donors: resistor, series resistance, 10 GHz impedance, Mott–Schottky C-V, Beer–Lambert generation and photoelectron collection, thermionic velocity | J = σV/L to 3e-14; R_s halves J; Z = 1/(G + iωε/L) to 2e-3; Mott–Schottky doping 1.011e16; generation integral exact; collected photoelectrons = exp(−αh₀/2) to 8e-13 | 10 s |
 | 26 | `E26_solver_names` | The eight solver names (`KROGER.solve`, `solver_choice`, `solver_problems`): the name and engine chosen from the conditions, the messages for a name that does not fit, a run by name equal to KROGER.D3RP1D_TD, the solver name of a problem file | every choice and message as expected; the run by name identical to the direct run | 5 s |
 | 27 | `E27_frozen_processes` | Frozen processes (`conditions.frozen_processes`): reaction kinds of the AB wafer, frozen charge exchange against the same reactions frozen in the rxns database or by name, frozen defect transport (DDRP) against `frozen_species_names`, all defect processes frozen, the checker's errors, the reduced drift-diffusion-Poisson solve against the solve of every species | identical runs; defects unchanged while the carriers move; two checker errors; reduced solve within 1e-8 | 10 s |
+| 28 | `E28_steady_state` | The steady state solver 1D.SS (`conditions.steady_state`): the AB wafer under light at -0.5 V through 10 ohm with frozen defect transport, mobile ions and ions closed in the wafer; forced continuation and pseudo-transient; `KROGER.solve('1D.SS')` | steady state = end of a transient to 1e6 s (below 1e-7) and the transient stays there; the amount of the closed ions held to 1e-6; both paths agree; the run by name is the direct run | 30 s |
 
 ## E11: KROGER.D3RP1D at long times against KROGER equilibrium
 

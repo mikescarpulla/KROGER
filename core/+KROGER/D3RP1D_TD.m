@@ -188,8 +188,19 @@ end
 for k = 1:numel(runWarnings)
     fprintf('Warning: %s\n', runWarnings{k});
 end
+steadyInfo = [];
+if isfield(conditions, 'steady_state') && logical(conditions.steady_state)
+    % 1D.SS: start from the steady state at the drive of t = 0 (D3RP_steady_state.m)
+    [Y0, drives.vR0, Z0, steadyInfo] = D3RP_steady_state(model, conditions, defects, mesh, bcL, bcR, Y0, drives);
+    if ~isempty(interface)
+        drives.Z0 = Z0;
+    end
+end
 sol = D3RP_transient_frozen_defects(model, conditions, defects, mesh, bcL, bcR, Y0, drives);
 D3RP_sol = D3RP_postprocess(sol, model, conditions, defects);
+if ~isempty(steadyInfo)
+    D3RP_sol.steady_state = steadyInfo;
+end
 if ~isempty(interface)
     D3RP_sol.interface_states = D3RP_interface_states_outputs(interface, sol.Yc, sol.Xc, model.Ns + 1, conditions);
     % sheet charge of states inside the wafer (the left contact's is part of sigma_L)
