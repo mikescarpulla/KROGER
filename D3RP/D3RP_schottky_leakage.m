@@ -1,4 +1,4 @@
-function [J_total, J_over, J_tunnel, J_FE] = D3RP_schottky_leakage(x_um, barrier_eV, T, conditions, depth_nm, energy_floor_eV, num_energies, step_nm)
+function [J_total, J_over, J_tunnel, J_FE] = D3RP_schottky_leakage(x_um, barrier_eV, T, conditions, depth_nm, energy_floor_eV, num_energies, step_nm, constants)
 % Reverse leakage current density (A/cm2, electrons from the metal into the
 % semiconductor) through the Schottky barrier U(x) = E_c(x) - E_F(metal) (eV)
 % given at the depths x_um (um, x = 0 at the metal): thermionic emission
@@ -25,26 +25,31 @@ function [J_total, J_over, J_tunnel, J_FE] = D3RP_schottky_leakage(x_um, barrier
 % number fixes it; never below the lowest U in the depth), num_energies (400),
 % step_nm (0.01).
 % Python twin: pyKROGER_v2.0/src/pykroger/d3rp/schottky.py
-if nargin < 5
+% constants (optional; D3RP_barrier_carrier_constants.m): the mass, eps_r
+% and Richardson constant of a barrier's carrier, in place of the electron
+% values of conditions.
+if nargin < 5 || isempty(depth_nm)
     depth_nm = 200;
 end
 if nargin < 6
     energy_floor_eV = [];
 end
-if nargin < 7
+if nargin < 7 || isempty(num_energies)
     num_energies = 400;
 end
-if nargin < 8
+if nargin < 8 || isempty(step_nm)
     step_nm = 0.01;
 end
-charge = 1.602176634e-19;
-hbar = 1.054571817e-34;
-electron_mass = 9.1093837015e-31;
-eps0 = 8.8541878128e-12;
-boltzmann_eV = 8.617333262e-5;
-mass = conditions.schottky_tunneling_mass;
-eps_r = conditions.schottky_ifl_eps_r;
-richardson = conditions.schottky_richardson_A_cm2K2;
+si = D3RP_si_constants();
+charge = si.elementary_charge_C;
+hbar = si.reduced_planck_J_s;
+electron_mass = si.electron_mass_kg;
+eps0 = si.vacuum_permittivity_F_m;
+boltzmann_eV = si.boltzmann_eV_K;
+if nargin < 9
+    constants = [];
+end
+[mass, eps_r, richardson] = D3RP_barrier_constant_values(conditions, constants);
 kT = boltzmann_eV*T;
 x_nodes = x_um(:)*1e3;
 u_nodes = barrier_eV(:);

@@ -41,20 +41,30 @@ function sol = D3RP_transient(model, conditions, defects, mesh, bcL, bcR, Y0, dr
 %    difference from its extrapolation over the accepted steps since the last
 %    history restart, scaled by rtol*(|J| + current_atol_A_cm2)
 %  - tunneling feedback (conditions.schottky_tunneling_feedback, full wafer):
-%    the electrons that tunnel through the left Schottky barrier enter the
-%    electron balance at their exit points (D3RP_schottky_tunneling_source.m);
-%    the energy floor of that source is found from the accepted state at the
-%    start of each step and held fixed during it, and the tunneled electrons'
-%    face current is part of the total current; the currents then hold
-%    J_tunneling (the net tunneling current, -e times the electrons from the
-%    metal), J_tunneling_forward (its metal-to-semiconductor part alone) and
-%    J_tunneling_left (its share at the first face), and J_faces J_tunneling
+%    the carriers that tunnel through each Schottky barrier
+%    (conditions.schottky_barriers, D3RP_barrier_make.m; default the
+%    electrons at the left contact) enter the carrier's balance at their exit
+%    points (D3RP_schottky_tunneling_source.m); the energy floor of each
+%    source is found from the accepted state at the start of each step and
+%    held fixed during it, and the tunneled carriers' face current is part of
+%    the total current; the currents then hold J_tunneling (the net tunneling
+%    current of all barriers as a charge current along +x; for the left
+%    electrons -e times the electrons from the metal), J_tunneling_forward
+%    (its metal-to-semiconductor part alone), J_tunneling_left (its share at
+%    the first face) and, with a right barrier, J_tunneling_right (at the
+%    last face), and J_faces J_tunneling.  With conditions.schottky_barriers
+%    set, the currents also hold tunneling_barriers (the names) and
+%    J_tunneling_from_metal and J_tunneling_forward_from_metal (steps x
+%    barriers: e times the carriers from each metal, net and forward)
 %  - trap-assisted tunneling (conditions.schottky_trap_tunneling_reactions,
-%    full wafer, D3RP_trap_tunneling_terms.m): traps near the left contact
-%    exchange electrons with the metal; their face current is part of the
-%    total current, and the currents hold J_trap_tunneling (-e times the
-%    electrons from the metal into the traps) and J_trap_tunneling_left (its
-%    share at the first face), and J_faces J_trap_tunneling.  Field
+%    full wafer, D3RP_trap_tunneling_terms.m): traps near a contact exchange
+%    carriers with its metal (electron captures at an electron barrier, hole
+%    captures at a hole barrier); their face current is part of the total
+%    current, and the currents hold J_trap_tunneling (the exchange current
+%    along +x; for the left electrons -e times the electrons from the metal
+%    into the traps), J_trap_tunneling_left (its share at the first face) and,
+%    with a right barrier, J_trap_tunneling_right, and J_faces
+%    J_trap_tunneling.  Field
 %    enhancement (conditions.trap_field_enhancement_reactions,
 %    D3RP_field_enhancement_factor.m) raises the rates of chosen capture
 %    reactions with the field (Hurkx)
@@ -147,21 +157,38 @@ currentAtol = 1e-12;
 if isfield(sv, 'current_atol_A_cm2')
     currentAtol = sv.current_atol_A_cm2;
 end
-% tunneling feedback: the metal Fermi level of the left contact (E_ref of the
-% bands' scale: the left contact is the potential reference)
+% tunneling feedback: field emission through every Schottky barrier
+% (D3RP_barrier_list.m: conditions.schottky_barriers, default the electrons
+% at the left contact), each from the Fermi level of its contact's metal
 tunnelingFeedback = floating && isfield(conditions, 'schottky_tunneling_feedback') && logical(conditions.schottky_tunneling_feedback);
-% trap-assisted tunneling (D3RP_trap_tunneling_setup.m): traps near the left
-% contact exchange electrons with the metal; field enhancement of chosen
-% capture reactions (D3RP_field_enhancement_setup.m)
-trapTunneling = floating && ~isempty(D3RP_trap_tunneling_setup(model, conditions, mesh));
-if tunnelingFeedback || trapTunneling
-    metalEF = bcL.EFs - kT*bcL.phi;
+barriers = {};
+if tunnelingFeedback
+    barriers = D3RP_barrier_list(model, conditions);
 end
+% trap-assisted tunneling (D3RP_trap_tunneling_setups.m): traps near a
+% contact exchange carriers with its metal; field enhancement of chosen
+% capture reactions (D3RP_field_enhancement_setup.m)
+trapSetups = {};
+if floating
+    trapSetups = D3RP_trap_tunneling_setups(model, conditions, mesh);
+end
+trapTunneling = ~isempty(trapSetups);
 fieldEnhancement = D3RP_field_enhancement_setup(model, conditions);
-stepTrapTunneling = zeros(0, 2);
+stepTrapTunneling = zeros(0, 3);
 % currents: per accepted step at the outer faces; per face at the output times
 stepCurrents = zeros(0, 7 + 6*Ns);
-stepTunneling = zeros(0, 3);
+stepTunneling = zeros(0, 4);
+% with conditions.schottky_barriers: the tunneling current of each barrier
+% (magnitude of the carriers' flow from its metal, net and forward)
+eachBarrier = tunnelingFeedback && isfield(conditions, 'schottky_barriers');
+stepTunnelingEach = zeros(0, 2*numel(barriers));
+rightBarriers = false;
+for k = 1:numel(barriers)
+    rightBarriers = rightBarriers || strcmp(barriers{k}.side, 'right');
+end
+for k = 1:numel(trapSetups)
+    rightBarriers = rightBarriers || strcmp(trapSetups{k}.barrier.side, 'right');
+end
 % particles carried through the first and last face, integrated with the BDF
 % formula of the steps (so that they balance the content changes exactly)
 transfer_hist = zeros(2*Ns, 1);
@@ -286,13 +313,30 @@ while t < t_end*(1 - 1e-12)
         ts.generation_species = generationSpecies;
     end
     if trapTunneling
-        ts.trap_tunneling = struct('metal_EF_eV', metalEF, 'setup', D3RP_trap_tunneling_setup(model, conditions, mesh));
+        ts.trap_tunneling = cell(1, numel(trapSetups));
+        for k = 1:numel(trapSetups)
+            entry = struct();
+            entry.setup = trapSetups{k};
+            entry.metal_EF_eV = local_metal_fermi_level(trapSetups{k}.barrier, bcL, bcR, kT);
+            ts.trap_tunneling{k} = entry;
+        end
     end
     if ~isempty(fieldEnhancement)
         ts.field_enhancement = fieldEnhancement;
     end
     if tunnelingFeedback
-        ts.tunneling = struct('metal_EF_eV', metalEF, 'floor_eV', local_tunneling_floor(yh_hist{end}, model, conditions, mesh, metalEF));
+        ts.tunneling = cell(1, numel(barriers));
+        for k = 1:numel(barriers)
+            entry = struct();
+            entry.barrier = barriers{k};
+            entry.metal_EF_eV = local_metal_fermi_level(barriers{k}, bcL, bcR, kT);
+            vRLast = 0;
+            if strcmp(barriers{k}.side, 'right')
+                vRLast = yh_hist{end}(end);
+            end
+            entry.floor_eV = local_tunneling_floor(yh_hist{end}, model, conditions, mesh, barriers{k}, entry.metal_EF_eV, vRLast);
+            ts.tunneling{k} = entry;
+        end
     end
     if nh >= 3
         yp = local_lagrange(th_hist(end-2:end), yh_hist(end-2:end), tn);
@@ -487,11 +531,9 @@ while t < t_end*(1 - 1e-12)
     end
     J_species = e*q.*auxa.Flux;
     J_total = sum(J_species, 1) + J_displacement;
-    if tunnelingFeedback
-        J_total = J_total + auxa.tunneling.face_current;
-    end
-    if trapTunneling
-        J_total = J_total + auxa.trap_tunneling.face_current;
+    auxEntries = local_entries(auxa);
+    for k = 1:numel(auxEntries)
+        J_total = J_total + auxEntries{k}.face_current;
     end
     J_mean = mean(J_total);
 
@@ -523,13 +565,12 @@ while t < t_end*(1 - 1e-12)
         vRNow = ynew(end);
     end
     faceFlux = [auxa.Flux(:, 1); auxa.Flux(:, end)];
-    if tunnelingFeedback
-        % the tunneled electrons that cross the first face
-        faceFlux(model.ie) = faceFlux(model.ie) + auxa.tunneling.first_face_flux;
-    end
-    if trapTunneling
-        % the electrons from the metal into traps beyond the first face
-        faceFlux(model.ie) = faceFlux(model.ie) + auxa.trap_tunneling.first_face_flux;
+    for k = 1:numel(auxEntries)
+        % the carriers from the metals (tunneled into the band or into traps)
+        % that cross the first and the last face
+        carrierSpecies = auxEntries{k}.barrier.species;
+        faceFlux(carrierSpecies) = faceFlux(carrierSpecies) + auxEntries{k}.face_flux(1);
+        faceFlux(Ns + carrierSpecies) = faceFlux(Ns + carrierSpecies) + auxEntries{k}.face_flux(end);
     end
     if useBDF2
         transferNew = (dt*faceFlux - a1*transfer_hist(:, end) - a2*transfer_hist(:, end-1))/a0;
@@ -542,10 +583,21 @@ while t < t_end*(1 - 1e-12)
     end
     stepCurrents(end+1, :) = [tn, V_applied, vRNow*kT, J_mean, max(abs(J_total - J_mean))/max(J_scale, 1e-300), J_displacement(1), J_displacement(end), J_species(:, 1)', J_species(:, end)', auxa.Flux(:, 1)', auxa.Flux(:, end)', transferNew'];
     if tunnelingFeedback
-        stepTunneling(end+1, :) = [-auxa.tunneling.J_net_A_cm2, -auxa.tunneling.J_forward_A_cm2, auxa.tunneling.face_current(1)];
+        entries = auxa.tunneling;
+        stepTunneling(end+1, :) = [local_total(entries, 'J_A_cm2', 0), local_total(entries, 'J_forward_A_cm2', 0), local_total(entries, 'face_current', 1), local_total(entries, 'face_current', -1)];
+        if eachBarrier
+            fromMetal = zeros(1, numel(entries));
+            forwardFromMetal = zeros(1, numel(entries));
+            for k = 1:numel(entries)
+                fromMetal(k) = entries{k}.from_metal_A_cm2;
+                forwardFromMetal(k) = entries{k}.forward_from_metal_A_cm2;
+            end
+            stepTunnelingEach(end+1, :) = [fromMetal, forwardFromMetal];
+        end
     end
     if trapTunneling
-        stepTrapTunneling(end+1, :) = [auxa.trap_tunneling.J_A_cm2, auxa.trap_tunneling.face_current(1)];
+        entries = auxa.trap_tunneling;
+        stepTrapTunneling(end+1, :) = [local_total(entries, 'J_A_cm2', 0), local_total(entries, 'face_current', 1), local_total(entries, 'face_current', -1)];
     end
 
     % accept the step
@@ -728,10 +780,10 @@ while t < t_end*(1 - 1e-12)
         else
             J_faces{iout} = struct('J_species', J_species, 'J_displacement', J_displacement, 'flux', auxa.Flux);
             if tunnelingFeedback
-                J_faces{iout}.J_tunneling = auxa.tunneling.face_current;
+                J_faces{iout}.J_tunneling = local_total(auxa.tunneling, 'face_current', 0);
             end
             if trapTunneling
-                J_faces{iout}.J_trap_tunneling = auxa.trap_tunneling.face_current;
+                J_faces{iout}.J_trap_tunneling = local_total(auxa.trap_tunneling, 'face_current', 0);
             end
         end
         dd_out(:, iout) = [GRes_L/neffL; GRes_R/neffR];
@@ -793,10 +845,25 @@ if tunnelingFeedback
     sol.currents.J_tunneling = stepTunneling(:, 1);
     sol.currents.J_tunneling_forward = stepTunneling(:, 2);
     sol.currents.J_tunneling_left = stepTunneling(:, 3);
+    if rightBarriers
+        sol.currents.J_tunneling_right = stepTunneling(:, 4);
+    end
+    if eachBarrier
+        names = cell(1, numel(barriers));
+        for k = 1:numel(barriers)
+            names{k} = barriers{k}.name;
+        end
+        sol.currents.tunneling_barriers = names;
+        sol.currents.J_tunneling_from_metal = stepTunnelingEach(:, 1:numel(barriers));
+        sol.currents.J_tunneling_forward_from_metal = stepTunnelingEach(:, numel(barriers) + 1:end);
+    end
 end
 if trapTunneling
     sol.currents.J_trap_tunneling = stepTrapTunneling(:, 1);
     sol.currents.J_trap_tunneling_left = stepTrapTunneling(:, 2);
+    if rightBarriers
+        sol.currents.J_trap_tunneling_right = stepTrapTunneling(:, 3);
+    end
 end
 sol.J_faces = J_faces;
 sol.surface_growth_cm = dd_out;
@@ -1021,9 +1088,11 @@ end
 end
 
 
-function floorEnergy = local_tunneling_floor(y, model, conditions, mesh, metalEF)
-% energy floor of the tunneling source for one time step, from the accepted
-% state y at its start (ts.tunneling.floor_eV)
+function floorEnergy = local_tunneling_floor(y, model, conditions, mesh, barrier, metalEF, vR)
+% energy floor of the tunneling source of one barrier (D3RP_barrier_make.m)
+% for one time step, from the accepted state y at its start (the floor_eV of
+% its ts.tunneling entry); vR: the right contact's offset in y (right
+% barriers)
 nv = model.Ns + 1;
 J = mesh.J;
 Y = reshape(y(1:nv*J), nv, J);
@@ -1032,13 +1101,56 @@ c = max(exp(Y(2:end, :)) - conditions.solver.c_shift, 0);
 lnc = log(max(c, 1e-300));
 icar = model.icar;
 deltaCarriers = carrier_degeneracy(lnc(icar, :) - model.lnN(icar), model.car_is_band, model.car_degen, conditions);
-ie = model.ie;
-electron = find(icar == ie, 1);
 kT = conditions.kB*conditions.T_anneal;
-barrier = model.bands.Ec - metalEF - kT*phi;
-EFn = model.car_E(electron) - kT*phi + model.car_sgn(electron)*kT*(lnc(ie, :) - model.lnN(ie) + deltaCarriers(electron, :)) - metalEF;
-source = D3RP_schottky_tunneling_source((mesh.x - mesh.x(1))*1e7, barrier, EFn, conditions.T_anneal, conditions, [], false);
+% the degeneracy term of every species (zero but for the carriers)
+del = zeros(size(lnc));
+del(icar, :) = deltaCarriers;
+[band, quasiFermi] = D3RP_barrier_frame_energies(barrier, model, phi, metalEF, kT, vR, lnc, del);
+source = D3RP_schottky_tunneling_source(D3RP_barrier_frame_positions_nm(barrier, mesh.x), band, quasiFermi, conditions.T_anneal, conditions, [], false, barrier.constants);
 floorEnergy = source.floor_eV;
+end
+
+
+function metalEF = local_metal_fermi_level(barrier, bcL, bcR, kT)
+% Fermi level of the metal of a barrier's contact (eV, the bands' scale; the
+% right contact's moves with the device voltage vR, added by the frame)
+if strcmp(barrier.side, 'left')
+    metalEF = D3RP_barrier_contact_metal_fermi_level(barrier, bcL, kT);
+else
+    metalEF = D3RP_barrier_contact_metal_fermi_level(barrier, bcR, kT);
+end
+end
+
+
+function entries = local_entries(aux)
+% the tunneling and trap-tunneling entries of an assembly's aux (a cell row)
+entries = {};
+if isfield(aux, 'tunneling')
+    entries = [entries, aux.tunneling];
+end
+if isfield(aux, 'trap_tunneling')
+    entries = [entries, aux.trap_tunneling];
+end
+end
+
+
+function total = local_total(entries, field, index)
+% sum over the barriers' entries of a field (index 0: the whole value, 1:
+% its first element, -1: its last), starting from the first entry so that a
+% single barrier gives its value unchanged
+total = local_pick(entries{1}.(field), index);
+for k = 2:numel(entries)
+    total = total + local_pick(entries{k}.(field), index);
+end
+end
+
+
+function value = local_pick(value, index)
+if index == 1
+    value = value(1);
+elseif index == -1
+    value = value(end);
+end
 end
 
 

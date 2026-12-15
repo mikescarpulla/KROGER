@@ -1,8 +1,10 @@
 function out = D3RP_trap_tunneling_terms(setup, x_nm, barrier, cTrap, cFilled, volume, T, conditions, needDerivatives)
-% The exchange of electrons between the metal of the left Schottky contact
-% and the traps at the nodes 1..m within the depth (m = setup.num_nodes,
-% D3RP_trap_tunneling_setup.m), used by D3RP_assemble.m.  Per reaction
-% X + e -> X- and node (metal -> trap, cm^-3 s^-1):
+% The exchange of carriers between the metal of a Schottky contact and the
+% traps at the frame nodes 1..m within the depth (m = setup.num_nodes,
+% D3RP_trap_tunneling_setup.m), in the frame of setup.barrier
+% (D3RP_barrier_make.m: energies s (E - E_F(metal)), positions from the
+% contact), used by D3RP_assemble.m.  Written here for electrons; per
+% reaction X + e -> X- and node (metal -> trap, cm^-3 s^-1):
 %   R = M kf Nc P [c_X f_m - c_X- (1 - f_m)]
 %   f_m = a_m/(K + a_m), a_m = Nc exp(-b/kT), b = E_c - E_F(metal)
 % K = kb/kf of the reaction; the metal is treated as Nc states at the trap
@@ -11,31 +13,33 @@ function out = D3RP_trap_tunneling_terms(setup, x_nm, barrier, cTrap, cFilled, v
 % kT ln(K/Nc), and P the WKB transmission from the metal to the node,
 %   P = exp(-2 int_0^x sqrt(2 m (U - E_T))/hbar dx')  over U > E_T,
 % with U the image-force lowered barrier of D3RP_schottky_tunneling_source.m
-% (mass schottky_tunneling_mass, eps schottky_ifl_eps_r, the barrier linear
+% (the mass and eps of setup.barrier.constants, the barrier linear
 % in each cell, midpoints of setup.sub_points equal parts of each cell).
-%   x_nm         node positions from the metal (nm)
-%   barrier      E_c - E_F(metal) at the nodes (eV)
+%   x_nm         frame node positions from the contact (nm)
+%   barrier      the barrier b at the frame nodes (eV)
 %   cTrap        the trap species X at the nodes 1..m (reactions x m, cm^-3)
 %   cFilled      the filled traps X- at the nodes 1..m (reactions x m)
 %   volume       control volumes of the nodes (cm)
 %   T            temperature (K)
 % Returns a struct:
 %   rate          R (reactions x m)
-%   face_flux     electrons from the metal across the faces 1..m-1 (between
+%   face_flux     carriers from the metal across the frame faces 1..m-1 (between
 %                 nodes k and k+1: the nodes beyond it; 1/(cm2 s), column)
-%   J_A_cm2       the net exchange current, -e sum R V (A/cm2)
-%   level_eV      E_T - E_F(metal) (reactions x m)
+%   J_A_cm2       the net exchange current, q e sum R V (A/cm2, q the
+%                 carrier's charge: -1 electrons, +1 holes)
+%   level_eV      s (E_T - E_F(metal)) (reactions x m)
 %   transmission  P (reactions x m)
 %   num_nodes     m
 % and with needDerivatives drate_db (reactions x m x m, with respect to the
 % barrier at the nodes), drate_dtrap and drate_dfilled (reactions x m).
 % pyKROGER: pykroger.d3rp.trap_tunneling.trap_tunneling_terms
-charge = 1.602176634e-19;
-hbar = 1.054571817e-34;
-electron_mass = 9.1093837015e-31;
-eps0 = 8.8541878128e-12;
-mass = conditions.schottky_tunneling_mass;
-eps_r = conditions.schottky_ifl_eps_r;
+si = D3RP_si_constants();
+charge = si.elementary_charge_C;
+hbar = si.reduced_planck_J_s;
+electron_mass = si.electron_mass_kg;
+eps0 = si.vacuum_permittivity_F_m;
+mass = setup.barrier.constants.mass;
+eps_r = setup.barrier.constants.eps_r;
 kT = conditions.kB*T;
 m = setup.num_nodes;
 nodesX = reshape(x_nm(1:m), [], 1);
@@ -62,9 +66,9 @@ before = repmat(cells', m, 1) < repmat((1:m)', 1, numSub);
 interpolation = sparse((1:numSub)', cells, leftWeight, numSub, m) + sparse((1:numSub)', cells + 1, rightWeight, numSub, m);
 reactionCount = numel(setup.reactions);
 lnK = setup.ln_K(:);
-lnActivity = setup.ln_Nc - b/kT;
+lnActivity = setup.ln_N - b/kT;
 occupancy = local_sigmoid(lnActivity - lnK);
-level = b + kT*(lnK - setup.ln_Nc);
+level = b + kT*(lnK - setup.ln_N);
 transmission = zeros(reactionCount, m);
 dexponentDb = zeros(reactionCount, m, m);
 for k = 1:reactionCount
@@ -83,7 +87,7 @@ for k = 1:reactionCount
         dexponentDb(k, :, :) = reshape(dexponent, [1, m, m]);
     end
 end
-prefactor = setup.coupling*exp(setup.ln_kf(:) + setup.ln_Nc);
+prefactor = setup.coupling*exp(setup.ln_kf(:) + setup.ln_N);
 balance = cTrap.*occupancy - cFilled.*(1 - occupancy);
 rate = prefactor.*transmission.*balance;
 nodeFlux = sum(rate.*volume, 1);
@@ -91,7 +95,7 @@ tail = fliplr(cumsum(fliplr(nodeFlux)));
 out = struct();
 out.rate = rate;
 out.face_flux = tail(2:m)';
-out.J_A_cm2 = -conditions.q*sum(nodeFlux);
+out.J_A_cm2 = setup.barrier.charge*conditions.q*sum(nodeFlux);
 out.level_eV = level;
 out.transmission = transmission;
 out.num_nodes = m;

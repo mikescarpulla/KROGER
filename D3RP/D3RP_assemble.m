@@ -41,12 +41,16 @@ function [F, Jm, aux] = D3RP_assemble(y, model, conditions, mesh, bcL, bcR, ts, 
 % second, D3RP_light_cell_generation.m) is a source of the band electron and
 % hole (ts.generation_species).
 % Tunneling feedback (ts.tunneling, conditions.schottky_tunneling_feedback,
-% D3RP_schottky_tunneling_source.m): the electrons that tunnel through the
-% left Schottky barrier are a generation term of the electron balance at
-% their exit points, computed from the barrier and E_Fn of the current
-% iterate; their flux across the first face adds -e*flux to the total
-% current, and the Jacobian holds the dense block of the nodes within the
-% tunneling depth.
+% D3RP_schottky_tunneling_source.m): one entry per Schottky barrier
+% (D3RP_barrier_make.m: the electrons or holes at the left or right contact,
+% conditions.schottky_barriers, default the left electrons); the carriers
+% that tunnel through a barrier are a generation term of the carrier's
+% balance at their exit points, computed in the barrier's frame from the
+% barrier and the carrier's quasi-Fermi level of the current iterate; their
+% charge current across the first face is part of the total current, and the
+% Jacobian holds the dense block of the nodes within the tunneling depth
+% (and, at the right contact, the column of vR, which moves the metal Fermi
+% level).
 % Interface states (ts.interface, D3RP_interface_states_build.m): their rate
 % rows (a0*n + H)/dt - production follow the node rows; their captures are
 % losses of the carriers at their node, and their charge is a sheet charge in
@@ -54,12 +58,13 @@ function [F, Jm, aux] = D3RP_assemble(y, model, conditions, mesh, bcL, bcR, ts, 
 % contact the first Poisson row is Gauss's law across the layer,
 % ... + (eps_i*kBT/delta)*(phi_1 - phi_metal) = 0, phi_1 is solved and the
 % contact species' surface densities follow phi_1.
-% Trap-assisted tunneling (ts.trap_tunneling: metal_EF_eV and setup,
-% conditions.schottky_trap_tunneling_*, D3RP_trap_tunneling_terms.m): traps
-% within the depth exchange electrons with the metal at rate R (metal ->
-% trap), a loss of the empty trap and a gain of the filled one at their
-% node; the electrons cross the faces between the contact and the node, so
-% -e times their flux at the first face is part of the total current, and
+% Trap-assisted tunneling (ts.trap_tunneling: one entry per barrier with
+% metal_EF_eV and setup, conditions.schottky_trap_tunneling_*,
+% D3RP_trap_tunneling_terms.m): traps within the depth exchange carriers with
+% the metal at rate R (metal -> trap), a loss of the empty trap and a gain of
+% the filled one at their node; the carriers cross the faces between the
+% contact and the node, so their charge current at the first face is part of
+% the total current, and
 % the Jacobian holds the dense block of the trap rows and the phi of the
 % nodes within the depth.  Field enhancement (ts.field_enhancement,
 % conditions.trap_field_enhancement_reactions, D3RP_field_enhancement_factor.m):
@@ -79,9 +84,11 @@ function [F, Jm, aux] = D3RP_assemble(y, model, conditions, mesh, bcL, bcR, ts, 
 %      displacement field at the first face, floating case only); optional
 %      ts.noscale = true returns the unscaled residual and Jacobian;
 %      optional ts.bias (V_over_kT, R_over_kT), ts.generation and
-%      ts.generation_species; optional ts.tunneling (metal_EF_eV, floor_eV);
+%      ts.generation_species; optional ts.tunneling (a cell row, one struct
+%      per barrier: barrier, metal_EF_eV, floor_eV);
 %      optional ts.interface and ts.H_interface (interface states);
-%      optional ts.trap_tunneling and ts.field_enhancement.
+%      optional ts.trap_tunneling (a cell row, one struct per barrier:
+%      setup, metal_EF_eV) and ts.field_enhancement.
 Ns = model.Ns;
 nv = Ns + 1;
 J = mesh.J;
@@ -245,41 +252,65 @@ hasGeneration = isfield(ts, 'generation');
 if hasGeneration
     Fs(ts.generation_species, :) = Fs(ts.generation_species, :) - repmat(ts.generation, 2, 1);
 end
-% tunneling through the left Schottky barrier: electrons generated at their
-% exit points (ts.tunneling: metal_EF_eV and the step's energy floor)
-hasTunneling = isfield(ts, 'tunneling');
-if hasTunneling
-    ie = model.ie;
-    electron = find(icar == ie, 1);
-    electronSign = model.car_sgn(electron);
-    metalEF = ts.tunneling.metal_EF_eV;
-    xTunneling = (mesh.x - mesh.x(1))*1e7;
-    barrierTunneling = model.bands.Ec - metalEF - kT*phi;
-    EFnTunneling = model.car_E(electron) - kT*phi + electronSign*kT*(lnc(ie, :) - model.lnN(ie) + del(ie, :)) - metalEF;
-    % far below the energy floor the backflow is nil; E_Fn is held there so
-    % that nodes nearly empty of electrons (ln c -> -inf) give no huge
-    % derivatives through the exit-point interpolation
-    EFnLowest = ts.tunneling.floor_eV - 40*kT;
-    EFnFree = (EFnTunneling > EFnLowest) & (c(ie, :) > 1e-200);
-    EFnTunneling(~EFnFree) = EFnLowest;
-    tunnelingSource = D3RP_schottky_tunneling_source(xTunneling, barrierTunneling, EFnTunneling, conditions.T_anneal, conditions, ts.tunneling.floor_eV, needJac);
-    tunnelingNodes = tunnelingSource.num_nodes;
-    Fs(ie, 1:tunnelingNodes) = Fs(ie, 1:tunnelingNodes) - tunnelingSource.generation';
+% tunneling through Schottky barriers (D3RP_barrier_make.m): the carriers
+% that tunnel are generated at their exit points (ts.tunneling: one entry per
+% barrier with its metal Fermi level and the step's energy floor)
+vRNow = 0;
+if floating
+    vRNow = y(end);
 end
-% trap-assisted tunneling: traps within the depth exchange electrons with the metal
-hasTrapTunneling = isfield(ts, 'trap_tunneling') && ~isempty(ts.trap_tunneling);
-if hasTrapTunneling
-    trapSetup = ts.trap_tunneling.setup;
-    trapNodes = trapSetup.num_nodes;
-    trapElectron = find(icar == model.ie, 1);
-    trapBarrier = model.car_E(trapElectron) - ts.trap_tunneling.metal_EF_eV - kT*phi;
-    trapTerms = D3RP_trap_tunneling_terms(trapSetup, (mesh.x - mesh.x(1))*1e7, trapBarrier, c(trapSetup.trap, 1:trapNodes), c(trapSetup.filled, 1:trapNodes), V(1:trapNodes), conditions.T_anneal, conditions, needJac);
-    trapPerArea = trapTerms.rate.*V(1:trapNodes);
-    for k = 1:numel(trapSetup.reactions)
-        Fs(trapSetup.trap(k), 1:trapNodes) = Fs(trapSetup.trap(k), 1:trapNodes) + trapPerArea(k, :);
-        Fs(trapSetup.filled(k), 1:trapNodes) = Fs(trapSetup.filled(k), 1:trapNodes) - trapPerArea(k, :);
+tunnelingTerms = {};
+if isfield(ts, 'tunneling')
+    for t = 1:numel(ts.tunneling)
+        entry = ts.tunneling{t};
+        barrier = entry.barrier;
+        carrierSpecies = barrier.species;
+        order = D3RP_barrier_frame_nodes(barrier, J);
+        [band, quasiFermi] = D3RP_barrier_frame_energies(barrier, model, phi, entry.metal_EF_eV, kT, vRNow, lnc, del);
+        % far below the energy floor the backflow is nil; the quasi-Fermi
+        % level is held there so that nodes nearly empty of carriers (ln c ->
+        % -inf) give no huge derivatives through the exit-point interpolation
+        quasiFermiLowest = entry.floor_eV - 40*kT;
+        quasiFermiFree = (quasiFermi > quasiFermiLowest) & (c(carrierSpecies, order) > 1e-200);
+        quasiFermi(~quasiFermiFree) = quasiFermiLowest;
+        source = D3RP_schottky_tunneling_source(D3RP_barrier_frame_positions_nm(barrier, mesh.x), band, quasiFermi, conditions.T_anneal, conditions, entry.floor_eV, needJac, barrier.constants);
+        nodes = order(1:source.num_nodes);
+        Fs(carrierSpecies, nodes) = Fs(carrierSpecies, nodes) - source.generation';
+        term = struct();
+        term.barrier = barrier;
+        term.source = source;
+        term.nodes = nodes;
+        term.free = quasiFermiFree(1:source.num_nodes);
+        tunnelingTerms{end + 1} = term;
     end
 end
+hasTunneling = ~isempty(tunnelingTerms);
+% trap-assisted tunneling: traps near a contact exchange carriers with its metal
+trapTerms = {};
+if isfield(ts, 'trap_tunneling')
+    for t = 1:numel(ts.trap_tunneling)
+        entry = ts.trap_tunneling{t};
+        trapSetup = entry.setup;
+        barrier = trapSetup.barrier;
+        order = D3RP_barrier_frame_nodes(barrier, J);
+        nodes = order(1:trapSetup.num_nodes);
+        band = D3RP_barrier_frame_energies(barrier, model, phi, entry.metal_EF_eV, kT, vRNow);
+        trap = D3RP_trap_tunneling_terms(trapSetup, D3RP_barrier_frame_positions_nm(barrier, mesh.x), band, c(trapSetup.trap, nodes), c(trapSetup.filled, nodes), V(nodes), conditions.T_anneal, conditions, needJac);
+        perArea = trap.rate.*V(nodes);
+        for k = 1:numel(trapSetup.reactions)
+            Fs(trapSetup.trap(k), nodes) = Fs(trapSetup.trap(k), nodes) + perArea(k, :);
+            Fs(trapSetup.filled(k), nodes) = Fs(trapSetup.filled(k), nodes) - perArea(k, :);
+        end
+        term = struct();
+        term.setup = trapSetup;
+        term.barrier = barrier;
+        term.trap = trap;
+        term.nodes = nodes;
+        term.per_area = perArea;
+        trapTerms{end + 1} = term;
+    end
+end
+hasTrapTunneling = ~isempty(trapTerms);
 % interface states: capture and emission at their nodes (sheet rates)
 if hasInterface
     states = D3RP_interface_states_terms(interface, y, nv, J, phi, c, dcdw, del, ddel, rho_c, model, conditions, ts, needJac);
@@ -338,13 +369,16 @@ scS = V.*(a0*dcdw/dt + gross) + tout_ + tin_ + tiny;
 if hasGeneration
     scS(ts.generation_species, :) = scS(ts.generation_species, :) + repmat(ts.generation, 2, 1);
 end
-if hasTunneling
-    scS(ie, 1:tunnelingNodes) = scS(ie, 1:tunnelingNodes) + abs(tunnelingSource.generation');
+for t = 1:numel(tunnelingTerms)
+    term = tunnelingTerms{t};
+    carrierSpecies = term.barrier.species;
+    scS(carrierSpecies, term.nodes) = scS(carrierSpecies, term.nodes) + abs(term.source.generation');
 end
-if hasTrapTunneling
-    for k = 1:numel(trapSetup.reactions)
-        scS(trapSetup.trap(k), 1:trapNodes) = scS(trapSetup.trap(k), 1:trapNodes) + abs(trapPerArea(k, :));
-        scS(trapSetup.filled(k), 1:trapNodes) = scS(trapSetup.filled(k), 1:trapNodes) + abs(trapPerArea(k, :));
+for t = 1:numel(trapTerms)
+    term = trapTerms{t};
+    for k = 1:numel(term.setup.reactions)
+        scS(term.setup.trap(k), term.nodes) = scS(term.setup.trap(k), term.nodes) + abs(term.per_area(k, :));
+        scS(term.setup.filled(k), term.nodes) = scS(term.setup.filled(k), term.nodes) + abs(term.per_area(k, :));
     end
 end
 % a thermionic contact row is dominated by its (lowered) emission term
@@ -405,15 +439,22 @@ if floating
     Dd = -epsV*(phi(2) - phi(1))/h(1);
     K = e*sum(q.*Flux(:, 1)) + (a0*Dd + ts.HD)/dt;
     scK = 1/(e*sum(abs(q).*(Dh(:, 1).*(Bp(:, 1).*cL(:, 1) + Bm(:, 1).*cR(:, 1)))) + a0*epsV/(h(1)*dt) + tiny);
-    if hasTunneling
-        % tunneled electrons crossing the first face
-        K = K - e*tunnelingSource.face_flux(1);
-        scK = 1/(1/scK + e*abs(tunnelingSource.face_flux(1)));
-    end
-    if hasTrapTunneling && ~isempty(trapTerms.face_flux)
-        % electrons from the metal into traps beyond the first face
-        K = K - e*trapTerms.face_flux(1);
-        scK = 1/(1/scK + e*abs(trapTerms.face_flux(1)));
+    allTerms = [tunnelingTerms, trapTerms];
+    for t = 1:numel(allTerms)
+        % tunneled carriers crossing the first face (the frame face of the
+        % first device face: 1 at the left contact, J - 1 at the right)
+        term = allTerms{t};
+        if isfield(term, 'source')
+            faceFlux = term.source.face_flux;
+        else
+            faceFlux = term.trap.face_flux;
+        end
+        firstFace = local_first_face(term.barrier, J);
+        if firstFace <= numel(faceFlux)
+            firstCurrent = term.barrier.charge*term.barrier.direction*e*faceFlux(firstFace);
+            K = K + firstCurrent;
+            scK = 1/(1/scK + abs(firstCurrent));
+        end
     end
     if biased
         resistanceOverKT = ts.bias.R_over_kT;
@@ -442,35 +483,48 @@ end
 % one-way (drift + diffusion) charge fluxes at every face: the scale of the
 % round-off of the net currents
 aux.gross_current = e*(abs(q)'*(Dh.*(Bp.*cL + Bm.*cR)));
+% tunneled carriers, per barrier: charge current along +x at every face
+% (A/cm2), carrier particle flux along +x at every face, and the barrier's
+% net current as a charge current along +x
 if hasTunneling
-    % charge current of the tunneled electrons at every face (A/cm2)
-    tunnelingFaceCurrent = zeros(1, J - 1);
-    tunnelingFaceCurrent(1:tunnelingNodes - 1) = -e*tunnelingSource.face_flux';
-    aux.tunneling = struct();
-    aux.tunneling.generation = tunnelingSource.generation';
-    aux.tunneling.face_current = tunnelingFaceCurrent;
-    aux.tunneling.first_face_flux = tunnelingSource.face_flux(1);
-    aux.tunneling.J_net_A_cm2 = tunnelingSource.J_net_A_cm2;
-    aux.tunneling.J_forward_A_cm2 = tunnelingSource.J_forward_A_cm2;
-    aux.tunneling.floor_eV = tunnelingSource.floor_eV;
-    aux.gross_current = aux.gross_current + abs(tunnelingFaceCurrent);
+    aux.tunneling = cell(1, numel(tunnelingTerms));
+    for t = 1:numel(tunnelingTerms)
+        term = tunnelingTerms{t};
+        barrier = term.barrier;
+        faceCurrent = D3RP_barrier_device_faces(barrier, barrier.charge*barrier.direction*e*term.source.face_flux, J - 1);
+        entry = struct();
+        entry.barrier = barrier;
+        entry.generation = term.source.generation';
+        entry.nodes = term.nodes;
+        entry.face_current = faceCurrent;
+        entry.face_flux = D3RP_barrier_device_faces(barrier, barrier.direction*term.source.face_flux, J - 1);
+        entry.J_A_cm2 = barrier.charge*barrier.direction*term.source.J_net_A_cm2;
+        entry.J_forward_A_cm2 = barrier.charge*barrier.direction*term.source.J_forward_A_cm2;
+        entry.from_metal_A_cm2 = term.source.J_net_A_cm2;
+        entry.forward_from_metal_A_cm2 = term.source.J_forward_A_cm2;
+        entry.floor_eV = term.source.floor_eV;
+        aux.tunneling{t} = entry;
+        aux.gross_current = aux.gross_current + abs(faceCurrent);
+    end
 end
 if hasTrapTunneling
-    % charge current of the electrons from the metal into traps at every face (A/cm2)
-    trapFaceCurrent = zeros(1, J - 1);
-    trapFaceCurrent(1:numel(trapTerms.face_flux)) = -e*trapTerms.face_flux';
-    trapFirstFaceFlux = 0;
-    if ~isempty(trapTerms.face_flux)
-        trapFirstFaceFlux = trapTerms.face_flux(1);
+    aux.trap_tunneling = cell(1, numel(trapTerms));
+    for t = 1:numel(trapTerms)
+        term = trapTerms{t};
+        barrier = term.barrier;
+        faceCurrent = D3RP_barrier_device_faces(barrier, barrier.charge*barrier.direction*e*term.trap.face_flux, J - 1);
+        entry = struct();
+        entry.barrier = barrier;
+        entry.rate = term.trap.rate;
+        entry.nodes = term.nodes;
+        entry.face_current = faceCurrent;
+        entry.face_flux = D3RP_barrier_device_faces(barrier, barrier.direction*term.trap.face_flux, J - 1);
+        entry.J_A_cm2 = barrier.direction*term.trap.J_A_cm2;
+        entry.level_eV = term.trap.level_eV;
+        entry.transmission = term.trap.transmission;
+        aux.trap_tunneling{t} = entry;
+        aux.gross_current = aux.gross_current + abs(faceCurrent);
     end
-    aux.trap_tunneling = struct();
-    aux.trap_tunneling.rate = trapTerms.rate;
-    aux.trap_tunneling.face_current = trapFaceCurrent;
-    aux.trap_tunneling.first_face_flux = trapFirstFaceFlux;
-    aux.trap_tunneling.J_A_cm2 = trapTerms.J_A_cm2;
-    aux.trap_tunneling.level_eV = trapTerms.level_eV;
-    aux.trap_tunneling.transmission = trapTerms.transmission;
-    aux.gross_current = aux.gross_current + abs(trapFaceCurrent);
 end
 if ~needJac
     Jm = [];
@@ -615,34 +669,66 @@ if hasEnhancement
     volumeBySpecies = repmat(V, Ns, 1);
     Vv = [Vv; -dRpLeft(:).*volumeBySpecies(:); -dRpRight(:).*volumeBySpecies(:)];
 end
-% (b = Ec - E_F(metal) - kT phi, E_Fn = car_E - kT phi + sgn kT (ln c - ln N + del))
-if hasTunneling
-    nodes = 0:tunnelingNodes - 1;
-    dEFnDw = electronSign*kT*(1 + ddel(ie, 1:tunnelingNodes)).*rho_c(ie, 1:tunnelingNodes);
-    dEFnDw(~EFnFree(1:tunnelingNodes)) = 0;
-    generationDphi = -kT*(tunnelingSource.dgeneration_db + tunnelingSource.dgeneration_df);
-    generationDw = tunnelingSource.dgeneration_df.*dEFnDw;
-    electronRows = repmat((1 + ie + nv*nodes)', 1, tunnelingNodes);
-    phiColumns = repmat(1 + nv*nodes, tunnelingNodes, 1);
-    electronColumns = repmat(1 + ie + nv*nodes, tunnelingNodes, 1);
-    I = [I; electronRows(:); electronRows(:)];
-    Jc = [Jc; phiColumns(:); electronColumns(:)];
+% tunneling: dense block of the carrier rows and the nodes within the depth
+% (frame energies b = s (E_band - E_F(metal) - kT phi), f = s (E_F,carrier -
+% E_F(metal)), E_F,carrier = car_E - kT phi + sgn kT (ln c - ln N + del); at
+% the right contact E_F(metal) moves with kT vR)
+vRRows = [];
+vRValues = [];
+extraCols = [];
+extraValues = [];
+currentVR = 0;
+for t = 1:numel(tunnelingTerms)
+    term = tunnelingTerms{t};
+    barrier = term.barrier;
+    source = term.source;
+    nodes = term.nodes;
+    carrierSpecies = barrier.species;
+    count = numel(nodes);
+    dquasiFermiDw = barrier.sign*model.car_sgn(barrier.carrier_index)*kT*(1 + ddel(carrierSpecies, nodes)).*rho_c(carrierSpecies, nodes);
+    dquasiFermiDw(~term.free) = 0;
+    generationDphi = -barrier.sign*kT*(source.dgeneration_db + source.dgeneration_df);
+    generationDw = source.dgeneration_df.*dquasiFermiDw;
+    carrierRows = repmat((1 + carrierSpecies + nv*(nodes - 1))', 1, count);
+    phiColumns = repmat(1 + nv*(nodes - 1), count, 1);
+    carrierColumns = repmat(1 + carrierSpecies + nv*(nodes - 1), count, 1);
+    I = [I; carrierRows(:); carrierRows(:)];
+    Jc = [Jc; phiColumns(:); carrierColumns(:)];
     Vv = [Vv; -generationDphi(:); -generationDw(:)];
-    fluxDphi = -kT*(tunnelingSource.dface_flux_db(1, :) + tunnelingSource.dface_flux_df(1, :));
-    fluxDw = tunnelingSource.dface_flux_df(1, :).*dEFnDw;
+    if floating && strcmp(barrier.side, 'right')
+        vRRows = [vRRows; (1 + carrierSpecies + nv*(nodes - 1))'];
+        vRValues = [vRValues; -sum(generationDphi, 2)];
+    end
+    firstFace = local_first_face(barrier, J);
+    if floating && firstFace <= numel(source.face_flux)
+        factor = barrier.charge*barrier.direction*e;
+        fluxDphi = -barrier.sign*kT*(source.dface_flux_db(firstFace, :) + source.dface_flux_df(firstFace, :));
+        fluxDw = source.dface_flux_df(firstFace, :).*dquasiFermiDw;
+        extraCols = [extraCols; (1 + nv*(nodes - 1))'; (1 + carrierSpecies + nv*(nodes - 1))'];
+        extraValues = [extraValues; factor*fluxDphi'; factor*fluxDw'];
+        if strcmp(barrier.side, 'right')
+            currentVR = currentVR + sum(factor*fluxDphi);
+        end
+    end
 end
 
 % trap-assisted tunneling: trap rows at the nodes within the depth
-if hasTrapTunneling
-    trapNodeOffsets = nv*(0:trapNodes - 1);
+for t = 1:numel(trapTerms)
+    term = trapTerms{t};
+    trapSetup = term.setup;
+    trap = term.trap;
+    nodes = term.nodes;
+    barrier = term.barrier;
+    trapNodes = numel(nodes);
+    trapNodeOffsets = nv*(nodes - 1);
     trapCount = numel(trapSetup.reactions);
-    % d rate/d phi = -kT d rate/d b (reactions x m x m)
-    trapDrateDphi = -kT*trapTerms.drate_db;
+    % d rate/d phi = -s kT d rate/d b (reactions x m x m)
+    trapDrateDphi = -barrier.sign*kT*trap.drate_db;
     trapPhiColumns = repmat(1 + trapNodeOffsets, trapNodes, 1);
-    trapVolume = V(1:trapNodes);
+    trapVolume = V(nodes);
     trapSpeciesList = {trapSetup.trap, trapSetup.filled};
     trapSigns = [1, -1];
-    trapDrateDc = {trapTerms.drate_dtrap, trapTerms.drate_dfilled};
+    trapDrateDc = {trap.drate_dtrap, trap.drate_dfilled};
     for k = 1:trapCount
         dratePhi = reshape(trapDrateDphi(k, :, :), trapNodes, trapNodes);
         for side = 1:2
@@ -657,10 +743,41 @@ if hasTrapTunneling
                 drateDc = trapDrateDc{partnerSide}(k, :);
                 I = [I; (1 + species + trapNodeOffsets)'];
                 Jc = [Jc; (1 + partner + trapNodeOffsets)'];
-                Vv = [Vv; (rowSign*drateDc.*dcdw(partner, 1:trapNodes).*trapVolume)'];
+                Vv = [Vv; (rowSign*drateDc.*dcdw(partner, nodes).*trapVolume)'];
+            end
+            if floating && strcmp(barrier.side, 'right')
+                vRRows = [vRRows; (1 + species + trapNodeOffsets)'];
+                vRValues = [vRValues; sum(rowSign*dratePhi.*trapVolume', 2)];
             end
         end
     end
+    firstFace = local_first_face(barrier, J);
+    if floating && firstFace <= numel(trap.face_flux)
+        % d(face flux at the first face)/d: the frame nodes beyond that face
+        factor = barrier.charge*barrier.direction*e;
+        beyond = (firstFace + 1):trapNodes;
+        beyondNodes = nodes(beyond);
+        beyondVolume = V(beyondNodes);
+        trapFluxDphi = zeros(1, trapNodes);
+        for k = 1:trapCount
+            dratePhi = reshape(trapDrateDphi(k, beyond, :), numel(beyond), trapNodes);
+            trapFluxDphi = trapFluxDphi + beyondVolume*dratePhi;
+            extraCols = [extraCols; (1 + trapSetup.trap(k) + nv*(beyondNodes - 1))'; (1 + trapSetup.filled(k) + nv*(beyondNodes - 1))'];
+            extraValues = [extraValues; (factor*trap.drate_dtrap(k, beyond).*dcdw(trapSetup.trap(k), beyondNodes).*beyondVolume)'; (factor*trap.drate_dfilled(k, beyond).*dcdw(trapSetup.filled(k), beyondNodes).*beyondVolume)'];
+        end
+        extraCols = [extraCols; (1 + trapNodeOffsets)'];
+        extraValues = [extraValues; factor*trapFluxDphi'];
+        if strcmp(barrier.side, 'right')
+            currentVR = currentVR + sum(factor*trapFluxDphi);
+        end
+    end
+end
+if ~isempty(vRRows)
+    % right contact: E_F(metal) moves with kT vR, which shifts the frame
+    % energies as phi does at every node
+    I = [I; vRRows];
+    Jc = [Jc; N*ones(numel(vRRows), 1)];
+    Vv = [Vv; vRValues];
 end
 
 % floating row and column
@@ -677,23 +794,11 @@ if floating
         cK = [cK; 1 + pairK; 1 + pairK + nv];
         vK = [vK; e*q(pairI).*exclusionLeft(:, 1); e*q(pairI).*exclusionRight(:, 1)];
     end
-    if hasTunneling
-        cK = [cK; (1 + nv*nodes)'; (1 + ie + nv*nodes)'];
-        vK = [vK; -e*fluxDphi'; -e*fluxDw'];
-    end
-    if hasTrapTunneling && trapNodes > 1
-        % d(face_flux(1))/d: the nodes beyond the first face
-        beyond = 2:trapNodes;
-        beyondVolume = V(beyond);
-        trapFluxDphi = zeros(1, trapNodes);
-        for k = 1:trapCount
-            dratePhi = reshape(trapDrateDphi(k, beyond, :), numel(beyond), trapNodes);
-            trapFluxDphi = trapFluxDphi + beyondVolume*dratePhi;
-            cK = [cK; (1 + trapSetup.trap(k) + nv*(beyond - 1))'; (1 + trapSetup.filled(k) + nv*(beyond - 1))'];
-            vK = [vK; (-e*trapTerms.drate_dtrap(k, beyond).*dcdw(trapSetup.trap(k), beyond).*beyondVolume)'; (-e*trapTerms.drate_dfilled(k, beyond).*dcdw(trapSetup.filled(k), beyond).*beyondVolume)'];
-        end
-        cK = [cK; (1 + trapNodeOffsets)'];
-        vK = [vK; -e*trapFluxDphi'];
+    cK = [cK; extraCols];
+    vK = [vK; extraValues];
+    if currentVR ~= 0
+        cK = [cK; N];
+        vK = [vK; currentVR];
     end
     if biased
         cK = [cK; N];
@@ -765,4 +870,15 @@ end
 [factor, dlnInner, dlnSurface] = D3RP_image_force_factor(bc, phiSurface, phiInner, h, kT);
 velocity = velocity.*factor;
 isLowered = bc.image_force_charge(:) ~= 0;
+end
+
+
+function face = local_first_face(barrier, J)
+% the frame face of the first device face (between nodes 1 and 2): 1 at the
+% left contact, J - 1 at the right
+if strcmp(barrier.side, 'left')
+    face = 1;
+else
+    face = J - 1;
+end
 end

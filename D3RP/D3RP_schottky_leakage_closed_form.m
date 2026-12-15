@@ -1,4 +1,4 @@
-function [J_TE, J_TFE] = D3RP_schottky_leakage_closed_form(field_V_cm, barrier_eV, T, conditions)
+function [J_TE, J_TFE] = D3RP_schottky_leakage_closed_form(field_V_cm, barrier_eV, T, conditions, constants)
 % Closed-form unified TE-TFE reverse leakage current densities (A/cm2) of
 % W. Li, D. Jena and H. G. Xing, J. Appl. Phys. 131, 015702 (2022),
 % https://doi.org/10.1063/5.0070668, Eqs. 1-9, for a triangular barrier of
@@ -11,14 +11,19 @@ function [J_TE, J_TFE] = D3RP_schottky_leakage_closed_form(field_V_cm, barrier_e
 % conditions.schottky_tunneling_mass, schottky_ifl_eps_r and
 % schottky_richardson_A_cm2K2 set the material.
 % Python twin: pyKROGER_v2.0/src/pykroger/d3rp/schottky.py
-charge = 1.602176634e-19;
-hbar = 1.054571817e-34;
-electron_mass = 9.1093837015e-31;
-eps0 = 8.8541878128e-12;
-boltzmann_eV = 8.617333262e-5;
-mass = conditions.schottky_tunneling_mass;
-eps_r = conditions.schottky_ifl_eps_r;
-richardson = conditions.schottky_richardson_A_cm2K2;
+% constants (optional; D3RP_barrier_carrier_constants.m): the mass, eps_r
+% and Richardson constant of a barrier's carrier, in place of the electron
+% values of conditions.
+si = D3RP_si_constants();
+charge = si.elementary_charge_C;
+hbar = si.reduced_planck_J_s;
+electron_mass = si.electron_mass_kg;
+eps0 = si.vacuum_permittivity_F_m;
+boltzmann_eV = si.boltzmann_eV_K;
+if nargin < 5
+    constants = [];
+end
+[mass, eps_r, richardson] = D3RP_barrier_constant_values(conditions, constants);
 kT = boltzmann_eV*T;
 field = abs(field_V_cm)*100;
 phi = barrier_eV;

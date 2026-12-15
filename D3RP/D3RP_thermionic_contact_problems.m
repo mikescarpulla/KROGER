@@ -80,12 +80,25 @@ if hasRichardson
         hasRichardson = false;
     end
 end
+hasHoleRichardson = isfield(conditions, 'schottky_richardson_hole_A_cm2K2');
+if hasHoleRichardson
+    holeRichardson = double(conditions.schottky_richardson_hole_A_cm2K2(:));
+    isHoleRichardsonValid = numel(holeRichardson) == 1 && isfinite(holeRichardson) && holeRichardson > 0;
+    if ~isHoleRichardsonValid
+        errors{end+1} = 'conditions.schottky_richardson_hole_A_cm2K2 (the Richardson constant of the holes) must be one positive number';
+        hasHoleRichardson = false;
+    end
+end
 masses = D3RP_thermal_masses(conditions, carriers.K);
 for k = 1:carriers.K
     if ~isBand(k)
         continue
     end
-    usesMass = ~(isElectron(k) && hasRichardson);
+    if isElectron(k)
+        usesMass = ~hasRichardson;
+    else
+        usesMass = ~hasHoleRichardson;
+    end
     hasMass = isfinite(masses(k)) && masses(k) > 0;
     if usesMass && ~hasMass
         errors{end+1} = sprintf('%s needs the thermal mass carrier_mstar_th of the band carrier %s (one positive number) for its Richardson velocity', switchField, names{k});
