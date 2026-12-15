@@ -41,4 +41,21 @@ for k = 1:nt
     end
     out.barrier_eV(k) = interface.Ec - interface.metal_EF_eV - kT*Yc{k}(1);
 end
+% sheet species of conditions.interfaces (D3RP_interface_reactions_build.m):
+% their densities, the atoms they hold (cm^-2, per element) and the potential
+% step of the dipole species at the left contact (V)
+if isfield(interface, 'faces') && ~isempty(interface.faces)
+    faces = interface.faces;
+    sheet = faces.first_unknown + (1:faces.n_sheet);
+    out.sheet_species_names = faces.sheet_names;
+    out.sheet_species_density_cm2 = out.density_cm2(sheet, :);
+    elements = vertcat(faces.entries.sheet_elements);
+    if faces.n_sheet > 0
+        out.sheet_element_totals_cm2 = elements'*out.sheet_species_density_cm2;
+        out.dipole_step_V = kT*(faces.s_dipole'*out.sheet_species_density_cm2);
+    else
+        out.sheet_element_totals_cm2 = zeros(0, nt);
+        out.dipole_step_V = zeros(1, nt);
+    end
+end
 end

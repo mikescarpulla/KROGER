@@ -48,6 +48,10 @@ function report = D3RP_problem_check(conditions, defects, rxns, solver, start, r
 % Interface defects (conditions.interface_defects,
 % D3RP_problem_check_interface_defects.m): bad entries are errors, an unknown
 % entry field is a warning.
+% Interfaces at the faces (conditions.interfaces,
+% D3RP_problem_check_interfaces.m): bad entries and reactions whose charge,
+% elements or interface sites do not balance are errors; an irreversible
+% reaction or an unknown field is a warning.
 % Trap-assisted tunneling and field enhancement
 % (schottky_trap_tunneling_*, trap_field_enhancement_*,
 % D3RP_problem_check_trap_tunneling.m): bad reaction names or forms, missing
@@ -82,6 +86,7 @@ for k = 1:numel(barrierProblems)
 end
 report = local_check_velocity_saturation(conditions, limits, report);
 report = D3RP_problem_check_interface_defects(conditions, solver, report);
+report = D3RP_problem_check_interfaces(conditions, defects, solver, report);
 report = D3RP_problem_check_trap_tunneling(conditions, rxns, solver, report);
 report = D3RP_problem_check_frozen_processes(conditions, defects, rxns, report);
 report = local_check_reaction_modes(rxns, report);

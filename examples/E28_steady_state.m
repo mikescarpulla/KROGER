@@ -12,6 +12,9 @@
 %   (d) forced continuation in the drive and forced time integration
 %       (pseudo-transient) give the same steady state
 %   (e) KROGER.solve('1D.SS', ...) is the same run
+%   (f) with a 1 eV Schottky barrier, tunneling feedback and trap-assisted
+%       tunneling on (one tunneling floor per barrier), the steady state is
+%       the state a transient run to 1e5 s reaches
 % pyKROGER: tests/test_d3rp_steady_state.py
 
 clear
@@ -97,3 +100,33 @@ direct.frozen_processes = struct('defect_transport', true);
 resultDirect = KROGER.D3RP1D_TD(direct, defects, rxns, [], [], options);
 difference = max(max(abs(resultByName.prof(1).C - resultDirect.prof(1).C)));
 report_check('the run by name is the direct run', difference, 0);
+
+fprintf('\n(f) tunneling feedback and trap-assisted tunneling (1 eV barrier, no light)\n');
+[tunneling, defects, rxns] = D3RP_hypothetical_AB_setup(parameters);
+tunneling.EFs_ref = {'Ec', 'bulk'};
+tunneling.EFs_left_eV = 1.0;
+tunneling.schottky_tunneling_mass = 0.3;
+tunneling.schottky_ifl_eps_r = 10;
+tunneling.schottky_richardson_A_cm2K2 = 41;
+tunneling.mesh_h0_nm = 0.2;
+tunneling.schottky_trap_tunneling_reactions = {rxns.rxn_names{1}, rxns.rxn_names{3}};
+tunneling.trap_field_enhancement_reactions = {rxns.rxn_names{1}, rxns.rxn_names{3}};
+tunneling.schottky_tunneling_feedback = true;
+tunneling.bias_series_resistance_ohm = 10;
+tunneling.device_area_cm2 = 1;
+tunneling.frozen_processes = struct('defect_transport', true);
+s = tunneling;
+s.bias_times_s = 0;
+s.bias_voltages_V = -0.5;
+s.t_out = 1e-3;
+s.steady_state = true;
+t = tunneling;
+t.bias_times_s = [0, 1e-6];
+t.bias_voltages_V = [0, -0.5];
+t.t_out = [1e-6, 1e2, 1e5];
+resultSteady = KROGER.D3RP1D_TD(s, defects, rxns, [], [], options);
+resultTransient = KROGER.D3RP1D_TD(t, defects, rxns, [], [], options);
+difference = max(max(abs(resultSteady.prof(1).C - resultTransient.prof(end).C)./(abs(resultTransient.prof(end).C) + 1e8)));
+fprintf('  largest relative difference %.2e; V on the resistor %.10f and %.10f (kT/q)\n', difference, resultSteady.vR(1), resultTransient.vR(end));
+report_check('steady state with tunneling feedback converged', resultSteady.steady_state.converged, true);
+report_check('it equals the end of the transient (below 1e-5)', difference < 1e-5, true);

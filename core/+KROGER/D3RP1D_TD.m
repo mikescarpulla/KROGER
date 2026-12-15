@@ -144,7 +144,7 @@ else
     mesh = D3RP_mesh(conditions, false);
     bcL = D3RP_surface_bc(model, conditions, defects, 'left', setup.E_ref, EF_left);
     bcR = D3RP_surface_bc(model, conditions, defects, 'right', setup.E_ref, EF_right);
-    interface = D3RP_interface_states_build(conditions, model, mesh, bcL);
+    interface = D3RP_interface_states_build(conditions, model, mesh, bcL, bcR, defects.element_names);
     [Y0, info0] = D3RP_initial_profile(model, conditions, mesh, setup.cbulk, setup.E_ref, bcL, bcR, setup.layer_bulk, interface);
     if setup.has_precips
         Y0(1 + model.precips_index, :) = repmat(log(setup.z0 + conditions.solver.c_shift), 1, mesh.J);
@@ -156,13 +156,17 @@ end
 % result; with an interfacial layer, the metal potential that makes the
 % starting state satisfy Gauss's law across the layer
 if hasStart
-    interface = D3RP_interface_states_build(conditions, model, mesh, bcL);
+    interface = D3RP_interface_states_build(conditions, model, mesh, bcL, bcR, defects.element_names);
 end
 startHasStates = hasStart && isfield(start, 'interface_states') && ~isempty(start.interface_states);
 if ~isempty(interface)
-    if hasStart
+    % a start result without interface states can be continued with
+    % conditions.interfaces alone (sheet species from their initial densities)
+    hasInterfaceDefects = isfield(conditions, 'interface_defects') && ~isempty(conditions.interface_defects);
+    newStates = ~hasStart || (~startHasStates && ~hasInterfaceDefects);
+    if ~newStates
         if ~startHasStates || size(start.interface_states.density_cm2, 1) ~= interface.n_unknowns
-            error('KROGER.D3RP1D_TD: conditions.interface_defects differ from those of the start result')
+            error('KROGER.D3RP1D_TD: conditions.interface_defects or conditions.interfaces differ from those of the start result')
         end
         states = start.interface_states.density_cm2(:, end);
         interface.phi_metal = start.interface_states.phi_metal;

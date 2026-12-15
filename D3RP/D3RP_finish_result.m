@@ -34,6 +34,11 @@ D3RP_sol.nodes_removed = sol.nodes_removed;
 D3RP_sol.step_stats = sol.step_stats;
 D3RP_sol.wall_time = sol.wall_time;
 fprintf('Done: %d steps (%d rejected, %d Newton failures, %d full-Newton retries), %.1f s\n', sol.nsteps, sol.nrejected, sol.nfailed, sol.full_newton_retries, sol.wall_time);
+% atoms held by sheet species (conditions.interfaces,
+% D3RP_interface_reactions_build.m) count in the element totals
+if isfield(D3RP_sol, 'interface_states') && isfield(D3RP_sol.interface_states, 'sheet_element_totals_cm2') && ~isempty(D3RP_sol.interface_states.sheet_element_totals_cm2)
+    D3RP_sol.element_totals = D3RP_sol.element_totals + D3RP_sol.interface_states.sheet_element_totals_cm2;
+end
 hasGrowthEl = isfield(conditions, 'growth_element') && ~isempty(conditions.growth_element);
 if hasGrowthEl
     fprintf('Front surface advanced %.3f nm (%s conservation)\n', D3RP_sol.growth_L_nm(end), conditions.growth_element);

@@ -211,14 +211,24 @@ kT = conditions.kB*conditions.T_anneal;
 problem.kT = kT;
 floating = ~mesh.symmetric;
 problem.tunneling_feedback = floating && isfield(conditions, 'schottky_tunneling_feedback') && logical(conditions.schottky_tunneling_feedback);
-problem.trap_setup = [];
+% the barriers of the tunneling feedback and of the metal-trap exchange
+% (D3RP_barrier_make.m), each with the Fermi level of its contact's metal
+problem.barriers = {};
+if problem.tunneling_feedback
+    problem.barriers = D3RP_barrier_list(model, conditions);
+end
+problem.trap_setups = {};
 if floating
-    problem.trap_setup = D3RP_trap_tunneling_setup(model, conditions, mesh);
+    problem.trap_setups = D3RP_trap_tunneling_setups(model, conditions, mesh);
 end
 problem.field_enhancement = D3RP_field_enhancement_setup(model, conditions);
-problem.metal_EF_eV = NaN;
-if problem.tunneling_feedback || ~isempty(problem.trap_setup)
-    problem.metal_EF_eV = bcL.EFs - kT*bcL.phi;
+problem.barrier_EF_eV = zeros(1, numel(problem.barriers));
+for k = 1:numel(problem.barriers)
+    problem.barrier_EF_eV(k) = local_metal_fermi_level(problem.barriers{k}, bcL, bcR, kT);
+end
+problem.trap_EF_eV = zeros(1, numel(problem.trap_setups));
+for k = 1:numel(problem.trap_setups)
+    problem.trap_EF_eV(k) = local_metal_fermi_level(problem.trap_setups{k}.barrier, bcL, bcR, kT);
 end
 problem.floor_eV = [];
 % the drive at lambda: V_start + lambda*(V_target - V_start), lambda*generation
@@ -267,7 +277,15 @@ end
 
 function problem = local_set_floor(problem, y)
 if problem.tunneling_feedback
-    problem.floor_eV = local_tunneling_floor(y, problem.model, problem.conditions, problem.mesh, problem.metal_EF_eV);
+    % one floor per barrier (a right barrier's frame moves with vR, the last unknown)
+    problem.floor_eV = zeros(1, numel(problem.barriers));
+    for k = 1:numel(problem.barriers)
+        vR = 0;
+        if strcmp(problem.barriers{k}.side, 'right')
+            vR = y(end);
+        end
+        problem.floor_eV(k) = local_tunneling_floor(y, problem.model, problem.conditions, problem.mesh, problem.barriers{k}, problem.barrier_EF_eV(k), vR);
+    end
 end
 end
 
@@ -275,14 +293,27 @@ end
 function ts = local_time_step(problem, lambda)
 model = problem.model;
 ts = struct('a0', 0, 'dt', 1, 'H', zeros(model.Ns, problem.mesh.J), 'HD', 0);
-if ~isempty(problem.trap_setup)
-    ts.trap_tunneling = struct('metal_EF_eV', problem.metal_EF_eV, 'setup', problem.trap_setup);
+if ~isempty(problem.trap_setups)
+    ts.trap_tunneling = cell(1, numel(problem.trap_setups));
+    for k = 1:numel(problem.trap_setups)
+        entry = struct();
+        entry.setup = problem.trap_setups{k};
+        entry.metal_EF_eV = problem.trap_EF_eV(k);
+        ts.trap_tunneling{k} = entry;
+    end
 end
 if ~isempty(problem.field_enhancement)
     ts.field_enhancement = problem.field_enhancement;
 end
 if problem.tunneling_feedback
-    ts.tunneling = struct('metal_EF_eV', problem.metal_EF_eV, 'floor_eV', problem.floor_eV);
+    ts.tunneling = cell(1, numel(problem.barriers));
+    for k = 1:numel(problem.barriers)
+        entry = struct();
+        entry.barrier = problem.barriers{k};
+        entry.metal_EF_eV = problem.barrier_EF_eV(k);
+        entry.floor_eV = problem.floor_eV(k);
+        ts.tunneling{k} = entry;
+    end
 end
 if problem.has_bias
     V = problem.V_start + lambda*(problem.V_target - problem.V_start);
@@ -425,7 +456,7 @@ for round = 1:rounds
         return
     end
     problem = local_set_floor(problem, y);
-    if ~isempty(floorBefore) && abs(problem.floor_eV - floorBefore) < 1e-12
+    if ~isempty(floorBefore) && max([abs(problem.floor_eV - floorBefore), 0]) < 1e-12
         return
     end
 end
@@ -518,8 +549,10 @@ end
 end
 
 
-function floorEnergy = local_tunneling_floor(y, model, conditions, mesh, metalEF)
-% energy floor of the tunneling source from the state y (as D3RP_transient.m)
+function floorEnergy = local_tunneling_floor(y, model, conditions, mesh, barrier, metalEF, vR)
+% energy floor of the tunneling source of one barrier (D3RP_barrier_make.m)
+% from the state y (as D3RP_transient.m); vR: the right contact's offset in
+% y (right barriers)
 nv = model.Ns + 1;
 J = mesh.J;
 Y = reshape(y(1:nv*J), nv, J);
@@ -528,11 +561,22 @@ c = max(exp(Y(2:end, :)) - conditions.solver.c_shift, 0);
 lnc = log(max(c, 1e-300));
 icar = model.icar;
 deltaCarriers = carrier_degeneracy(lnc(icar, :) - model.lnN(icar), model.car_is_band, model.car_degen, conditions);
-ie = model.ie;
-electron = find(icar == ie, 1);
 kT = conditions.kB*conditions.T_anneal;
-barrier = model.bands.Ec - metalEF - kT*phi;
-EFn = model.car_E(electron) - kT*phi + model.car_sgn(electron)*kT*(lnc(ie, :) - model.lnN(ie) + deltaCarriers(electron, :)) - metalEF;
-source = D3RP_schottky_tunneling_source((mesh.x - mesh.x(1))*1e7, barrier, EFn, conditions.T_anneal, conditions, [], false);
+% the degeneracy term of every species (zero but for the carriers)
+del = zeros(size(lnc));
+del(icar, :) = deltaCarriers;
+[band, quasiFermi] = D3RP_barrier_frame_energies(barrier, model, phi, metalEF, kT, vR, lnc, del);
+source = D3RP_schottky_tunneling_source(D3RP_barrier_frame_positions_nm(barrier, mesh.x), band, quasiFermi, conditions.T_anneal, conditions, [], false, barrier.constants);
 floorEnergy = source.floor_eV;
+end
+
+
+function metalEF = local_metal_fermi_level(barrier, bcL, bcR, kT)
+% Fermi level of the metal of a barrier's contact (eV, the bands' scale; the
+% right contact's moves with the device voltage vR, added by the frame)
+if strcmp(barrier.side, 'left')
+    metalEF = D3RP_barrier_contact_metal_fermi_level(barrier, bcL, kT);
+else
+    metalEF = D3RP_barrier_contact_metal_fermi_level(barrier, bcR, kT);
+end
 end

@@ -16,7 +16,9 @@ function sections = D3RP_problem_sections()
 %   solver               conditions.solver (D3RP_Set_Solver_Defaults.m)
 %   stages               the time-dependent conditions, one entry per stage
 %                        (D3RP_problem_run.m): bias, light, output times and
-%                        concentrations added at the start of the stage
+%                        concentrations added at the start of the stage;
+%                        interfaces (conditions.interfaces,
+%                        D3RP_interface_reactions_build.m) from that stage on
 sections.material = {'T_anneal', 'TRef', 'EgRef', 'EvRef', 'NcRef', 'NvRef', 'T_dep_bands_flag', 'Eg0', 'varshini_a', 'varshini_b', 'EcT_fraction', 'Boltz_or_FD_flag', 'FD_threshold_kT', 'FD_blend_kT', 'eps_r', 'vibent_T0', 'vib_ent_flag', 'vibent_f_S', 'lattice_constants_A', 'lattice_angles_deg', 'num_sites', 'site_exclusion_site_types', 'carrier_names', 'carrier_kind', 'carrier_q', 'carrier_band_ref', 'carrier_dE', 'carrier_N_ratio', 'carrier_site_index', 'carrier_degen', 'carrier_mstar_th', 'carrier_mu300', 'carrier_mu_Texp', 'carrier_hop_D0', 'carrier_hop_Em', 'carrier_vsat_cm_s', 'carrier_vsat_beta', 'band_gap_fit_T_range_K', 'breakdown_field_V_cm'};
 sections.kinetics = {'kinetic_defect_list', 'mediated_diffusion_flag', 'mediated_diffusion_norm', 'diffusion_anisotropy_flag', 'depth_direction', 'frozen_species_names', 'frozen_processes', 'trap_field_enhancement_reactions', 'trap_field_enhancement_mass_electron', 'trap_field_enhancement_mass_hole'};
 sections.boundary_conditions = {'EFs_ref', 'EFs_left_eV', 'EFs_right_eV', 'carrier_surface_velocity_left_cm_s', 'carrier_surface_velocity_right_cm_s', 'ambient_mu_function', 'ambient_left', 'ambient_right', 'mu_surface_extra', 'surface_exchange_flag', 'surface_velocity_cm_s', 'surface_growth_flag', 'growth_element', 'growth_element_sites', 'T_dep_matrix_mu_flag', 'P_units', 'P_tot', 'mu_O_fixed', 'mu_Ga2O3', 'schottky_tunneling_mass', 'schottky_ifl_eps_r', 'schottky_richardson_A_cm2K2', 'schottky_field_depth_nm', 'schottky_thermionic_emission_contact', 'schottky_tunneling_feedback', 'schottky_trap_tunneling_reactions', 'schottky_trap_tunneling_depth_nm', 'schottky_trap_tunneling_coupling', 'schottky_barriers', 'schottky_tunneling_mass_hole', 'schottky_richardson_hole_A_cm2K2'};
@@ -25,7 +27,7 @@ sections.mesh = {'thickness_um', 'device_area_cm2', 'mesh_h0_nm', 'mesh_ratio', 
 % fields of a stage (the time-dependent conditions); output_times_s is
 % conditions.t_out of that stage; the old bias_series_resistance_ohm_cm2 is
 % listed so that the checker refuses it with the conversion to ohm
-sections.stage = {'name', 'output_times_s', 'add_at_start', 'bias_times_s', 'bias_voltages_V', 'bias_function', 'bias_sine_offset_V', 'bias_sine_amplitude_V', 'bias_sine_frequency_Hz', 'bias_breakpoints_s', 'bias_dV_max', 'bias_dt_max_s', 'bias_series_resistance_ohm', 'bias_series_resistance_ohm_cm2', 'light_photon_flux_cm2_s', 'light_absorption_cm', 'light_side', 'light_reflectance', 'light_times_s', 'light_factors', 'generation_function', 'expect_equilibrium', 'steady_state'};
+sections.stage = {'name', 'output_times_s', 'add_at_start', 'bias_times_s', 'bias_voltages_V', 'bias_function', 'bias_sine_offset_V', 'bias_sine_amplitude_V', 'bias_sine_frequency_Hz', 'bias_breakpoints_s', 'bias_dV_max', 'bias_dt_max_s', 'bias_series_resistance_ohm', 'bias_series_resistance_ohm_cm2', 'light_photon_flux_cm2_s', 'light_absorption_cm', 'light_side', 'light_reflectance', 'light_times_s', 'light_factors', 'generation_function', 'expect_equilibrium', 'steady_state', 'interfaces'};
 sections.constants = {'q', 'h', 'kB', 'mo', 'eps0'};
 % index fields: 1-based in the problem file (MATLAB), 0-based in pyKROGER
 sections.index_fields = {'carrier_site_index', 'site_exclusion_site_types', 'growth_element_sites'};

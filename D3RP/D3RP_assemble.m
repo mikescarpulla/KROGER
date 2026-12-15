@@ -104,6 +104,9 @@ if hasInterface
 end
 N = N + nU;
 interfacial = hasInterface && ~isempty(interface.layer);
+% dipole sheet species at the left contact (D3RP_interface_reactions_build.m):
+% the contact potential steps with their densities
+dipolar = hasInterface && isfield(interface, 'faces') && ~isempty(interface.faces) && interface.faces.has_dipole;
 floating = ~mesh.symmetric;
 if floating
     N = N + 1;
@@ -137,9 +140,10 @@ if isEFFree
     dphiFiniteDifference = 1e-6;
     surfaceConcentrationsShifted = D3RP_surface_concentrations(model, conditions, bcL, EFsNow + kT*dphiFiniteDifference);
     dlncSurfaceDphi = (log(surfaceConcentrationsShifted + c0) - log(surfaceConcentrationsLeft + c0))/dphiFiniteDifference;
-elseif interfacial
+elseif interfacial || dipolar
     % interfacial layer at the left contact: phi_1 is solved and the surface
-    % densities follow it (non-degenerate)
+    % densities follow it (non-degenerate; also when dipoles step the contact
+    % potential)
     surfaceConcentrationsLeft = bcL.c(:).*exp(-q(:)*(phi(1) - interface.phi_start));
     dcSurfaceDphi = -q(:).*surfaceConcentrationsLeft;
     dlncSurfaceDphi = dcSurfaceDphi./(surfaceConcentrationsLeft + c0);
@@ -327,7 +331,7 @@ robL = bcL.type == 2;
 [velocityL, dlnVelocityLInner, dlnVelocityLSurface, imageL] = local_robin_velocity(bcL, phi(1), phi(2), h(1), kT);
 % (behind an interfacial layer the surface densities follow phi_1)
 robinSurfaceL = bcL.c;
-if interfacial
+if interfacial || dipolar
     robinSurfaceL = surfaceConcentrationsLeft;
 end
 robinFluxL = velocityL.*(c(:, 1) - robinSurfaceL(:));
@@ -358,7 +362,7 @@ if hasInterface
     Fp = Fp - e*states.charge;
     if interfacial
         % Gauss's law across the interfacial layer (metal at phi_metal)
-        Fp(1) = Fp(1) + interface.layer.K*(phi(1) - interface.phi_metal);
+        Fp(1) = Fp(1) + interface.layer.K*(phi(1) - interface.phi_metal - states.dipole_step);
     end
 end
 
@@ -366,6 +370,9 @@ end
 tout_ = [Dh.*Bp, zc].*dcdw + [zc, Dh.*Bm].*dcdw;
 tin_ = [zc, Dh.*Bp.*cL] + [Dh.*Bm.*cR, zc];
 scS = V.*(a0*dcdw/dt + gross) + tout_ + tin_ + tiny;
+if hasInterface
+    scS = scS + states.species_gross;
+end
 if hasGeneration
     scS(ts.generation_species, :) = scS(ts.generation_species, :) + repmat(ts.generation, 2, 1);
 end
@@ -399,6 +406,9 @@ Fs(dirL, 1) = wv(dirL, 1) - log(surfaceConcentrationsLeft(dirL) + c0);
 scS(dirL, 1) = 1;
 if ~(isEFFree || interfacial)
     Fp(1) = phi(1) - bcL.phi;
+    if dipolar
+        Fp(1) = Fp(1) - states.dipole_step;
+    end
     scP(1) = 1;
 end
 vR = 0;
@@ -588,7 +598,7 @@ iRL = find(robL);
 rRob = 1 + iRL;
 cRob = 1 + iRL;
 vRob = velocityL(iRL).*dcdw(iRL, 1);
-if interfacial
+if interfacial || dipolar
     % the surface densities follow phi_1
     rRob = [rRob; 1 + iRL];
     cRob = [cRob; ones(numel(iRL), 1)];
@@ -831,7 +841,17 @@ dI = find(isDir);
 I = [I; dI];
 Jc = [Jc; dI];
 Vv = [Vv; ones(numel(dI), 1)];
-if isEFFree || interfacial
+if dipolar
+    % the contact potential steps with the dipole densities
+    dipoleFactor = 1;
+    if interfacial
+        dipoleFactor = interface.layer.K;
+    end
+    I = [I; ones(numel(states.dipole_columns), 1)];
+    Jc = [Jc; states.dipole_columns(:)];
+    Vv = [Vv; -dipoleFactor*states.dipole_values(:)];
+end
+if isEFFree || interfacial || dipolar
     % the Dirichlet values depend on the surface Fermi level (phi_1)
     surfaceSpecies = find(dirL);
     I = [I; 1 + surfaceSpecies];

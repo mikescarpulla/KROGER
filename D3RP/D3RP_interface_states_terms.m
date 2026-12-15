@@ -74,6 +74,33 @@ if ~isempty(tM)
     gross = gross + accumarray(b(tM), grossMetal, [nU, 1]);
 end
 
+% interfaces at the faces (D3RP_interface_reactions_build.m): interface
+% reactions of the sheet species, the bulk species at the face nodes and the
+% reservoirs, and the potential step of the dipole sheet species
+faces = [];
+if isfield(interface, 'faces')
+    faces = interface.faces;
+end
+face = [];
+speciesGross = zeros(Ns, J);
+dipoleStep = 0;
+dipoleColumns = zeros(0, 1);
+dipoleValues = zeros(0, 1);
+if ~isempty(faces)
+    sheet = faces.first_unknown + (1:faces.n_sheet)';
+    lnc = log(max(c, 1e-300));
+    face = D3RP_interface_reactions_terms(faces, n(sheet), dndz(sheet), phi, c, lnc, rho_c, del, ddel, kT, Ns, J, nv, needJac);
+    production(sheet) = production(sheet) + face.production;
+    gross(sheet) = gross(sheet) + face.gross;
+    carrierLoss = carrierLoss + face.species_loss;
+    speciesGross = face.species_gross;
+    if faces.has_dipole
+        dipoleStep = faces.s_dipole'*n(sheet);
+        dipoleColumns = nv*J + sheet;
+        dipoleValues = faces.s_dipole.*dndz(sheet);
+    end
+end
+
 if isfield(ts, 'H_interface')
     H = ts.H_interface(:);
 else
@@ -87,6 +114,15 @@ out.F = (a0*n + H)/dt - production;
 out.scale = 1./(a0*dndz/dt + gross + 1e-300);
 out.carrier_loss = carrierLoss;
 out.charge = D3RP_interface_states_charge(interface, n, J);
+out.species_gross = speciesGross;
+if isempty(face)
+    out.face_rate = zeros(0, 1);
+else
+    out.face_rate = face.rate;
+end
+out.dipole_step = dipoleStep;
+out.dipole_columns = dipoleColumns;
+out.dipole_values = dipoleValues;
 out.rows = [];
 out.cols = [];
 out.values = [];
@@ -144,6 +180,12 @@ if ~isempty(tM)
             values = [values; -metalSigns(u)*metalDerivatives{d}];
         end
     end
+end
+% interface reactions
+if ~isempty(face) && ~isempty(face.rows)
+    rows = [rows; face.rows];
+    cols = [cols; face.cols];
+    values = [values; face.values];
 end
 % Poisson rows: -e * sum q n at the node
 rows = [rows; 1 + nv*(interface.u_node - 1)];

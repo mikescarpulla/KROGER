@@ -1,4 +1,4 @@
-function interface = D3RP_interface_states_build(conditions, model, mesh, bcL)
+function interface = D3RP_interface_states_build(conditions, model, mesh, bcL, bcR, elementNames)
 % Electronic states on the left contact and on layer interfaces (sheet
 % densities): the states of a run, or [] when conditions.interface_defects
 % is absent or empty.
@@ -71,9 +71,14 @@ function interface = D3RP_interface_states_build(conditions, model, mesh, bcL)
 % u_entry, u_bin, u_density, t_upper, t_lower, t_node, t_depth, t_metal,
 % t_entry, m_transition, m_species, m_coefficient, m_sign, metal_EF_eV, Ec,
 % layer ([] or thickness_cm, eps_r, K), phi_metal, phi_start (indices 1-based).
+%
+% With conditions.interfaces (D3RP_interface_reactions_build.m; bcR and
+% elementNames, the element names of the defect database, are then needed)
+% the sheet species follow the states' unknowns, in interface.faces.
 interface = [];
 entries = D3RP_interface_states_entries(conditions);
-if isempty(entries)
+faceEntries = D3RP_interface_reactions_entries(conditions);
+if isempty(entries) && isempty(faceEntries)
     return
 end
 kT = conditions.kB*conditions.T_anneal;
@@ -180,6 +185,51 @@ for k = 1:numel(entries)
         layer = this;
     end
 end
+% interfaces at the faces (D3RP_interface_reactions_build.m): one unknown per sheet species
+metalEF = bcL.EFs - kT*bcL.phi;
+faces = [];
+if ~isempty(faceEntries)
+    if nargin < 6
+        error('conditions.interfaces: D3RP_interface_states_build needs bcR and the element names of the defect database')
+    end
+    faces = D3RP_interface_reactions_build(conditions, model, mesh, bcL, bcR, elementNames, numel(uNode), metalEF);
+    firstEntry = numel(info);
+    for k = 1:numel(faces.entries)
+        face = faces.entries(k);
+        first = numel(uNode) + 1;
+        for u = face.sheet
+            uNode(end+1) = faces.s_node(u);
+            uCharge(end+1) = faces.s_charge(u);
+            uEntry(end+1) = firstEntry + k;
+            uBin(end+1) = 1;
+            uDensity(end+1) = faces.site_density(faces.s_site(u));
+        end
+        labels{end+1} = face.name;
+        info(firstEntry + k).name = face.name;
+        info(firstEntry + k).kind = 'interface';
+        info(firstEntry + k).node = face.node;
+        info(firstEntry + k).charges = face.sheet_charges;
+        info(firstEntry + k).depths_eV = zeros(0, 0);
+        info(firstEntry + k).bin_density_cm2 = zeros(0, 1);
+        info(firstEntry + k).unknowns = first:numel(uNode);
+    end
+    for k = 1:numel(faceEntries)
+        entry = faceEntries{k};
+        isLeftFace = strcmpi(strtrim(local_field(entry, 'location', '')), 'left');
+        if isLeftFace && local_has_layer(entry)
+            delta = local_number(entry, 'interfacial_layer_nm', NaN)*1e-7;
+            epsLayer = local_number(entry, 'interfacial_layer_eps_r', NaN);
+            this = struct();
+            this.thickness_cm = delta;
+            this.eps_r = epsLayer;
+            this.K = epsLayer*conditions.eps0*kT/delta;
+            if ~isempty(layer) && (layer.thickness_cm ~= delta || layer.eps_r ~= epsLayer)
+                error('interfaces: the left contact entries give different interfacial layers')
+            end
+            layer = this;
+        end
+    end
+end
 interface = struct();
 interface.names = labels;
 interface.entries = info;
@@ -200,7 +250,8 @@ interface.m_species = mSpecies(:);
 interface.m_coefficient = mCoefficient(:);
 interface.m_sign = mSign(:);
 % metal Fermi level of the left contact (eV, on the bands' scale)
-interface.metal_EF_eV = bcL.EFs - kT*bcL.phi;
+interface.metal_EF_eV = metalEF;
+interface.faces = faces;
 interface.Ec = model.bands.Ec;
 interface.layer = layer;
 interface.phi_metal = NaN;

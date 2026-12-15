@@ -8,6 +8,9 @@ dn = zeros(interface.n_unknowns, 1);
 Ec = interface.Ec;
 for k = 1:numel(interface.entries)
     info = interface.entries(k);
+    if strcmp(info.kind, 'interface')
+        continue
+    end
     S = numel(info.charges);
     for b = 1:size(info.depths_eV, 1)
         index = info.unknowns((b-1)*S + (1:S));
@@ -21,5 +24,10 @@ for k = 1:numel(interface.entries)
         n(index) = info.bin_density_cm2(b)*share;
         dn(index) = n(index)'.*(electrons - sum(share.*electrons));
     end
+end
+% sheet species of conditions.interfaces: their initial densities
+if isfield(interface, 'faces') && ~isempty(interface.faces)
+    faces = interface.faces;
+    n(faces.first_unknown + (1:faces.n_sheet)) = faces.s_initial;
 end
 end
