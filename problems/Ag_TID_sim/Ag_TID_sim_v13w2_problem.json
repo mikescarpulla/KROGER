@@ -1,0 +1,779 @@
+{
+  "format": "KROGER D3RP problem 1",
+  "name": "Ag_TID_sim_v13w2",
+  "description": "Ag_TID_sim_v13 with the Ga dipole reaction two-way (detailed balance, binding 0.64 eV below a Ga_i^3+ at the contact), beam generation times 0.2, dipole strength times 10 (separation 3 nm, an effective value)",
+  "solver": "1D.TD",
+  "defects_file": "Ag_TID_sim_v13w2_defects.json",
+  "rxns_file": "Ag_TID_sim_v13w2_rxns.json",
+  "material": {
+    "vibent_T0": 870,
+    "vib_ent_flag": "Quantum",
+    "vibent_f_S": 1,
+    "TRef": 300,
+    "EgRef": 4.8,
+    "EvRef": 0,
+    "NcRef": 1e+19,
+    "NvRef": 5e+20,
+    "T_dep_bands_flag": "On",
+    "Eg0": 5.1,
+    "varshini_a": 0.00105248259206626,
+    "varshini_b": 676.975385507958,
+    "EcT_fraction": 0.4,
+    "Boltz_or_FD_flag": "Hybrid",
+    "FD_threshold_kT": 3,
+    "FD_blend_kT": 1,
+    "eps_r": 10,
+    "lattice_constants_A": [12.214, 3.0371, 5.7981],
+    "lattice_angles_deg": [90, 103.83, 90],
+    "num_sites": [1.91e+22, 1.91e+22, 1.91e+22, 1.91e+22, 1.91e+22, 1.91e+22, 1.91e+22, 1.91e+22, 1.91e+22],
+    "carrier_names": ["e^{-}", "h^{+}", "STH_{1}^{+1}"],
+    "carrier_kind": ["band", "band", "localized"],
+    "carrier_q": [-1, 1, 1],
+    "carrier_band_ref": ["CB", "VB", "VB"],
+    "carrier_dE": [0, 0, 0.69],
+    "carrier_N_ratio": [1, 1, "NaN"],
+    "carrier_site_index": ["NaN", "NaN", 3],
+    "carrier_degen": [1, 1, 1],
+    "carrier_mstar_th": [0.28, 3, "NaN"],
+    "carrier_mu300": [100, 1, 0],
+    "carrier_mu_Texp": [-1.5, -1.5, 0],
+    "carrier_hop_D0": ["NaN", "NaN", 0],
+    "carrier_hop_Em": ["NaN", "NaN", 0],
+    "T_anneal": 300,
+    "carrier_vsat_cm_s": [10000000, 1000000, 1000000],
+    "carrier_vsat_beta": [2, 1, 1]
+  },
+  "kinetics": {
+    "kinetic_defect_list": [],
+    "mediated_diffusion_flag": "Off",
+    "diffusion_anisotropy_flag": "Off"
+  },
+  "boundary_conditions": {
+    "EFs_ref": ["Ec", "bulk"],
+    "EFs_left_eV": 1.2,
+    "EFs_right_eV": 0,
+    "carrier_surface_velocity_left_cm_s": ["NaN", "NaN", 0],
+    "carrier_surface_velocity_right_cm_s": ["Inf", "Inf", "Inf"],
+    "ambient_mu_function": "D3RP_constant_ambient_mu",
+    "ambient_left": ["NaN", "NaN", "NaN"],
+    "ambient_right": ["NaN", "NaN", "NaN"],
+    "surface_exchange_flag": "Dirichlet",
+    "surface_velocity_cm_s": 1,
+    "surface_growth_flag": "Off",
+    "schottky_tunneling_mass": 0.3,
+    "schottky_ifl_eps_r": 10,
+    "schottky_richardson_A_cm2K2": 36,
+    "schottky_thermionic_emission_contact": true,
+    "schottky_tunneling_feedback": true
+  },
+  "initial_conditions": {
+    "init_mode": "equilibrium",
+    "init_mu": [0, 0, "NaN"],
+    "fixed_element_names": ["X"],
+    "fixed_element_concs": 2e+15
+  },
+  "mesh": {
+    "mesh_h0_nm": 0.1,
+    "mesh_ratio": 1.1,
+    "mesh_hmax_um": 0.02,
+    "symmetry_flag": "Off",
+    "device_area_cm2": 1
+  },
+  "layers": [
+    {
+      "name": "drift layer",
+      "thickness_um": 7,
+      "donor_density_cm3": 1e+16,
+      "acceptor_density_cm3": 0,
+      "fixed_element_concs": 2e+15
+    },
+    {
+      "name": "n+ layer",
+      "thickness_um": 2,
+      "donor_density_cm3": 5e+18,
+      "acceptor_density_cm3": 0,
+      "fixed_element_concs": 2e+15
+    }
+  ],
+  "solver_settings": {
+    "dt0": 1e-16,
+    "dt_min": 1e-20,
+    "dt_max": "Inf",
+    "dt_growth_max": 2,
+    "bdf_order": 2,
+    "rtol": 0.02,
+    "atol_conc": 100000000,
+    "newton_maxit": 30,
+    "chord_rate": 0.3,
+    "jac_reuse_ratio": 3,
+    "jac_reuse_maxit": 6,
+    "newton_tol": 1e-08,
+    "newton_tol_phi": 1e-06,
+    "newton_floor": 1e-05,
+    "newton_slow": 15,
+    "du_limit": 5,
+    "dphi_limit": 20,
+    "c_shift": 1000,
+    "u_max": 59.86721241784519,
+    "conservation_fixer": "On",
+    "verbose": 1
+  },
+  "other": {},
+  "stages": [
+    {
+      "name": "steady state under the beam at -100 V",
+      "steady_state": true,
+      "output_times_s": [0.001, 1],
+      "bias_times_s": 0,
+      "bias_voltages_V": -100,
+      "bias_dV_max": 0.5,
+      "bias_series_resistance_ohm": 1,
+      "light_photon_flux_cm2_s": 3420000000000,
+      "light_absorption_cm": 1,
+      "light_side": "left"
+    },
+    {
+      "name": "beam on at -100 V with damage, part 1 of 10",
+      "output_times_s": [
+        1e-09, 2.8729848333536685e-09, 8.254041852680173e-09, 2.371373705661655e-08, 6.812920690579608e-08, 1.9573417814876575e-07, 5.62341325190349e-07, 1.6155980984398728e-06, 4.641588833612773e-06, 1.333521432163324e-05,
+        3.831186849557285e-05, 0.0001100694171252208, 0.00031622776601683794, 0.0009085175756516861, 0.002610157215682533, 0.007498942093324558, 0.021544346900318822, 0.06189658188912597, 0.1778279410038923, 0.5108969774506914,
+        1.4677992676220675, 4.216965034285822, 12.115276586285852, 34.80700588428406, 100
+      ],
+      "add_at_start": {
+        "species": ["Ga_{i}^{+3}", "V_{Ga}^{-3}"],
+        "concentrations_cm3": [100000000000000, 100000000000000],
+        "x_from_um": 0.01,
+        "x_to_um": 9
+      },
+      "light_photon_flux_cm2_s": 3420000000000,
+      "light_absorption_cm": 1,
+      "light_side": "left",
+      "interfaces": [
+        {
+          "name": "Ga dipoles",
+          "location": "left",
+          "reservoir": "metal",
+          "sites": [
+            {
+              "name": "Dip_site",
+              "density_cm2": 100000000000000
+            }
+          ],
+          "sheet_species": [
+            {
+              "name": "Ga_{dip}^{0}",
+              "charge": 0,
+              "site": "Dip_site",
+              "elements": {
+                "Ga": 1
+              },
+              "standard_energy_eV": 1.9261000000000004,
+              "dipole_separation_nm": 3,
+              "dipole_charge_e": 3,
+              "dipole_eps_r": 1
+            }
+          ],
+          "reactions": [
+            {
+              "name": "Ga_i taken at the contact as a dipole",
+              "reactant_names": ["Ga_{i}^{+3}@face", "e^{-}@metal", "Dip_site@sheet"],
+              "reactant_stoichiometry": [1, 3, 1],
+              "product_names": ["Ga_{dip}^{0}@sheet"],
+              "rate_type": "velocity",
+              "k0": 1,
+              "kb_mode": "DetailedBalance"
+            }
+          ]
+        }
+      ],
+      "bias_times_s": 0,
+      "bias_voltages_V": -100,
+      "bias_dV_max": 0.5,
+      "bias_series_resistance_ohm": 1
+    },
+    {
+      "name": "beam on at -100 V with damage, part 2 of 10",
+      "output_times_s": [
+        1e-09, 2.8729848333536685e-09, 8.254041852680173e-09, 2.371373705661655e-08, 6.812920690579608e-08, 1.9573417814876575e-07, 5.62341325190349e-07, 1.6155980984398728e-06, 4.641588833612773e-06, 1.333521432163324e-05,
+        3.831186849557285e-05, 0.0001100694171252208, 0.00031622776601683794, 0.0009085175756516861, 0.002610157215682533, 0.007498942093324558, 0.021544346900318822, 0.06189658188912597, 0.1778279410038923, 0.5108969774506914,
+        1.4677992676220675, 4.216965034285822, 12.115276586285852, 34.80700588428406, 100
+      ],
+      "add_at_start": {
+        "species": ["Ga_{i}^{+3}", "V_{Ga}^{-3}"],
+        "concentrations_cm3": [100000000000000, 100000000000000],
+        "x_from_um": 0.01,
+        "x_to_um": 9
+      },
+      "light_photon_flux_cm2_s": 3420000000000,
+      "light_absorption_cm": 1,
+      "light_side": "left",
+      "interfaces": [
+        {
+          "name": "Ga dipoles",
+          "location": "left",
+          "reservoir": "metal",
+          "sites": [
+            {
+              "name": "Dip_site",
+              "density_cm2": 100000000000000
+            }
+          ],
+          "sheet_species": [
+            {
+              "name": "Ga_{dip}^{0}",
+              "charge": 0,
+              "site": "Dip_site",
+              "elements": {
+                "Ga": 1
+              },
+              "standard_energy_eV": 1.9261000000000004,
+              "dipole_separation_nm": 3,
+              "dipole_charge_e": 3,
+              "dipole_eps_r": 1
+            }
+          ],
+          "reactions": [
+            {
+              "name": "Ga_i taken at the contact as a dipole",
+              "reactant_names": ["Ga_{i}^{+3}@face", "e^{-}@metal", "Dip_site@sheet"],
+              "reactant_stoichiometry": [1, 3, 1],
+              "product_names": ["Ga_{dip}^{0}@sheet"],
+              "rate_type": "velocity",
+              "k0": 1,
+              "kb_mode": "DetailedBalance"
+            }
+          ]
+        }
+      ],
+      "bias_times_s": 0,
+      "bias_voltages_V": -100,
+      "bias_dV_max": 0.5,
+      "bias_series_resistance_ohm": 1
+    },
+    {
+      "name": "beam on at -100 V with damage, part 3 of 10",
+      "output_times_s": [
+        1e-09, 2.8729848333536685e-09, 8.254041852680173e-09, 2.371373705661655e-08, 6.812920690579608e-08, 1.9573417814876575e-07, 5.62341325190349e-07, 1.6155980984398728e-06, 4.641588833612773e-06, 1.333521432163324e-05,
+        3.831186849557285e-05, 0.0001100694171252208, 0.00031622776601683794, 0.0009085175756516861, 0.002610157215682533, 0.007498942093324558, 0.021544346900318822, 0.06189658188912597, 0.1778279410038923, 0.5108969774506914,
+        1.4677992676220675, 4.216965034285822, 12.115276586285852, 34.80700588428406, 100
+      ],
+      "add_at_start": {
+        "species": ["Ga_{i}^{+3}", "V_{Ga}^{-3}"],
+        "concentrations_cm3": [100000000000000, 100000000000000],
+        "x_from_um": 0.01,
+        "x_to_um": 9
+      },
+      "light_photon_flux_cm2_s": 3420000000000,
+      "light_absorption_cm": 1,
+      "light_side": "left",
+      "interfaces": [
+        {
+          "name": "Ga dipoles",
+          "location": "left",
+          "reservoir": "metal",
+          "sites": [
+            {
+              "name": "Dip_site",
+              "density_cm2": 100000000000000
+            }
+          ],
+          "sheet_species": [
+            {
+              "name": "Ga_{dip}^{0}",
+              "charge": 0,
+              "site": "Dip_site",
+              "elements": {
+                "Ga": 1
+              },
+              "standard_energy_eV": 1.9261000000000004,
+              "dipole_separation_nm": 3,
+              "dipole_charge_e": 3,
+              "dipole_eps_r": 1
+            }
+          ],
+          "reactions": [
+            {
+              "name": "Ga_i taken at the contact as a dipole",
+              "reactant_names": ["Ga_{i}^{+3}@face", "e^{-}@metal", "Dip_site@sheet"],
+              "reactant_stoichiometry": [1, 3, 1],
+              "product_names": ["Ga_{dip}^{0}@sheet"],
+              "rate_type": "velocity",
+              "k0": 1,
+              "kb_mode": "DetailedBalance"
+            }
+          ]
+        }
+      ],
+      "bias_times_s": 0,
+      "bias_voltages_V": -100,
+      "bias_dV_max": 0.5,
+      "bias_series_resistance_ohm": 1
+    },
+    {
+      "name": "beam on at -100 V with damage, part 4 of 10",
+      "output_times_s": [
+        1e-09, 2.8729848333536685e-09, 8.254041852680173e-09, 2.371373705661655e-08, 6.812920690579608e-08, 1.9573417814876575e-07, 5.62341325190349e-07, 1.6155980984398728e-06, 4.641588833612773e-06, 1.333521432163324e-05,
+        3.831186849557285e-05, 0.0001100694171252208, 0.00031622776601683794, 0.0009085175756516861, 0.002610157215682533, 0.007498942093324558, 0.021544346900318822, 0.06189658188912597, 0.1778279410038923, 0.5108969774506914,
+        1.4677992676220675, 4.216965034285822, 12.115276586285852, 34.80700588428406, 100
+      ],
+      "add_at_start": {
+        "species": ["Ga_{i}^{+3}", "V_{Ga}^{-3}"],
+        "concentrations_cm3": [100000000000000, 100000000000000],
+        "x_from_um": 0.01,
+        "x_to_um": 9
+      },
+      "light_photon_flux_cm2_s": 3420000000000,
+      "light_absorption_cm": 1,
+      "light_side": "left",
+      "interfaces": [
+        {
+          "name": "Ga dipoles",
+          "location": "left",
+          "reservoir": "metal",
+          "sites": [
+            {
+              "name": "Dip_site",
+              "density_cm2": 100000000000000
+            }
+          ],
+          "sheet_species": [
+            {
+              "name": "Ga_{dip}^{0}",
+              "charge": 0,
+              "site": "Dip_site",
+              "elements": {
+                "Ga": 1
+              },
+              "standard_energy_eV": 1.9261000000000004,
+              "dipole_separation_nm": 3,
+              "dipole_charge_e": 3,
+              "dipole_eps_r": 1
+            }
+          ],
+          "reactions": [
+            {
+              "name": "Ga_i taken at the contact as a dipole",
+              "reactant_names": ["Ga_{i}^{+3}@face", "e^{-}@metal", "Dip_site@sheet"],
+              "reactant_stoichiometry": [1, 3, 1],
+              "product_names": ["Ga_{dip}^{0}@sheet"],
+              "rate_type": "velocity",
+              "k0": 1,
+              "kb_mode": "DetailedBalance"
+            }
+          ]
+        }
+      ],
+      "bias_times_s": 0,
+      "bias_voltages_V": -100,
+      "bias_dV_max": 0.5,
+      "bias_series_resistance_ohm": 1
+    },
+    {
+      "name": "beam on at -100 V with damage, part 5 of 10",
+      "output_times_s": [
+        1e-09, 2.8729848333536685e-09, 8.254041852680173e-09, 2.371373705661655e-08, 6.812920690579608e-08, 1.9573417814876575e-07, 5.62341325190349e-07, 1.6155980984398728e-06, 4.641588833612773e-06, 1.333521432163324e-05,
+        3.831186849557285e-05, 0.0001100694171252208, 0.00031622776601683794, 0.0009085175756516861, 0.002610157215682533, 0.007498942093324558, 0.021544346900318822, 0.06189658188912597, 0.1778279410038923, 0.5108969774506914,
+        1.4677992676220675, 4.216965034285822, 12.115276586285852, 34.80700588428406, 100
+      ],
+      "add_at_start": {
+        "species": ["Ga_{i}^{+3}", "V_{Ga}^{-3}"],
+        "concentrations_cm3": [100000000000000, 100000000000000],
+        "x_from_um": 0.01,
+        "x_to_um": 9
+      },
+      "light_photon_flux_cm2_s": 3420000000000,
+      "light_absorption_cm": 1,
+      "light_side": "left",
+      "interfaces": [
+        {
+          "name": "Ga dipoles",
+          "location": "left",
+          "reservoir": "metal",
+          "sites": [
+            {
+              "name": "Dip_site",
+              "density_cm2": 100000000000000
+            }
+          ],
+          "sheet_species": [
+            {
+              "name": "Ga_{dip}^{0}",
+              "charge": 0,
+              "site": "Dip_site",
+              "elements": {
+                "Ga": 1
+              },
+              "standard_energy_eV": 1.9261000000000004,
+              "dipole_separation_nm": 3,
+              "dipole_charge_e": 3,
+              "dipole_eps_r": 1
+            }
+          ],
+          "reactions": [
+            {
+              "name": "Ga_i taken at the contact as a dipole",
+              "reactant_names": ["Ga_{i}^{+3}@face", "e^{-}@metal", "Dip_site@sheet"],
+              "reactant_stoichiometry": [1, 3, 1],
+              "product_names": ["Ga_{dip}^{0}@sheet"],
+              "rate_type": "velocity",
+              "k0": 1,
+              "kb_mode": "DetailedBalance"
+            }
+          ]
+        }
+      ],
+      "bias_times_s": 0,
+      "bias_voltages_V": -100,
+      "bias_dV_max": 0.5,
+      "bias_series_resistance_ohm": 1
+    },
+    {
+      "name": "beam on at -100 V with damage, part 6 of 10",
+      "output_times_s": [
+        1e-09, 2.8729848333536685e-09, 8.254041852680173e-09, 2.371373705661655e-08, 6.812920690579608e-08, 1.9573417814876575e-07, 5.62341325190349e-07, 1.6155980984398728e-06, 4.641588833612773e-06, 1.333521432163324e-05,
+        3.831186849557285e-05, 0.0001100694171252208, 0.00031622776601683794, 0.0009085175756516861, 0.002610157215682533, 0.007498942093324558, 0.021544346900318822, 0.06189658188912597, 0.1778279410038923, 0.5108969774506914,
+        1.4677992676220675, 4.216965034285822, 12.115276586285852, 34.80700588428406, 100
+      ],
+      "add_at_start": {
+        "species": ["Ga_{i}^{+3}", "V_{Ga}^{-3}"],
+        "concentrations_cm3": [100000000000000, 100000000000000],
+        "x_from_um": 0.01,
+        "x_to_um": 9
+      },
+      "light_photon_flux_cm2_s": 3420000000000,
+      "light_absorption_cm": 1,
+      "light_side": "left",
+      "interfaces": [
+        {
+          "name": "Ga dipoles",
+          "location": "left",
+          "reservoir": "metal",
+          "sites": [
+            {
+              "name": "Dip_site",
+              "density_cm2": 100000000000000
+            }
+          ],
+          "sheet_species": [
+            {
+              "name": "Ga_{dip}^{0}",
+              "charge": 0,
+              "site": "Dip_site",
+              "elements": {
+                "Ga": 1
+              },
+              "standard_energy_eV": 1.9261000000000004,
+              "dipole_separation_nm": 3,
+              "dipole_charge_e": 3,
+              "dipole_eps_r": 1
+            }
+          ],
+          "reactions": [
+            {
+              "name": "Ga_i taken at the contact as a dipole",
+              "reactant_names": ["Ga_{i}^{+3}@face", "e^{-}@metal", "Dip_site@sheet"],
+              "reactant_stoichiometry": [1, 3, 1],
+              "product_names": ["Ga_{dip}^{0}@sheet"],
+              "rate_type": "velocity",
+              "k0": 1,
+              "kb_mode": "DetailedBalance"
+            }
+          ]
+        }
+      ],
+      "bias_times_s": 0,
+      "bias_voltages_V": -100,
+      "bias_dV_max": 0.5,
+      "bias_series_resistance_ohm": 1
+    },
+    {
+      "name": "beam on at -100 V with damage, part 7 of 10",
+      "output_times_s": [
+        1e-09, 2.8729848333536685e-09, 8.254041852680173e-09, 2.371373705661655e-08, 6.812920690579608e-08, 1.9573417814876575e-07, 5.62341325190349e-07, 1.6155980984398728e-06, 4.641588833612773e-06, 1.333521432163324e-05,
+        3.831186849557285e-05, 0.0001100694171252208, 0.00031622776601683794, 0.0009085175756516861, 0.002610157215682533, 0.007498942093324558, 0.021544346900318822, 0.06189658188912597, 0.1778279410038923, 0.5108969774506914,
+        1.4677992676220675, 4.216965034285822, 12.115276586285852, 34.80700588428406, 100
+      ],
+      "add_at_start": {
+        "species": ["Ga_{i}^{+3}", "V_{Ga}^{-3}"],
+        "concentrations_cm3": [100000000000000, 100000000000000],
+        "x_from_um": 0.01,
+        "x_to_um": 9
+      },
+      "light_photon_flux_cm2_s": 3420000000000,
+      "light_absorption_cm": 1,
+      "light_side": "left",
+      "interfaces": [
+        {
+          "name": "Ga dipoles",
+          "location": "left",
+          "reservoir": "metal",
+          "sites": [
+            {
+              "name": "Dip_site",
+              "density_cm2": 100000000000000
+            }
+          ],
+          "sheet_species": [
+            {
+              "name": "Ga_{dip}^{0}",
+              "charge": 0,
+              "site": "Dip_site",
+              "elements": {
+                "Ga": 1
+              },
+              "standard_energy_eV": 1.9261000000000004,
+              "dipole_separation_nm": 3,
+              "dipole_charge_e": 3,
+              "dipole_eps_r": 1
+            }
+          ],
+          "reactions": [
+            {
+              "name": "Ga_i taken at the contact as a dipole",
+              "reactant_names": ["Ga_{i}^{+3}@face", "e^{-}@metal", "Dip_site@sheet"],
+              "reactant_stoichiometry": [1, 3, 1],
+              "product_names": ["Ga_{dip}^{0}@sheet"],
+              "rate_type": "velocity",
+              "k0": 1,
+              "kb_mode": "DetailedBalance"
+            }
+          ]
+        }
+      ],
+      "bias_times_s": 0,
+      "bias_voltages_V": -100,
+      "bias_dV_max": 0.5,
+      "bias_series_resistance_ohm": 1
+    },
+    {
+      "name": "beam on at -100 V with damage, part 8 of 10",
+      "output_times_s": [
+        1e-09, 2.8729848333536685e-09, 8.254041852680173e-09, 2.371373705661655e-08, 6.812920690579608e-08, 1.9573417814876575e-07, 5.62341325190349e-07, 1.6155980984398728e-06, 4.641588833612773e-06, 1.333521432163324e-05,
+        3.831186849557285e-05, 0.0001100694171252208, 0.00031622776601683794, 0.0009085175756516861, 0.002610157215682533, 0.007498942093324558, 0.021544346900318822, 0.06189658188912597, 0.1778279410038923, 0.5108969774506914,
+        1.4677992676220675, 4.216965034285822, 12.115276586285852, 34.80700588428406, 100
+      ],
+      "add_at_start": {
+        "species": ["Ga_{i}^{+3}", "V_{Ga}^{-3}"],
+        "concentrations_cm3": [100000000000000, 100000000000000],
+        "x_from_um": 0.01,
+        "x_to_um": 9
+      },
+      "light_photon_flux_cm2_s": 3420000000000,
+      "light_absorption_cm": 1,
+      "light_side": "left",
+      "interfaces": [
+        {
+          "name": "Ga dipoles",
+          "location": "left",
+          "reservoir": "metal",
+          "sites": [
+            {
+              "name": "Dip_site",
+              "density_cm2": 100000000000000
+            }
+          ],
+          "sheet_species": [
+            {
+              "name": "Ga_{dip}^{0}",
+              "charge": 0,
+              "site": "Dip_site",
+              "elements": {
+                "Ga": 1
+              },
+              "standard_energy_eV": 1.9261000000000004,
+              "dipole_separation_nm": 3,
+              "dipole_charge_e": 3,
+              "dipole_eps_r": 1
+            }
+          ],
+          "reactions": [
+            {
+              "name": "Ga_i taken at the contact as a dipole",
+              "reactant_names": ["Ga_{i}^{+3}@face", "e^{-}@metal", "Dip_site@sheet"],
+              "reactant_stoichiometry": [1, 3, 1],
+              "product_names": ["Ga_{dip}^{0}@sheet"],
+              "rate_type": "velocity",
+              "k0": 1,
+              "kb_mode": "DetailedBalance"
+            }
+          ]
+        }
+      ],
+      "bias_times_s": 0,
+      "bias_voltages_V": -100,
+      "bias_dV_max": 0.5,
+      "bias_series_resistance_ohm": 1
+    },
+    {
+      "name": "beam on at -100 V with damage, part 9 of 10",
+      "output_times_s": [
+        1e-09, 2.8729848333536685e-09, 8.254041852680173e-09, 2.371373705661655e-08, 6.812920690579608e-08, 1.9573417814876575e-07, 5.62341325190349e-07, 1.6155980984398728e-06, 4.641588833612773e-06, 1.333521432163324e-05,
+        3.831186849557285e-05, 0.0001100694171252208, 0.00031622776601683794, 0.0009085175756516861, 0.002610157215682533, 0.007498942093324558, 0.021544346900318822, 0.06189658188912597, 0.1778279410038923, 0.5108969774506914,
+        1.4677992676220675, 4.216965034285822, 12.115276586285852, 34.80700588428406, 100
+      ],
+      "add_at_start": {
+        "species": ["Ga_{i}^{+3}", "V_{Ga}^{-3}"],
+        "concentrations_cm3": [100000000000000, 100000000000000],
+        "x_from_um": 0.01,
+        "x_to_um": 9
+      },
+      "light_photon_flux_cm2_s": 3420000000000,
+      "light_absorption_cm": 1,
+      "light_side": "left",
+      "interfaces": [
+        {
+          "name": "Ga dipoles",
+          "location": "left",
+          "reservoir": "metal",
+          "sites": [
+            {
+              "name": "Dip_site",
+              "density_cm2": 100000000000000
+            }
+          ],
+          "sheet_species": [
+            {
+              "name": "Ga_{dip}^{0}",
+              "charge": 0,
+              "site": "Dip_site",
+              "elements": {
+                "Ga": 1
+              },
+              "standard_energy_eV": 1.9261000000000004,
+              "dipole_separation_nm": 3,
+              "dipole_charge_e": 3,
+              "dipole_eps_r": 1
+            }
+          ],
+          "reactions": [
+            {
+              "name": "Ga_i taken at the contact as a dipole",
+              "reactant_names": ["Ga_{i}^{+3}@face", "e^{-}@metal", "Dip_site@sheet"],
+              "reactant_stoichiometry": [1, 3, 1],
+              "product_names": ["Ga_{dip}^{0}@sheet"],
+              "rate_type": "velocity",
+              "k0": 1,
+              "kb_mode": "DetailedBalance"
+            }
+          ]
+        }
+      ],
+      "bias_times_s": 0,
+      "bias_voltages_V": -100,
+      "bias_dV_max": 0.5,
+      "bias_series_resistance_ohm": 1
+    },
+    {
+      "name": "beam on at -100 V with damage, part 10 of 10",
+      "output_times_s": [
+        1e-09, 2.8729848333536685e-09, 8.254041852680173e-09, 2.371373705661655e-08, 6.812920690579608e-08, 1.9573417814876575e-07, 5.62341325190349e-07, 1.6155980984398728e-06, 4.641588833612773e-06, 1.333521432163324e-05,
+        3.831186849557285e-05, 0.0001100694171252208, 0.00031622776601683794, 0.0009085175756516861, 0.002610157215682533, 0.007498942093324558, 0.021544346900318822, 0.06189658188912597, 0.1778279410038923, 0.5108969774506914,
+        1.4677992676220675, 4.216965034285822, 12.115276586285852, 34.80700588428406, 100
+      ],
+      "add_at_start": {
+        "species": ["Ga_{i}^{+3}", "V_{Ga}^{-3}"],
+        "concentrations_cm3": [100000000000000, 100000000000000],
+        "x_from_um": 0.01,
+        "x_to_um": 9
+      },
+      "light_photon_flux_cm2_s": 3420000000000,
+      "light_absorption_cm": 1,
+      "light_side": "left",
+      "interfaces": [
+        {
+          "name": "Ga dipoles",
+          "location": "left",
+          "reservoir": "metal",
+          "sites": [
+            {
+              "name": "Dip_site",
+              "density_cm2": 100000000000000
+            }
+          ],
+          "sheet_species": [
+            {
+              "name": "Ga_{dip}^{0}",
+              "charge": 0,
+              "site": "Dip_site",
+              "elements": {
+                "Ga": 1
+              },
+              "standard_energy_eV": 1.9261000000000004,
+              "dipole_separation_nm": 3,
+              "dipole_charge_e": 3,
+              "dipole_eps_r": 1
+            }
+          ],
+          "reactions": [
+            {
+              "name": "Ga_i taken at the contact as a dipole",
+              "reactant_names": ["Ga_{i}^{+3}@face", "e^{-}@metal", "Dip_site@sheet"],
+              "reactant_stoichiometry": [1, 3, 1],
+              "product_names": ["Ga_{dip}^{0}@sheet"],
+              "rate_type": "velocity",
+              "k0": 1,
+              "kb_mode": "DetailedBalance"
+            }
+          ]
+        }
+      ],
+      "bias_times_s": 0,
+      "bias_voltages_V": -100,
+      "bias_dV_max": 0.5,
+      "bias_series_resistance_ohm": 1
+    },
+    {
+      "name": "beam off at -100 V (Ag_TID_sim_v13w2)",
+      "output_times_s": [
+        1e-09, 3.1622776601683795e-09, 1e-08, 3.162277660168379e-08, 1e-07, 3.162277660168379e-07, 1e-06, 3.162277660168379e-06, 9.999999999999999e-06, 3.1622776601683795e-05,
+        0.0001, 0.00031622776601683794, 0.001, 0.0031622776601683794, 0.01, 0.03162277660168379, 0.1, 0.31622776601683794, 5, 10,
+        15, 20, 45, 75, 90, 120, 150, 180, 240, 300,
+        420, 600, 750, 900, 1050, 1200, 1350, 1500, 1650, 1800,
+        2100, 2400, 2700, 3000, 3600, 4200, 4800, 5400, 6000, 7200,
+        10000
+      ],
+      "interfaces": [
+        {
+          "name": "Ga dipoles",
+          "location": "left",
+          "reservoir": "metal",
+          "sites": [
+            {
+              "name": "Dip_site",
+              "density_cm2": 100000000000000
+            }
+          ],
+          "sheet_species": [
+            {
+              "name": "Ga_{dip}^{0}",
+              "charge": 0,
+              "site": "Dip_site",
+              "elements": {
+                "Ga": 1
+              },
+              "standard_energy_eV": 1.9261000000000004,
+              "dipole_separation_nm": 3,
+              "dipole_charge_e": 3,
+              "dipole_eps_r": 1
+            }
+          ],
+          "reactions": [
+            {
+              "name": "Ga_i taken at the contact as a dipole",
+              "reactant_names": ["Ga_{i}^{+3}@face", "e^{-}@metal", "Dip_site@sheet"],
+              "reactant_stoichiometry": [1, 3, 1],
+              "product_names": ["Ga_{dip}^{0}@sheet"],
+              "rate_type": "velocity",
+              "k0": 1,
+              "kb_mode": "DetailedBalance"
+            }
+          ]
+        }
+      ],
+      "bias_times_s": 0,
+      "bias_voltages_V": -100,
+      "bias_dV_max": 0.5,
+      "bias_series_resistance_ohm": 1
+    }
+  ]
+}

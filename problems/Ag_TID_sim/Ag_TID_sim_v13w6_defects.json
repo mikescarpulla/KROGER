@@ -1,0 +1,249 @@
+{
+ "format": "KROGER JSON 1",
+ "description": "Ag_TID_sim_v13w6 defect database (ag_tid_sim_v13w6_make_problem.py): Ag_TID_sim_v11 with the Frenkel pair Ga_{i}^{+3} (mobile) and V_{Ga}^{-3} made by the beam",
+ "defects": {
+  "cs_names": [
+   "X_{trap}^{+1}",
+   "X_{trap}^{0}",
+   "Ga_{i}^{+3}",
+   "V_{Ga}^{-3}"
+  ],
+  "defect_names": [
+   "X_{trap}",
+   "Ga_{i}",
+   "V_{Ga}"
+  ],
+  "element_names": [
+   "Ga",
+   "O",
+   "X"
+  ],
+  "cs_q": [
+   1,
+   0,
+   3,
+   -3
+  ],
+  "cs_Eform": [
+   -1.2612176786883058,
+   3,
+   -9.0,
+   17.0
+  ],
+  "cs_dm": [
+   [
+    0,
+    0,
+    1
+   ],
+   [
+    0,
+    0,
+    1
+   ],
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    -1,
+    0,
+    0
+   ]
+  ],
+  "cs_num_each_site": [
+   [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1
+   ],
+   [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1
+   ],
+   [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1
+   ],
+   [
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  ],
+  "num_cs": 4,
+  "num_defects": 3,
+  "num_elements": 3,
+  "cs_indices_lo": [
+   1,
+   3,
+   4
+  ],
+  "cs_indices_hi": [
+   2,
+   3,
+   4
+  ],
+  "cs_ID": [
+   1,
+   1,
+   2,
+   3
+  ],
+  "cs_degen_factor_elec": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cs_degen_factor_config": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cs_site_prefactor": [
+   1.91e+22,
+   1.91e+22,
+   1.91e+22,
+   1.91e+22
+  ],
+  "cs_tot_prefactor": [
+   1.91e+22,
+   1.91e+22,
+   1.91e+22,
+   1.91e+22
+  ],
+  "cs_Do": [
+   0,
+   0,
+   0.0032,
+   0.003
+  ],
+  "cs_Emigration": [
+   0,
+   0,
+   0.8,
+   0.97
+  ],
+  "cs_D_reference_direction": [
+   "",
+   "",
+   "",
+   ""
+  ],
+  "cs_D_axes_prefactor": [
+   [
+    1,
+    1,
+    1
+   ],
+   [
+    1,
+    1,
+    1
+   ],
+   [
+    1,
+    1,
+    1
+   ],
+   [
+    1,
+    1,
+    1
+   ]
+  ],
+  "cs_D_axes_Eact": [
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ]
+  ],
+  "cs_formation_vibrational_entropy": [
+   [],
+   [],
+   [],
+   []
+  ],
+  "cs_diffusion_mediator_name": [
+   "",
+   "",
+   "",
+   ""
+  ],
+  "cs_is_placeholder": [
+   false,
+   false,
+   false,
+   false
+  ],
+  "defect_is_complex": [
+   false,
+   false,
+   false
+  ],
+  "defect_constituents": [
+   [
+    "",
+    ""
+   ],
+   [
+    "",
+    ""
+   ],
+   [
+    "",
+    ""
+   ]
+  ],
+  "defect_relax_parent": [
+   "",
+   "",
+   ""
+  ]
+ }
+}
