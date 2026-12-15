@@ -18,9 +18,16 @@ function settings = kinetic_frozen_processes(conditions)
 %   reactions         names (rxns.rxn_names) of single reactions to freeze
 %   species           names of single species held in place (no transport),
 %                     added to conditions.frozen_species_names
+%   reduced_solver    (default true) when no defect can move or react
+%                     (every defect frozen in place and in every reaction),
+%                     solve the electronic carriers and the potential only,
+%                     with the defects as fixed charge (drift-diffusion-
+%                     Poisson, DDP; D3RP_transient_frozen_defects.m); false
+%                     keeps every species in the solve (to compare)
 % Reaction kinds: kinetic_reaction_kind.m.  Returns a struct with the three
 % switches (logical), reactions and species (cell arrays of names) and
-% reaction_kinds (the frozen reaction kinds).
+% reaction_kinds (the frozen reaction kinds), reduced_solver (logical,
+% default true) and any (true when anything is frozen).
 problems = kinetic_frozen_process_problems(conditions);
 if ~isempty(problems)
     error('%s', problems{1})
@@ -49,4 +56,6 @@ end
 if settings.defect_reactions
     settings.reaction_kinds{end+1} = 'defect_reaction';
 end
+settings.reduced_solver = ~isfield(given, 'reduced_solver') || logical(given.reduced_solver);
+settings.any = settings.defect_transport || settings.charge_exchange || settings.defect_reactions || ~isempty(settings.reactions) || ~isempty(settings.species);
 end

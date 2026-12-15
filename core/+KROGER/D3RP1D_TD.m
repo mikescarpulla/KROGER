@@ -188,7 +188,7 @@ end
 for k = 1:numel(runWarnings)
     fprintf('Warning: %s\n', runWarnings{k});
 end
-sol = D3RP_transient(model, conditions, defects, mesh, bcL, bcR, Y0, drives);
+sol = D3RP_transient_frozen_defects(model, conditions, defects, mesh, bcL, bcR, Y0, drives);
 D3RP_sol = D3RP_postprocess(sol, model, conditions, defects);
 if ~isempty(interface)
     D3RP_sol.interface_states = D3RP_interface_states_outputs(interface, sol.Yc, sol.Xc, model.Ns + 1, conditions);

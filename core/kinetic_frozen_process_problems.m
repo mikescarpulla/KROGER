@@ -8,7 +8,8 @@ if ~isfield(conditions, 'frozen_processes') || isempty(conditions.frozen_process
 end
 switches = {'defect_transport', 'charge_exchange', 'defect_reactions'};
 lists = {'reactions', 'species'};
-known = [switches, lists];
+options = {'reduced_solver'};
+known = [switches, lists, options];
 settings = conditions.frozen_processes;
 if ischar(settings)
     if strcmp(settings, 'auto')
@@ -28,12 +29,13 @@ for k = 1:numel(fields)
         problems{end+1} = sprintf('conditions.frozen_processes.%s is not a known field (known: %s)', fields{k}, strjoin(known, ', '));
     end
 end
-for k = 1:numel(switches)
-    if isfield(settings, switches{k})
-        value = settings.(switches{k});
+onOff = [switches, options];
+for k = 1:numel(onOff)
+    if isfield(settings, onOff{k})
+        value = settings.(onOff{k});
         isSwitch = (islogical(value) || isnumeric(value)) && isscalar(value) && any(value == [0 1]);
         if ~isSwitch
-            problems{end+1} = sprintf('conditions.frozen_processes.%s must be true or false', switches{k});
+            problems{end+1} = sprintf('conditions.frozen_processes.%s must be true or false', onOff{k});
         end
     end
 end

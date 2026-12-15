@@ -12,6 +12,10 @@
 %       frozen the defects keep their profiles while the carriers move
 %   (e) the problem checker refuses unknown fields and switches that are not
 %       true or false
+%   (f) with every defect frozen the run of (d) solves only the carriers and
+%       the potential, with the defects as fixed charge (reduced
+%       drift-diffusion-Poisson solve, D3RP_transient_frozen_defects.m); it
+%       equals the solve of every species (reduced_solver = false)
 % pyKROGER: tests/test_frozen_processes.py
 
 clear
@@ -94,3 +98,15 @@ bad.frozen_processes = struct('charge_exchange', 'yes', 'frozen_transport', true
 report = D3RP_problem_check(bad, defects, rxns, 'D3RP1D_TD');
 fprintf('  %s\n', report.errors{:});
 report_check('errors for an unknown field and a switch that is not true or false', numel(report.errors), 2);
+
+fprintf('\n(f) reduced drift-diffusion-Poisson solve against the solve of every species\n');
+everySpecies = allFrozen;
+everySpecies.frozen_processes.reduced_solver = false;
+full = KROGER.D3RP1D_TD(everySpecies, defects, rxns, [], [], options);
+largest = max(abs(full.currents.J_total - result.currents.J_total))/max(abs(full.currents.J_total));
+for k = 1:numel(full.prof)
+    change = abs(full.prof(k).C - result.prof(k).C)./max(abs(full.prof(k).C), 1);
+    largest = max(largest, max(change(:)));
+end
+fprintf('  largest relative difference: %.2e\n', largest);
+report_check('reduced solve equals the solve of every species (relative difference below 1e-8)', largest < 1e-8, true);

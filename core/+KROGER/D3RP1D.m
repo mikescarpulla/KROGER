@@ -110,7 +110,7 @@ if D3RP_has_light(conditions)
     end
     drives.light = D3RP_light_settings(conditions);
 end
-sol = D3RP_transient(model, conditions, defects, mesh, bcL, bcR, Y0, drives);
+sol = D3RP_transient_frozen_defects(model, conditions, defects, mesh, bcL, bcR, Y0, drives);
 D3RP_sol = D3RP_postprocess(sol, model, conditions, defects);
 D3RP_sol = D3RP_finish_result(D3RP_sol, sol, conditions, defects, setup, symmetric, bcL, bcR);
 end
