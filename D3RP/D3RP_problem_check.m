@@ -77,6 +77,7 @@ report = local_check_tunneling_feedback(conditions, solver, report);
 report = local_check_velocity_saturation(conditions, limits, report);
 report = D3RP_problem_check_interface_defects(conditions, solver, report);
 report = D3RP_problem_check_trap_tunneling(conditions, rxns, solver, report);
+report = D3RP_problem_check_frozen_processes(conditions, defects, rxns, report);
 report = local_check_reaction_modes(rxns, report);
 report = local_check_warnings(conditions, start, limits, report);
 end

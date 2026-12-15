@@ -1,7 +1,9 @@
 function setup = D3RP_build_model(conditions, defects, rxns, precips)
 % Steps 1-2 of KROGER.D3RP1D (shared with KROGER.D3RP1D_TD): the model at
 % conditions.T_anneal, with the species of conditions.frozen_species_names
-% held in place (no transport), site exclusion (D3RP_site_exclusion_setup.m)
+% and conditions.frozen_processes.species held in place (no transport), every
+% defect held in place when conditions.frozen_processes.defect_transport is
+% true (kinetic_frozen_processes.m), site exclusion (D3RP_site_exclusion_setup.m)
 % and precipitate cells when requested, and the initial bulk state.
 % Returns a struct with model, cbulk (with the precipitate cells), E_ref,
 % c_bulk_T_init, z0 (initial cells), has_precips and, for a layered wafer
@@ -15,9 +17,16 @@ if isAnisotropic && noDepth
 end
 model = kinetic_network(defects, conditions, T, rxns);
 % species frozen in place (e.g. the ions during a fast measurement)
+frozenProcesses = kinetic_frozen_processes(conditions);
 frozen = {};
 if isfield(conditions, 'frozen_species_names')
     frozen = conditions.frozen_species_names;
+end
+for k = 1:numel(frozenProcesses.species)
+    isListed = any(strcmp(frozen, frozenProcesses.species{k}));
+    if ~isListed
+        frozen{end+1} = frozenProcesses.species{k};
+    end
 end
 for k = 1:numel(frozen)
     index = find(strcmp(model.names, frozen{k}));
@@ -29,8 +38,19 @@ end
 if ~isempty(frozen)
     fprintf('Frozen in place (no transport): %s\n', strjoin(frozen, ', '));
 end
+if frozenProcesses.defect_transport
+    % every species that is not an electronic carrier
+    model.D_depth(model.carrier == 0) = 0;
+end
+summary = kinetic_frozen_process_summary(frozenProcesses);
+if ~isempty(summary)
+    fprintf('Frozen processes: %s\n', summary);
+end
 rc = model.rxn_counts;
 fprintf('KROGER.D3RP1D model at %.1f K: %d species, %d reactions (rxns database: %d closed, %d frozen, %d zero rate, %d with species not simulated)\n', T, model.Ns, model.R, rc.closed, rc.frozen, rc.zero_rate, rc.not_simulated);
+if rc.frozen_by_process > 0
+    fprintf('  %d reactions frozen by conditions.frozen_processes\n', rc.frozen_by_process);
+end
 D3RP_report_diffusion(model, defects, conditions, T);
 siteExclusion = D3RP_site_exclusion_setup(model, conditions, defects);
 hasSiteExclusion = ~isempty(siteExclusion);

@@ -91,33 +91,13 @@ for f = 1:nfam
     Cfam(f) = sum(cb0(model.fam_members{f}));
 end
 
-%% classify reactions
+%% classify reactions (kinetic_reaction_kind.m): capture and emission,
+% self-trapping and polaron recombination are solved for, band-only
+% reactions give the radiative rate, the rest stay frozen
 R = model.R;
 rx = model.rx;
-isElec = false(R, 1);
-isBandOnly = false(R, 1);
-for r = 1:R
-    sr = rx.reac{r};
-    sq = rx.prod{r};
-    allSp = [sr(:); sq(:)];
-    allBand = all(isBandSp(allSp));
-    if allBand
-        isBandOnly(r) = true;
-        continue
-    end
-    ncr = sr(~isCar(sr));
-    ncp = sq(~isCar(sq));
-    noDefect = isempty(ncr) && isempty(ncp);
-    if noDefect
-        isElec(r) = true;
-        continue
-    end
-    oneEach = (numel(ncr) == 1) && (numel(ncp) == 1);
-    if oneEach
-        sameFam = model.fam(ncr) == model.fam(ncp);
-        isElec(r) = sameFam;
-    end
-end
+isElec = strcmp(rx.kind(:), 'charge_exchange');
+isBandOnly = strcmp(rx.kind(:), 'band');
 iE = find(isElec);
 iB = find(isBandOnly);
 nFrozen = R - numel(iE) - numel(iB);

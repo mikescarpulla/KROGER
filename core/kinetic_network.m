@@ -14,7 +14,10 @@ function model = kinetic_network(defects, conditions, T, rxns)
 % is the master list of the network.  Reactions with open_rxns = false or
 % frozen_rxns = true are left out; reactions with a species that is not
 % simulated (defect not in conditions.kinetic_defect_list, STH switched
-% off) are left out with a warning.
+% off) are left out with a warning; reactions frozen by
+% conditions.frozen_processes (their kind, kinetic_reaction_kind.m, or their
+% name; kinetic_frozen_processes.m) are left out and counted in
+% model.rxn_counts.frozen_by_process.  rx.kind holds each kept reaction's kind.
 %
 % Mass action: rate = kf*prod(c_reac.^nu) - kb*prod(c_prod.^nu), with
 %   'diffusion' : kf = 4*pi*rc*(DA+DB)*fCoulomb*exp(-Ea/kBT)
@@ -62,6 +65,7 @@ rx.dG_override = [];
 rx.src = [];
 rx.label = {};
 rx.category = {};
+rx.kind = {};
 rx.diffpair = zeros(0, 2);
 % rate-law parameters of each used reaction (for kinetic_network_at_T):
 % rcode 1 diffusion, 2 arrhenius, 3 SRH; k0 = k0 or sigma; jb = band carrier
@@ -77,7 +81,15 @@ rx.kb_k0 = zeros(0, 1);
 nClosed = 0;
 nFrozen = 0;
 nZero = 0;
+nFrozenByProcess = 0;
 dropped = {};
+frozenProcesses = kinetic_frozen_processes(conditions);
+for k = 1:numel(frozenProcesses.reactions)
+    isKnown = any(strcmp(rxns.rxn_names, frozenProcesses.reactions{k}));
+    if ~isKnown
+        error('conditions.frozen_processes.reactions: %s is not a reaction of the rxns database', frozenProcesses.reactions{k})
+    end
+end
 for r = 1:rxns.num_rxns
     isClosed = ~rxns.open_rxns(r);
     if isClosed
@@ -94,6 +106,13 @@ for r = 1:rxns.num_rxns
     isMissing = ~(okR && okP);
     if isMissing
         dropped{end+1} = rxns.rxn_names{r};
+        continue
+    end
+    kind = kinetic_reaction_kind(ir, ip, sp);
+    isFrozenKind = any(strcmp(kind, frozenProcesses.reaction_kinds));
+    isFrozenName = any(strcmp(rxns.rxn_names{r}, frozenProcesses.reactions));
+    if isFrozenKind || isFrozenName
+        nFrozenByProcess = nFrozenByProcess + 1;
         continue
     end
     Ea = rxns.E_activation(r);
@@ -168,6 +187,7 @@ for r = 1:rxns.num_rxns
     rx.src(end+1) = r;
     rx.label{end+1} = rxns.rxn_names{r};
     rx.category{end+1} = rxns.rxn_category{r};
+    rx.kind{end+1} = kind;
     rx.diffpair(end+1, :) = pair;
     rx.rcode(end+1, 1) = rcode;
     rx.rc(end+1, 1) = rcv;
@@ -318,7 +338,7 @@ model = sp;
 model.R = R;
 model.rx = rx;
 model.med = med;
-model.rxn_counts = struct('used', R, 'closed', nClosed, 'frozen', nFrozen, 'zero_rate', nZero, 'not_simulated', numel(dropped));
+model.rxn_counts = struct('used', R, 'closed', nClosed, 'frozen', nFrozen, 'zero_rate', nZero, 'not_simulated', numel(dropped), 'frozen_by_process', nFrozenByProcess);
 end
 
 
