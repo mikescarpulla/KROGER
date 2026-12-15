@@ -3,7 +3,7 @@
 Each `E##_*.m` script sets up one problem, runs it and prints `[PASS]`/`[FAIL]` lines with the measured error and its tolerance. Together they test the new solvers and the kinetic models against limits whose answer is known. Run one from the `examples` folder (each script adds the folders it needs, e.g. `..\core`, to the path), or run them all:
 
 ```matlab
-run_all_examples        % E01-E10, E13-E25 (E17 if the dbt optics package is on the path): about 8 min
+run_all_examples        % E01-E10, E13-E26 (E17 if the dbt optics package is on the path): about 8 min
 run_all_examples(1:21)  % adds the two KROGER.D3RP1D runs, about 4.5 min more
 ```
 
@@ -55,6 +55,7 @@ The Ga2O3 chemical potentials need the thermochemistry G functions (G_O2_gv, G_G
 | 23 | `E23_D3RP1D_TD_mobile_donor` | KROGER.D3RP1D_TD on the E22 wafer: cyclic J-V sweeps 0 → +1 → −1.2 → 0 V at 1, 1e3, 1e6 V/s, with the donors frozen, and without site exclusion; a 0 → +1 V step | Total current continuous to ≤ 6e-10; J = 0 at zero bias; donors in Boltzmann equilibrium at reverse bias (spread 3e-14 kT); donor balance through the right contact to 2e-10; ideality 0.988; at 1 V/s the donors fill 80 % of the interstitial sites at the blocking contact (366 % without site exclusion) and cut J(−1.2 V) from −8.8 (frozen) to −0.44 A/cm² | 30 s |
 | 24 | `E24_D3RP1D_TD_light_soaking` | Light soaking of the E22 wafer (1e17 photons cm⁻² s⁻¹, α = 1e4 cm⁻¹, open circuit, 1e3 s); light J-V and 100 kHz C-V with the donors frozen before and after (the ASU stress/measure workflow) | Voc of the J-V equals the open-circuit run to 3e-4 V; C(100 kHz) = quasi-static dQ/dV to 0.5 %; net donor flux vanishes while M_i⁺ and M_i⁰ circulate (5.3e12 cm⁻² s⁻¹); Voc −0.489 → −0.495 V, FF 0.747 → 0.773 | 60 s |
 | 25 | `E25_D3RP1D_TD_device_checks` | KROGER.D3RP1D_TD against closed forms on the AB wafer without donors: resistor, series resistance, 10 GHz impedance, Mott–Schottky C-V, Beer–Lambert generation and photoelectron collection, thermionic velocity | J = σV/L to 3e-14; R_s halves J; Z = 1/(G + iωε/L) to 2e-3; Mott–Schottky doping 1.011e16; generation integral exact; collected photoelectrons = exp(−αh₀/2) to 8e-13 | 10 s |
+| 26 | `E26_solver_names` | The eight solver names (`KROGER.solve`, `solver_choice`, `solver_problems`): the name and engine chosen from the conditions, the messages for a name that does not fit, a run by name equal to KROGER.D3RP1D_TD, the solver name of a problem file | every choice and message as expected; the run by name identical to the direct run | 5 s |
 
 ## E11: KROGER.D3RP1D at long times against KROGER equilibrium
 

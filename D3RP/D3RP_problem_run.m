@@ -43,8 +43,8 @@ if nargin < 4 || isempty(run_options)
     run_options = struct();
 end
 hasSolver = isfield(problem, 'solver') && ~isempty(problem.solver);
-if hasSolver && ~strcmp(problem.solver, 'D3RP1D_TD')
-    error('D3RP_problem_run: problem.solver must be D3RP1D_TD (the stages are runs of KROGER.D3RP1D_TD)')
+if hasSolver && ~any(strcmp(problem.solver, D3RP_problem_solvers()))
+    error('D3RP_problem_run: problem.solver must be 1D.TD, 1D.TR or D3RP1D_TD (the stages are runs of KROGER.D3RP1D_TD)')
 end
 D3RP_problem_check_decide(D3RP_problem_check_files(problem, folder), 'D3RP_problem_run', run_options);
 [conditions, defects, rxns] = D3RP_problem_conditions(problem, folder);

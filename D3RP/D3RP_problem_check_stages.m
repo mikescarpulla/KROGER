@@ -43,6 +43,7 @@ for k = 1:numStages
     end
     if hasConditions
         stageReport = local_check_stage_bias(runConditions, stageReport);
+        stageReport = local_check_stage_solver(problem, runConditions, stageReport);
     end
     for c = 1:numel(kinds)
         kind = kinds{c};
@@ -72,6 +73,20 @@ for c = 1:numel(kinds)
         end
         report.(kind){end+1} = text;
     end
+end
+end
+
+
+function report = local_check_stage_solver(problem, conditions, report)
+% with a solver name ('1D.TR' or '1D.TD', solver_names.m), whether the
+% stage's drive is constant or changes as the name says
+if ~isfield(problem, 'solver') || ~any(strcmp(problem.solver, {'1D.TR', '1D.TD'}))
+    return
+end
+problems = solver_problems(problem.solver, conditions);
+for k = 1:numel(problems)
+    kind = [problems(k).level, 's'];
+    report.(kind){end+1} = problems(k).message;
 end
 end
 
