@@ -1,7 +1,7 @@
 {
   "format": "KROGER D3RP problem 1",
   "name": "Ag_TID_sim_v11",
-  "description": "Ag_TID_sim_v10 with 2e15 cm^-3 of a donor-like electron trap X_{trap} (+1/0) at Ec - 0.80 eV (sigma 1e-15 cm2 for e- and h+, no reaction with STH1); stage 1: steady state (1D.SS) at -100 V under a uniform beam generation of 1.2e14 pairs cm^-3 s^-1 through the 9 um; stage 2: beam off at -100 V to 1e4 s",
+  "description": "Ag_TID_sim_v10 with 2e15 cm^-3 of a donor-like electron trap X_{trap} (+1/0) at Ec - 0.80 eV (sigma 1e-15 cm2 for e- and h+, no reaction with STH1); stage 1: steady state (1D.SS) at -100 V under a uniform beam generation of 1.71e13 pairs cm^-3 s^-1 (beam-on leakage about 1e-6 A/cm2) through the 9 um; stage 2: beam off at -100 V to 1e4 s",
   "solver": "1D.TD",
   "defects_file": "Ag_TID_sim_v11_defects.json",
   "rxns_file": "Ag_TID_sim_v11_rxns.json",
@@ -128,7 +128,7 @@
       "bias_voltages_V": -100,
       "bias_dV_max": 0.5,
       "bias_series_resistance_ohm": 1,
-      "light_photon_flux_cm2_s": 120000000000000,
+      "light_photon_flux_cm2_s": 17100000000000,
       "light_absorption_cm": 1,
       "light_side": "left"
     },

@@ -13,11 +13,13 @@
 %     (emission by detailed balance); it has no reaction with STH1
 %   - stage 1 is the steady state under the ion beam at -100 V (solver
 %     1D.SS, steady_state true): both have been on for a long time before
-%     t = 0.  The beam is a uniform generation of 1.2e14 electron-hole pairs
-%     cm^-3 s^-1 through the 9 um (light with absorption 1 cm^-1 and a photon
-%     flux of 1.2e14 cm^-2 s^-1 from the Schottky side), the rate the
-%     ion-strike study calibrated so that the beam-on leakage is about 100
-%     times that before irradiation, as measured.  No voltage ramp: the
+%     t = 0.  The beam is a uniform generation of 1.71e13 electron-hole
+%     pairs cm^-3 s^-1 through the 9 um (light with absorption 1 cm^-1 and a
+%     photon flux of 1.71e13 cm^-2 s^-1 from the Schottky side), the rate
+%     that gives a beam-on leakage of about 1e-6 A/cm2 at -100 V, as measured
+%     (the current at the Schottky face of the steady state: 0.95e-6 at
+%     1.7e13, 1.13e-6 at 1.75e13; the ion-strike study's 1.2e14 gives 2.3e-2
+%     here).  No voltage ramp: the
 %     steady state solver finds the state at -100 V from the equilibrium at
 %     0 V (by Newton, by continuation in the drive, or by time integration
 %     when both fail)
@@ -46,7 +48,7 @@ trap_depth_eV = 0.80;
 trap_density_cm3 = 2e15;
 electron_capture_sigma_cm2 = 1e-15;
 hole_capture_sigma_cm2 = 1e-15;
-beam_generation_cm3_s = 1.2e14;
+beam_generation_cm3_s = 1.71e13;
 beam_absorption_cm = 1;
 bias_V = -100;
 old_names = {'D_{mid}', 'D_{mid}^{+1}', 'D_{mid}^{0}'};   % chargestate names are replaced before the defect name
@@ -91,7 +93,7 @@ fprintf('%s\n', rxns.rxn_names{:});
 
 %% problem: v10 with the new databases, 2e15 cm^-3 of the trap and the two stages
 problem.name = 'Ag_TID_sim_v11';
-problem.description = 'Ag_TID_sim_v10 with 2e15 cm^-3 of a donor-like electron trap X_{trap} (+1/0) at Ec - 0.80 eV (sigma 1e-15 cm2 for e- and h+, no reaction with STH1); stage 1: steady state (1D.SS) at -100 V under a uniform beam generation of 1.2e14 pairs cm^-3 s^-1 through the 9 um; stage 2: beam off at -100 V to 1e4 s';
+problem.description = 'Ag_TID_sim_v10 with 2e15 cm^-3 of a donor-like electron trap X_{trap} (+1/0) at Ec - 0.80 eV (sigma 1e-15 cm2 for e- and h+, no reaction with STH1); stage 1: steady state (1D.SS) at -100 V under a uniform beam generation of 1.71e13 pairs cm^-3 s^-1 (beam-on leakage about 1e-6 A/cm2) through the 9 um; stage 2: beam off at -100 V to 1e4 s';
 problem.defects_file = 'Ag_TID_sim_v11_defects.json';
 problem.rxns_file = 'Ag_TID_sim_v11_rxns.json';
 problem.solver = '1D.TD';
