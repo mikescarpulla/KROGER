@@ -23,6 +23,9 @@ held = device;
 held.bias_voltages_V = [-2 -2];
 sine = struct('T_anneal', 300, 't_out', 1, 'bias_function', 'sine', 'bias_series_resistance_ohm', 0);
 generation = struct('name', 'pairs', 'time', [0 100], 'rate', [1 1]);
+madeHeld = struct('T_anneal', 300, 't_out', 1, 'defect_generation', struct('species', {{'A', 'B'}}, 'rate_cm3_s', 1e12, 'times_s', [0 10], 'factors', [1 1]));
+madeOff = madeHeld;
+madeOff.defect_generation.factors = [1 0];
 cases = {
     struct('T_equilibrium', 1000), '0D.EQ', 'EQ'
     struct('qfl_T', 300, 'T_anneal', 300, 't_out', 1), '0D.SS', 'qfl_steady_state'
@@ -34,6 +37,8 @@ cases = {
     held, '1D.TR', 'D3RP1D_TD'
     device, '1D.TD', 'D3RP1D_TD'
     sine, '1D.TD', 'D3RP1D_TD'
+    madeHeld, '1D.TR', 'D3RP1D'
+    madeOff, '1D.TD', 'D3RP1D'
     };
 wrong = 0;
 for k = 1:size(cases, 1)

@@ -5,7 +5,8 @@ function choice = solver_choice(conditions)
 % sentence).  The fields read are the ones each engine needs, in this
 % order: bias, light or generation fields (D3RP1D_TD), SQ_time (SQ),
 % DK_time (DK), qfl_T (qfl_steady_state), T_anneal and t_out (D3RP1D), else
-% T_equilibrium (EQ).
+% T_equilibrium (EQ).  An anneal whose defect generation
+% (conditions.defect_generation) changes in time is '1D.TD' (engine D3RP1D).
 % pyKROGER: pykroger.solvers.solver_choice
 deviceFields = {'bias_times_s', 'bias_voltages_V', 'bias_function', 'bias_series_resistance_ohm', 'light_photon_flux_cm2_s', 'generation_function'};
 isDevice = false;
@@ -43,6 +44,11 @@ if local_has(conditions, 'qfl_T')
     return
 end
 if local_has(conditions, 'T_anneal') && local_has(conditions, 't_out')
+    changes = local_defect_generation_changes(conditions);
+    if ~isempty(changes)
+        choice = local_choice('1D.TD', 'D3RP1D', ['an isothermal wafer anneal where ', strjoin(changes, ', ')]);
+        return
+    end
     choice = local_choice('1D.TR', 'D3RP1D', 'an isothermal wafer anneal (T_anneal, t_out)');
     return
 end
@@ -81,6 +87,35 @@ if local_changes(conditions, 'bias_voltages_V')
 end
 if local_has(conditions, 'light_photon_flux_cm2_s') && local_changes(conditions, 'light_factors')
     reasons{end+1} = 'light_factors changes';
+end
+reasons = [reasons, local_defect_generation_changes(conditions)];
+end
+
+
+function reasons = local_defect_generation_changes(conditions)
+% why the defect generation (conditions.defect_generation,
+% D3RP_defect_generation_setup.m) of a wafer run changes in time: an entry
+% whose factors table holds more than one value
+reasons = {};
+if ~local_has(conditions, 'defect_generation')
+    return
+end
+entries = conditions.defect_generation;
+if isstruct(entries)
+    entries = num2cell(entries);
+end
+for k = 1:numel(entries)
+    entry = entries{k};
+    if isempty(entry)
+        continue
+    end
+    if local_has(entry, 'times_s') && local_changes(entry, 'factors')
+        if numel(entries) == 1
+            reasons{end+1} = 'defect_generation changes';
+        else
+            reasons{end+1} = sprintf('defect_generation[%d] changes', k - 1);
+        end
+    end
 end
 end
 
