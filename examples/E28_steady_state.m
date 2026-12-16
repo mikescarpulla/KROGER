@@ -52,9 +52,9 @@ for m = 1:2
     fprintf('  %s, %d Newton iterations, largest scaled residual %.1e\n', resultSteady.steady_state.method, resultSteady.steady_state.newton_iterations, resultSteady.steady_state.relative_residual);
     difference = max(max(abs(resultSteady.prof(1).C - resultTransient.prof(end).C)./(abs(resultTransient.prof(end).C) + 1e8)));
     fprintf('  largest relative difference %.2e; V on the resistor %.10f and %.10f (kT/q)\n', difference, resultSteady.vR(1), resultTransient.vR(end));
-    report_check('steady state equals the end of the transient (below 1e-7)', difference < 1e-7, true);
+    report_check('steady state equals the end of the transient (below 1e-7)', double(~(difference < 1e-7)), 0);
     drift = max(max(abs(resultSteady.prof(end).C - resultSteady.prof(1).C)./(abs(resultSteady.prof(1).C) + 1e8)));
-    report_check('the transient from the steady state stays there (below 1e-8)', drift < 1e-8, true);
+    report_check('the transient from the steady state stays there (below 1e-8)', double(~(drift < 1e-8)), 0);
 end
 
 fprintf('\n(c) ions closed in the wafer\n');
@@ -74,9 +74,9 @@ x_cm = resultClosed.prof(1).x_um*1e-4;
 litAmount = trapz(x_cm, sum(resultClosed.prof(1).C(:, ions), 2));
 startAmount = trapz(x_cm, sum(resultStart.prof(1).C(:, ions), 2));
 fprintf('  ions in the wafer %.10e cm^-2 at the start, %.10e cm^-2 under light\n', startAmount, litAmount);
-report_check('amount of the ions held (relative difference below 1e-6)', abs(litAmount - startAmount)/startAmount < 1e-6, true);
+report_check('amount of the ions held (relative difference below 1e-6)', double(~(abs(litAmount - startAmount)/startAmount < 1e-6)), 0);
 moved = max(abs(resultClosed.prof(1).C(:, ions(1)) - resultStart.prof(1).C(:, ions(1))));
-report_check('the light moved the ions', moved > 1e9, true);
+report_check('the light moved the ions', double(~(moved > 1e9)), 0);
 
 fprintf('\n(d) forced continuation and pseudo-transient\n');
 frozen = steady;
@@ -88,7 +88,7 @@ byTime = KROGER.D3RP1D_TD(frozen, defects, rxns, [], [], options);
 fprintf('  %s and %s\n', byContinuation.steady_state.method, byTime.steady_state.method);
 difference = max(max(abs(byTime.prof(1).C - byContinuation.prof(1).C)./(abs(byContinuation.prof(1).C) + 1e8)));
 fprintf('  largest relative difference %.2e\n', difference);
-report_check('the two paths agree (below 1e-7)', difference < 1e-7, true);
+report_check('the two paths agree (below 1e-7)', double(~(difference < 1e-7)), 0);
 
 fprintf('\n(e) KROGER.solve(''1D.SS'')\n');
 byName = steady;
@@ -128,5 +128,5 @@ resultSteady = KROGER.D3RP1D_TD(s, defects, rxns, [], [], options);
 resultTransient = KROGER.D3RP1D_TD(t, defects, rxns, [], [], options);
 difference = max(max(abs(resultSteady.prof(1).C - resultTransient.prof(end).C)./(abs(resultTransient.prof(end).C) + 1e8)));
 fprintf('  largest relative difference %.2e; V on the resistor %.10f and %.10f (kT/q)\n', difference, resultSteady.vR(1), resultTransient.vR(end));
-report_check('steady state with tunneling feedback converged', resultSteady.steady_state.converged, true);
-report_check('it equals the end of the transient (below 1e-5)', difference < 1e-5, true);
+report_check('steady state with tunneling feedback converged', double(~(resultSteady.steady_state.converged)), 0);
+report_check('it equals the end of the transient (below 1e-5)', double(~(difference < 1e-5)), 0);

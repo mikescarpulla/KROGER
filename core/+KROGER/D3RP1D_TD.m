@@ -72,15 +72,19 @@ function D3RP_sol = D3RP1D_TD(conditions, defects, rxns, start, precips, run_opt
 %                    output times (D3RP_interface_states_outputs.m).
 % start (optional, may be []): a previous result of D3RP1D or D3RP1D_TD (same
 % database, both faces); the run starts from its last profile, mesh and
-% terminal voltage, at t = 0.  Without it the initial state is that of
-% D3RP1D (initial bulk, quasi-equilibrium band bending, V = 0).
+% terminal voltage, at t = 0, and the reference Fermi level E_ref of the
+% ohmic faces of start (run_options.keep_start_reference = false: the bulk
+% Fermi level of this run's conditions instead, for a start at another
+% temperature, D3RP_temperature_ramp_pieces.m).  Without it the initial
+% state is that of D3RP1D (initial bulk, quasi-equilibrium band bending,
+% V = 0).
 % Returns the D3RP1D result plus V_applied (source voltage at the output
 % times) and currents (one entry per time step, D3RP_postprocess.m); each
 % profile has J_species, J_displacement, J_total and flux at the faces.
 % run_options (optional struct, may be []): how the run treats the pre-run
 % problem check (D3RP_problem_check.m), which runs first, as in
 % KROGER.D3RP1D: accept_warnings (default false), check_problem (default
-% true) and ask (tests).
+% true) and ask (tests); and keep_start_reference (default true, above).
 if exist('D3RP_transient', 'file') ~= 2
     addpath(fullfile(fileparts(fileparts(fileparts(mfilename('fullpath')))), 'D3RP'));
 end
@@ -128,7 +132,10 @@ if hasStart
     if start.symmetric
         error('KROGER.D3RP1D_TD: the start result is a symmetric half wafer; it needs both faces')
     end
-    setup.E_ref = start.E_ref;
+    keepStartReference = ~isfield(run_options, 'keep_start_reference') || run_options.keep_start_reference;
+    if keepStartReference
+        setup.E_ref = start.E_ref;
+    end
     if ~hasLayers
         EF_left = setup.E_ref;
         EF_right = setup.E_ref;

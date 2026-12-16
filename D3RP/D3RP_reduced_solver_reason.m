@@ -62,4 +62,8 @@ if isfield(conditions, 'surface_growth_flag') && strcmp(conditions.surface_growt
     reason = 'surface growth';
     return
 end
+if ~isempty(D3RP_defect_generation_setup(model, conditions))
+    reason = 'defect generation';
+    return
+end
 end

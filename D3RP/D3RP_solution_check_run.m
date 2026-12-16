@@ -16,10 +16,19 @@ function rows = D3RP_solution_check_run(D3RP_sol, model, conditions, defects, bc
 %                         Q_bulk and in the Poisson residual of its node
 %   element conservation  the change of each element in the interior nodes
 %                         against the particles carried through the first
-%                         and last face (sources, reactions, contacts)
+%                         and last face (sources, reactions, contacts) and
+%                         those made inside by conditions.defect_generation
+%                         (currents.generated), relative to the gross
+%                         content (every species with |dm|, so that a
+%                         Frenkel pair's cancelling interstitial and
+%                         vacancy do not make the scale near zero)
 %   charge conservation   the same with the charges q_i (the charge of
 %                         interface states inside the wafer is part of the
-%                         content)
+%                         content); relative to the larger of the charge
+%                         content and the one-way charge carried through the
+%                         two faces so far (currents.gross_current_left/
+%                         right), since the net transfers are known only to
+%                         round-off of that
 %   current continuity    spread of the total current between the faces,
 %                         relative to the largest one-way current
 %   face current gap      info: |J_total(first face) - J_total(last face)|
@@ -30,11 +39,18 @@ function rows = D3RP_solution_check_run(D3RP_sol, model, conditions, defects, bc
 %                         tunneling current of the solver against the
 %                         post-processed one (schottky_leakage.J_tunnel) at
 %                         the output times of low injection
-%   external circuit      source voltage = device voltage + J*R_s
+%   external circuit      source voltage = device voltage + J*R_s, with J
+%                         the total current through the first face (the
+%                         current of the solver's circuit row); relative to
+%                         the larger of max(|V_applied|, kBT/q) and R_s
+%                         times the one-way current at the first face
 %   contact conditions    Dirichlet species at their surface values and psi
 %                         pinned at the faces; with an interfacial layer at
 %                         the left contact psi_1 is free and the surface
-%                         values follow it
+%                         values follow it; with dipole sheet species
+%                         (conditions.interfaces) psi_1 is the contact value
+%                         plus their potential step and the surface values
+%                         follow it
 %   concentrations        finite and >= 0
 %   site occupancy        occupied fraction of each site type <= 1
 %   detailed balance      |forward - backward| / (forward + backward) at the
@@ -175,6 +191,26 @@ end
 found = true;
 transferLeft = currents.transferred_left(k, :);
 transferRight = currents.transferred_right(k, :);
+if isfield(currents, 'generated')
+    % the defects made inside (D3RP_defect_generation_setup.m) count as carried in
+    transferLeft = transferLeft + currents.generated(k, :);
+end
+end
+
+
+function [times, total] = local_gross_transfer(currents, e)
+% the one-way charge (in units of e, cm^-2) carried through the first and
+% last face up to each step, from currents.gross_current_left/right; empty
+% when the run has no such record
+times = [];
+total = [];
+if ~isfield(currents, 'gross_current_left')
+    return
+end
+times = currents.t(:);
+gross = (abs(currents.gross_current_left(:)) + abs(currents.gross_current_right(:)))/e;
+steps = diff([0; times]);
+total = cumsum(steps.*gross);
 end
 
 
@@ -208,6 +244,10 @@ c0 = P0.C';
 dm = model.dm;
 q = model.q(:);
 content0 = (dm'*c0(:, interior))*volume0(interior)';
+% the gross content: every species counted with |dm| (an element whose
+% species cancel, as a Frenkel pair's interstitial and vacancy, has a net
+% content near zero, so the error is judged against this)
+gross0 = (abs(dm)'*c0(:, interior))*volume0(interior)';
 e = conditions.q;
 sheet0 = local_interface_sheet(D3RP_sol, 1, J, e);
 charge0 = q'*c0(:, interior)*volume0(interior)' + sum(sheet0(interior));
@@ -216,6 +256,7 @@ elementError = 0;
 worstElement = '';
 chargeError = 0;
 checked = 0;
+[grossTimes, grossTotal] = local_gross_transfer(D3RP_sol.currents, e);
 for k = 2:numel(D3RP_sol.prof)
     P = D3RP_sol.prof(k);
     x = reshape(P.x_um, 1, [])*1e-4;
@@ -228,7 +269,9 @@ for k = 2:numel(D3RP_sol.prof)
     c = P.C';
     netIn = (transferLeft - transferRight)';
     content = (dm'*c(:, interior))*volume(interior)';
-    largest = max(max(abs(content0), abs(content)), abs(dm'*netIn));
+    gross = (abs(dm)'*c(:, interior))*volume(interior)';
+    largest = max(max(max(gross0, gross), abs(content0)), abs(dm'*netIn));
+    largest = max(largest, abs(content));
     relative = abs(content - content0 - dm'*netIn)./max(largest, 1e-300);
     relative(largest < tolerances.conservation_floor_cm2) = 0;
     [largestError, index] = max(relative);
@@ -239,7 +282,14 @@ for k = 2:numel(D3RP_sol.prof)
     sheet = local_interface_sheet(D3RP_sol, k, J, e);
     charge = q'*c(:, interior)*volume(interior)' + sum(sheet(interior));
     chargeScale = max(chargeScale, abs(q)'*c(:, interior)*volume(interior)');
-    chargeError = max(chargeError, abs(charge - charge0 - q'*netIn)/max(chargeScale, 1e-300));
+    % the one-way charge carried through the faces so far: the net
+    % transfers are known only to round-off of it
+    roundoffScale = 0;
+    if ~isempty(grossTimes)
+        [~, kStep] = min(abs(grossTimes - D3RP_sol.t(k)));
+        roundoffScale = grossTotal(kStep);
+    end
+    chargeError = max(chargeError, abs(charge - charge0 - q'*netIn)/max([chargeScale, roundoffScale, 1e-300]));
 end
 if checked == 0
     rows = [local_row(names{1}, 'not checked', NaN, NaN, 'no step at the output times'), local_row(names{2}, 'not checked', NaN, NaN, 'no step at the output times')];
@@ -287,10 +337,23 @@ end
 kTq = conditions.kB*conditions.T_anneal;
 resistance = D3RP_checked_series_resistance(conditions);
 device = currents.V_device(:);
-current = currents.J_total(:);
+% the current of the circuit row: the total current through the first face
+% (the mean over the faces carries the round-off of the large one-way
+% currents at a heavily doped contact)
+current = sum(currents.J_species_left, 2) + currents.J_displacement_left(:);
+if isfield(currents, 'J_tunneling_left')
+    current = current + currents.J_tunneling_left(:);
+end
+if isfield(currents, 'J_trap_tunneling_left')
+    current = current + currents.J_trap_tunneling_left(:);
+end
+grossLeft = zeros(size(current));
+if isfield(currents, 'gross_current_left')
+    grossLeft = abs(currents.gross_current_left(:));
+end
 residual = abs(V(known) - device(known) - resistance*current(known));
-scale = max(max(abs(V(known))), kTq);
-rows(end+1) = local_judge('external circuit', max(residual)/scale, tolerances.external_circuit, 'V_applied = V_device + J*R_s*area');
+scale = max(max(max(abs(V(known))), kTq), resistance*grossLeft(known));
+rows(end+1) = local_judge('external circuit', max(residual./scale), tolerances.external_circuit, 'V_applied = V_device + J*R_s*area, J through the first face');
 [area, areaGiven, areaMessage] = D3RP_device_area(conditions);
 detail = 'cm2, from the problem';
 if ~areaGiven
@@ -384,6 +447,13 @@ isEFFree = isfield(bcL, 'EF_free') && bcL.EF_free;
 % an interfacial layer at the left contact (conditions.interface_defects):
 % psi there is solved and the surface densities follow it
 interfacial = isfield(D3RP_sol, 'interface_states') && ~isempty(D3RP_sol.interface_states) && D3RP_sol.interface_states.has_interfacial_layer;
+% dipole sheet species (conditions.interfaces): psi at the first node steps
+% by their potential and the surface densities follow psi
+dipole = [];
+if isfield(D3RP_sol, 'interface_states') && ~isempty(D3RP_sol.interface_states) && isfield(D3RP_sol.interface_states, 'dipole_step_V')
+    dipole = D3RP_sol.interface_states.dipole_step_V(:);
+end
+dipolar = ~interfacial && ~isempty(dipole) && any(dipole ~= 0);
 vR = zeros(1, numel(D3RP_sol.prof));
 if isfield(D3RP_sol, 'vR')
     vR = D3RP_sol.vR;
@@ -404,13 +474,16 @@ for k = 1:numel(D3RP_sol.prof)
         dirichlet = bc.type(:) == 1;
         if any(dirichlet)
             surfaceValues = bc.c(:);
-            if interfacial && node == 1
+            if (interfacial || dipolar) && node == 1
                 surfaceValues = surfaceValues.*exp(-model.q(:)*(psi(1)/kT - bc.phi));
             end
             difference = log(c(dirichlet, node) + shift) - log(surfaceValues(dirichlet) + shift);
             worst = max(worst, max(abs(difference)));
         end
         isFree = (isEFFree || interfacial) && node == 1;
+        if dipolar && node == 1 && k <= numel(dipole)
+            offset = -dipole(k)/kT;
+        end
         if ~isFree
             worst = max(worst, abs(psi(node)/kT - (bc.phi - offset)));
         end

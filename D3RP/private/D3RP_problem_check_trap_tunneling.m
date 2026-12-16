@@ -11,26 +11,35 @@ function report = D3RP_problem_check_trap_tunneling(conditions, rxns, solver, re
 % left contact (with conditions.schottky_barriers: a captured carrier with no
 % named barrier, and D3RP_problem_check_named_barriers.m for the barriers of
 % the captured carriers), the symmetric half wafer, a depth that is not one positive
-% number or a coupling that is not one number >= 0.
+% number or a coupling that is not one number >= 0.  The same for
+% trap_poole_frenkel_reactions (no mass needed); trap_poole_frenkel_eps_r
+% that is not one positive number is an error, and a reaction whose empty
+% trap does not attract the carrier (charge <= 0 for an electron, >= 0 for a
+% hole) is a warning.
 % pyKROGER: pykroger.d3rp.problem_check (_check_trap_tunneling, same messages).
 electron = 'e^{-}';
 hole = 'h^{+}';
 trapNames = D3RP_reaction_name_list(conditions, 'schottky_trap_tunneling_reactions');
 enhancedNames = D3RP_reaction_name_list(conditions, 'trap_field_enhancement_reactions');
-fields = {'schottky_trap_tunneling_reactions', 'trap_field_enhancement_reactions'};
-nameLists = {trapNames, enhancedNames};
+pfNames = D3RP_reaction_name_list(conditions, 'trap_poole_frenkel_reactions');
+if ~isempty(pfNames) && isfield(conditions, 'trap_poole_frenkel_eps_r') && ~local_positive_number(conditions, 'trap_poole_frenkel_eps_r')
+    report.errors{end+1} = 'conditions.trap_poole_frenkel_eps_r: the relative permittivity of the Poole-Frenkel lowering must be one positive number';
+end
+fields = {'schottky_trap_tunneling_reactions', 'trap_field_enhancement_reactions', 'trap_poole_frenkel_reactions'};
+nameLists = {trapNames, enhancedNames, pfNames};
 namedBarriers = isfield(conditions, 'schottky_barriers');
 trapCarriers = {electron};
 if namedBarriers
     trapCarriers = {electron, hole};
 end
-carrierLists = {trapCarriers, {electron, hole}};
+carrierLists = {trapCarriers, {electron, hole}, {electron, hole}};
 usedCarriers = {};
-for f = 1:2
+for f = 1:3
     field = fields{f};
     names = nameLists{f};
     carriers = carrierLists{f};
-    isTrapField = f == 2;
+    isTrapField = f >= 2;
+    isPooleFrenkel = f == 3;
     for k = 1:numel(names)
         name = names{k};
         if isempty(rxns)
@@ -51,6 +60,17 @@ for f = 1:2
                 kind = 'an electron capture X + e -> X- (two reactants, one of them e^{-}, one product)';
             end
             report.errors{end+1} = sprintf('conditions.%s: %s is not %s', field, name, kind);
+            continue
+        end
+        if isPooleFrenkel
+            % the lowering needs a Coulomb well: the trap without the carrier
+            % attracts it (charged + for an electron, - for a hole)
+            other = reactants(~strcmp(reactants, band{1}));
+            [hasCharge, charge] = local_name_charge(other{1});
+            attractive = hasCharge && ((strcmp(band{1}, electron) && charge > 0) || (strcmp(band{1}, hole) && charge < 0));
+            if hasCharge && ~attractive
+                report.warnings{end+1} = sprintf('conditions.%s: in %s the trap %s has charge %+d, so it does not attract the emitted carrier; Poole-Frenkel lowering applies to a Coulomb well (a charged trap that attracts it)', field, name, other{1}, charge);
+            end
             continue
         end
         if ~isTrapField
@@ -117,6 +137,34 @@ if isfield(conditions, 'schottky_trap_tunneling_coupling')
     if ~isGood
         report.errors{end+1} = 'conditions.schottky_trap_tunneling_coupling (the multiplier of the metal-trap exchange) must be one number >= 0';
     end
+end
+end
+
+
+function [hasCharge, charge] = local_name_charge(name)
+% the charge in a species name ending in ^{+2}, ^{0}, ^{-}, ...
+hasCharge = false;
+charge = 0;
+tokens = regexp(name, '\^\{([+-]?)(\d*)\}$', 'tokens', 'once');
+if isempty(tokens)
+    return
+end
+signText = tokens{1};
+digits = tokens{2};
+if isempty(digits)
+    if strcmp(signText, '+')
+        hasCharge = true;
+        charge = 1;
+    elseif strcmp(signText, '-')
+        hasCharge = true;
+        charge = -1;
+    end
+    return
+end
+hasCharge = true;
+charge = str2double(digits);
+if strcmp(signText, '-')
+    charge = -charge;
 end
 end
 

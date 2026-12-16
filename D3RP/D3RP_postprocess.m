@@ -58,7 +58,12 @@ function out = D3RP_postprocess(sol, model, conditions, defects)
 %                     transferred_left/right (cm^-2, steps x Ns): particles
 %                     carried through those faces since t = 0, integrated
 %                     with the BDF formula of the steps (they balance the
-%                     content changes to round-off)
+%                     content changes to round-off), and
+%                     gross_current_left/right (A/cm2): the one-way
+%                     drift-diffusion charge current plus the size of the
+%                     displacement and tunneled currents at the first and
+%                     last face, the scale of the round-off of the currents
+%                     there
 kT = conditions.kB*conditions.T_anneal;
 b = model.bands;
 Ns = model.Ns;

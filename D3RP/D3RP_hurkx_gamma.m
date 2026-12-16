@@ -12,31 +12,5 @@ function [gamma, dgamma] = D3RP_hurkx_gamma(depth_eV, field_V_cm, mass, kT)
 % u = (dE/kT) s^2 (the points close together near u = 0, where the
 % integrand peaks at low field).
 % pyKROGER: pykroger.d3rp.trap_tunneling.hurkx_gamma
-si = D3RP_si_constants();
-charge = si.elementary_charge_C;
-hbar = si.reduced_planck_J_s;
-electron_mass = si.electron_mass_kg;
-intervals = 1600;
-smallestField = 1;
-field = abs(reshape(field_V_cm, 1, []));
-gamma = zeros(size(field));
-dgamma = zeros(size(field));
-upper = depth_eV/kT;
-if ~(upper > 0)
-    return
-end
-s = (0:intervals)'/intervals;
-u = upper*s.^2;
-simpson = ones(intervals + 1, 1);
-simpson(2:2:intervals) = 4;
-simpson(3:2:intervals - 1) = 2;
-weights = 2*upper*s.*simpson/(3*intervals);
-on = field > smallestField;
-kTJoule = kT*charge;
-K = 4/3*sqrt(2*mass*electron_mass*kTJoule^3)./(charge*hbar*field(on)*100);
-integrand = exp(u - u.^1.5*K);
-gamma(on) = weights'*integrand;
-dgamma(on) = (K./field(on)).*(weights'*(integrand.*u.^1.5));
-gamma = reshape(gamma, size(field_V_cm));
-dgamma = reshape(dgamma, size(field_V_cm));
+[gamma, dgamma] = D3RP_hurkx_gamma_with_depth(depth_eV, field_V_cm, mass, kT);
 end

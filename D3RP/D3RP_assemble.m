@@ -39,7 +39,9 @@ function [F, Jm, aux] = D3RP_assemble(y, model, conditions, mesh, bcL, bcR, ts, 
 % circuit instead: vR = (V - R_s*J_total)/kBT, J_total = the same total
 % current density.  Light (ts.generation, 1 x J pairs per control volume per
 % second, D3RP_light_cell_generation.m) is a source of the band electron and
-% hole (ts.generation_species).
+% hole (ts.generation_species).  Defects made during a stage
+% (ts.defect_source, Ns x J particles per control volume per second,
+% D3RP_defect_generation_source.m) are a source of their species.
 % Tunneling feedback (ts.tunneling, conditions.schottky_tunneling_feedback,
 % D3RP_schottky_tunneling_source.m): one entry per Schottky barrier
 % (D3RP_barrier_make.m: the electrons or holes at the left or right contact,
@@ -70,6 +72,9 @@ function [F, Jm, aux] = D3RP_assemble(y, model, conditions, mesh, bcL, bcR, ts, 
 % conditions.trap_field_enhancement_reactions, D3RP_field_enhancement_factor.m):
 % the forward and backward rates of the chosen reactions times 1 + Gamma(F)
 % at each node (Hurkx), with the derivatives through the field at the node.
+% Poole-Frenkel lowering (conditions.trap_poole_frenkel_reactions): the
+% emission (backward) rate also times exp(dE/kT), dE = sqrt(q|F|/(pi eps0
+% eps_r)), and Gamma at the lowered depth when the reaction has both.
 %
 % Free surface Fermi level (conditions.EFs_ref = 'equilibrium', bcL.EF_free,
 % symmetric half wafer): phi_1 is the unknown surface Fermi level, EFs =
@@ -84,7 +89,7 @@ function [F, Jm, aux] = D3RP_assemble(y, model, conditions, mesh, bcL, bcR, ts, 
 %      displacement field at the first face, floating case only); optional
 %      ts.noscale = true returns the unscaled residual and Jacobian;
 %      optional ts.bias (V_over_kT, R_over_kT), ts.generation and
-%      ts.generation_species; optional ts.tunneling (a cell row, one struct
+%      ts.generation_species; optional ts.defect_source; optional ts.tunneling (a cell row, one struct
 %      per barrier: barrier, metal_EF_eV, floor_eV);
 %      optional ts.interface and ts.H_interface (interface states);
 %      optional ts.trap_tunneling (a cell row, one struct per barrier:
@@ -195,17 +200,19 @@ G = Dh.*(dBp.*cL + dBm.*cR);
 rx = model.rx;
 hasMedR = rx.nmed > 0;
 [Ef, Eb, rate, Rp, gross, sR] = kinetic_reaction_rates(rx, c, lnc, del(icar, :));
-% field enhancement of chosen capture reactions (Hurkx): both directions
-% times 1 + Gamma(F) at the node
+% field dependence of chosen capture reactions: Hurkx (both directions
+% times 1 + Gamma(F) at the node) and Poole-Frenkel (the emission also times
+% exp(dE_PF/kT))
 hasEnhancement = isfield(ts, 'field_enhancement') && ~isempty(ts.field_enhancement);
 if hasEnhancement
     enhancement = ts.field_enhancement;
-    [enhancementFactor, denhancementDleft, denhancementDright, fieldLeft, fieldRight] = D3RP_field_enhancement_factor(enhancement, phi, mesh.x, conditions);
+    [forwardFactor, dforwardDleft, dforwardDright, fieldLeft, fieldRight, backwardFactor, dbackwardDleft, dbackwardDright] = D3RP_field_enhancement_factor(enhancement, phi, mesh.x, conditions);
     enhanced = enhancement.reactions;
-    % the rates without the factor
-    enhancedRate = rate(enhanced, :);
-    Ef(enhanced, :) = Ef(enhanced, :).*enhancementFactor;
-    Eb(enhanced, :) = Eb(enhanced, :).*enhancementFactor;
+    % the rates without the factors
+    forwardPlain = Ef(enhanced, :);
+    backwardPlain = Eb(enhanced, :);
+    Ef(enhanced, :) = Ef(enhanced, :).*forwardFactor;
+    Eb(enhanced, :) = Eb(enhanced, :).*backwardFactor;
     rate = Ef - Eb;
     Rp = rx.S*rate;
     gross = rx.Sabs*(Ef + Eb);
@@ -255,6 +262,12 @@ Fs = (a0*c + ts.H).*V/dt + [Flux, zc] - [zc, Flux] - Rp.*V;
 hasGeneration = isfield(ts, 'generation');
 if hasGeneration
     Fs(ts.generation_species, :) = Fs(ts.generation_species, :) - repmat(ts.generation, 2, 1);
+end
+% defects made during the stage (D3RP_defect_generation_source.m), per
+% control volume
+hasDefectSource = isfield(ts, 'defect_source');
+if hasDefectSource
+    Fs = Fs - ts.defect_source;
 end
 % tunneling through Schottky barriers (D3RP_barrier_make.m): the carriers
 % that tunnel are generated at their exit points (ts.tunneling: one entry per
@@ -375,6 +388,9 @@ if hasInterface
 end
 if hasGeneration
     scS(ts.generation_species, :) = scS(ts.generation_species, :) + repmat(ts.generation, 2, 1);
+end
+if hasDefectSource
+    scS = scS + ts.defect_source;
 end
 for t = 1:numel(tunnelingTerms)
     term = tunnelingTerms{t};
@@ -665,15 +681,16 @@ if hasMedR
     Vv = [Vv; vMt(:)];
 end
 
-% field enhancement: d Rp_i/d phi through 1 + Gamma(F),
-% S_ir * rate_r (without the factor) * dfactor/dphi of the node's neighbours
+% field dependence: d Rp_i/d phi through the factors,
+% S_ir * (Ef_r dforward/dphi - Eb_r dbackward/dphi) of the node's
+% neighbours, Ef and Eb without the factors
 if hasEnhancement
     enhancedStoichiometry = rx.S(:, enhanced);
     speciesRows = (2:nv)' + offs;
     neighbourColumnsLeft = repmat(1 + nv*(fieldLeft - 1), Ns, 1);
     neighbourColumnsRight = repmat(1 + nv*(fieldRight - 1), Ns, 1);
-    dRpLeft = full(enhancedStoichiometry*(enhancedRate.*denhancementDleft));
-    dRpRight = full(enhancedStoichiometry*(enhancedRate.*denhancementDright));
+    dRpLeft = full(enhancedStoichiometry*(forwardPlain.*dforwardDleft - backwardPlain.*dbackwardDleft));
+    dRpRight = full(enhancedStoichiometry*(forwardPlain.*dforwardDright - backwardPlain.*dbackwardDright));
     I = [I; speciesRows(:); speciesRows(:)];
     Jc = [Jc; neighbourColumnsLeft(:); neighbourColumnsRight(:)];
     volumeBySpecies = repmat(V, Ns, 1);

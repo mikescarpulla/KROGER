@@ -88,9 +88,9 @@ for k = 2:numel(result.prof)
     largest = max(largest, max(change(:)));
 end
 fprintf('  largest relative change of a defect: %.2e\n', largest);
-report_check('defects keep their profiles (largest relative change below 1e-12)', largest < 1e-12, true);
+report_check('defects keep their profiles (largest relative change below 1e-12)', double(~(largest < 1e-12)), 0);
 carriersMove = ~all(abs(result.prof(end).C(:, 1) - result.prof(1).C(:, 1)) <= 1e-8*abs(result.prof(1).C(:, 1)));
-report_check('the electrons move', carriersMove, true);
+report_check('the electrons move', double(~(carriersMove)), 0);
 
 fprintf('\n(e) problem checker\n');
 bad = conditions;
@@ -109,4 +109,4 @@ for k = 1:numel(full.prof)
     largest = max(largest, max(change(:)));
 end
 fprintf('  largest relative difference: %.2e\n', largest);
-report_check('reduced solve equals the solve of every species (relative difference below 1e-8)', largest < 1e-8, true);
+report_check('reduced solve equals the solve of every species (relative difference below 1e-8)', double(~(largest < 1e-8)), 0);

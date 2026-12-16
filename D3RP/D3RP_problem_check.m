@@ -37,7 +37,10 @@ function report = D3RP_problem_check(conditions, defects, rxns, solver, start, r
 % Schottky contact are a note.
 % Current step control (conditions.solver.current_step_control): a value
 % other than true or false, or a current_atol_A_cm2 that is not one positive
-% number, is an error.
+% number, is an error.  Held tunneling floor
+% (conditions.solver.tunneling_floor_hold): a value other than true or false
+% is an error; the switch on without schottky_tunneling_feedback is a note
+% (it does nothing).
 % Tunneling feedback (schottky_tunneling_feedback,
 % D3RP_schottky_tunneling_source.m): a value other than true or false, or the
 % switch on without schottky_tunneling_mass, schottky_ifl_eps_r and
@@ -58,6 +61,10 @@ function report = D3RP_problem_check(conditions, defects, rxns, solver, start, r
 % masses, no Schottky barrier at the left contact and bad depth or coupling
 % are errors; a first contact cell coarser than a quarter of the depth is a
 % warning.
+% Defect generation (conditions.defect_generation,
+% D3RP_problem_check_defect_generation.m): a steady-state stage, unknown
+% species, bad rates, profiles or time tables are errors; an entry that makes
+% net charge is a warning.
 % pyKROGER: pykroger.d3rp.problem_check.check_conditions (same messages).
 if nargin < 5
     start = [];
@@ -88,6 +95,7 @@ report = local_check_velocity_saturation(conditions, limits, report);
 report = D3RP_problem_check_interface_defects(conditions, solver, report);
 report = D3RP_problem_check_interfaces(conditions, defects, solver, report);
 report = D3RP_problem_check_trap_tunneling(conditions, rxns, solver, report);
+report = D3RP_problem_check_defect_generation(conditions, defects, report);
 report = D3RP_problem_check_frozen_processes(conditions, defects, rxns, report);
 report = local_check_reaction_modes(rxns, report);
 report = local_check_warnings(conditions, start, limits, report);
@@ -310,11 +318,20 @@ if ~isfield(conditions, 'solver')
     return
 end
 solver = conditions.solver;
-if isfield(solver, 'current_step_control')
-    value = solver.current_step_control;
-    isSwitch = numel(value) == 1 && (islogical(value) || (isnumeric(value) && (value == 0 || value == 1)));
-    if ~isSwitch
-        report.errors{end+1} = 'conditions.solver.current_step_control must be true or false';
+switchFields = {'current_step_control', 'tunneling_floor_hold'};
+for k = 1:numel(switchFields)
+    field = switchFields{k};
+    if isfield(solver, field)
+        value = solver.(field);
+        isSwitch = numel(value) == 1 && (islogical(value) || (isnumeric(value) && (value == 0 || value == 1)));
+        if ~isSwitch
+            report.errors{end+1} = sprintf('conditions.solver.%s must be true or false', field);
+        elseif strcmp(field, 'tunneling_floor_hold') && logical(value)
+            hasFeedback = isfield(conditions, 'schottky_tunneling_feedback') && logical(conditions.schottky_tunneling_feedback);
+            if ~hasFeedback
+                report.notes{end+1} = 'conditions.solver.tunneling_floor_hold is on without schottky_tunneling_feedback: it does nothing';
+            end
+        end
     end
 end
 if isfield(solver, 'current_atol_A_cm2')

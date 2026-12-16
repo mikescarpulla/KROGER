@@ -2,7 +2,9 @@ function report = D3RP_problem_check_stages(problem, conditions, defects, rxns, 
 % Checks of every stage of a D3RP problem (D3RP_problem_run.m): the
 % conditions of each stage as a KROGER.D3RP1D_TD run (D3RP_problem_check.m),
 % its concentrations added at the start (add_at_start) and a bias table that
-% ends in a ramp before the last output time.  A message found in several
+% ends in a ramp before the last output time; the temperature table of a
+% stage (D3RP_temperature_ramp_problems.m) and a step of the temperature
+% between stages (a warning).  A message found in several
 % stages is listed once, with its stages ("every stage: ..." when all).
 % conditions: the problem's conditions (D3RP_problem_conditions.m).  Adds to
 % report if given.
@@ -19,6 +21,7 @@ thickness = D3RP_problem_check_thickness_um(conditions);
 kinds = {'errors', 'warnings', 'notes'};
 foundMessages = struct('errors', {{}}, 'warnings', {{}}, 'notes', {{}});
 foundLabels = struct('errors', {{}}, 'warnings', {{}}, 'notes', {{}});
+T_previous = [];
 for k = 1:numStages
     stage = stages{k};
     label = sprintf('stage %d', k);
@@ -45,6 +48,7 @@ for k = 1:numStages
         stageReport = local_check_stage_bias(runConditions, stageReport);
         stageReport = local_check_stage_solver(problem, runConditions, stageReport);
     end
+    [stageReport, T_previous] = local_check_stage_temperature(stage, conditions, T_previous, stageReport);
     for c = 1:numel(kinds)
         kind = kinds{c};
         for m = 1:numel(stageReport.(kind))
@@ -73,6 +77,35 @@ for c = 1:numel(kinds)
         end
         report.(kind){end+1} = text;
     end
+end
+end
+
+
+function [report, T_end] = local_check_stage_temperature(stage, conditions, T_previous, report)
+% the temperature table of a stage (D3RP_temperature_ramp_pieces.m): errors
+% for bad fields; a warning when the stage starts at another temperature
+% than the one the stage before ended at.  Returns the temperature at the
+% end of the stage.
+T_material = NaN;
+if isfield(conditions, 'T_anneal')
+    T_material = double(conditions.T_anneal);
+end
+T_end = [];
+if ~D3RP_temperature_ramp_on(stage)
+    T_start = T_material;
+    T_end = T_material;
+else
+    problems = D3RP_temperature_ramp_problems(stage);
+    report.errors = [report.errors, problems];
+    if ~isempty(problems)
+        return
+    end
+    duration = max(stage.output_times_s);
+    T_start = D3RP_table_value(stage.temperature_times_s, stage.temperature_K, 0, 'after');
+    T_end = D3RP_table_value(stage.temperature_times_s, stage.temperature_K, duration);
+end
+if ~isempty(T_previous) && isfinite(T_start) && abs(T_start - T_previous) > 1e-6
+    report.warnings{end+1} = sprintf('the stage starts at %.2f K and the stage before ended at %.2f K (a step of the temperature; a stage without temperature_times_s runs at T_anneal)', T_start, T_previous);
 end
 end
 
@@ -134,6 +167,7 @@ end
 if any(amounts < 0)
     report.errors{end+1} = 'add_at_start.concentrations_cm3 must be zero or positive';
 end
+known = {};
 if isstruct(defects)
     known = [reshape(defects.cs_names, 1, []), D3RP_problem_check_carrier_names(conditions)];
     for s = 1:numel(species)
@@ -142,24 +176,26 @@ if isstruct(defects)
         end
     end
 end
-xFrom = NaN;
-xTo = NaN;
-if isfield(additions, 'x_from_um')
-    xFrom = additions.x_from_um;
+% the range, the depth profile, the averaging and the Poisson solve
+% (D3RP_start_changes.m)
+problems = D3RP_start_changes_problems(additions, known, thickness);
+for p = 1:numel(problems)
+    isUnknownAverage = ~isstruct(defects) && ~isempty(strfind(problems{p}, 'average species')) && ~isempty(strfind(problems{p}, 'is not a species'));
+    if ~isUnknownAverage
+        report.errors{end+1} = problems{p};
+    end
 end
-if isfield(additions, 'x_to_um')
-    xTo = additions.x_to_um;
-end
-isInside = xFrom <= xTo;
-if isfinite(thickness)
-    isInside = 0 <= xFrom && xFrom <= xTo && xTo <= thickness*(1 + 1e-9);
-end
-if ~isInside
-    report.errors{end+1} = sprintf('add_at_start x_from_um .. x_to_um (%g .. %g um) is not inside the device (0 .. %g um) or is reversed', xFrom, xTo, thickness);
+peak = 1;
+hasProfile = isfield(additions, 'profile_x_um') || isfield(additions, 'profile_values');
+if hasProfile && isfield(additions, 'profile_values')
+    table = double(additions.profile_values(:));
+    if ~isempty(table) && all(isfinite(table))
+        peak = max(table);
+    end
 end
 sites = D3RP_problem_check_values(conditions, 'num_sites');
 sites = sites(isfinite(sites) & sites > 0);
-if ~isempty(sites) && any(amounts > limits.site_density_fraction*min(sites))
+if ~isempty(sites) && any(amounts*peak > limits.site_density_fraction*min(sites))
     report.warnings{end+1} = sprintf('add_at_start adds a concentration within 10 %% of a site density (%.3g cm^-3)', min(sites));
 end
 end

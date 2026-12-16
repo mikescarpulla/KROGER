@@ -28,4 +28,5 @@ conditions.solver.u_max = log(1e26);
 conditions.solver.conservation_fixer = 'On'; % keep exact totals of elements that cannot leave (e.g. dopants)
 conditions.solver.current_step_control = false; % true: the terminal current controls the time step too
 conditions.solver.current_atol_A_cm2 = 1e-12;    % currents below this do not control the step (A/cm^2)
+conditions.solver.tunneling_floor_hold = false;  % true: the tunneling energy floor is kept between steps while still good
 conditions.solver.verbose = 1;

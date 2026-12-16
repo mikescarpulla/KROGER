@@ -34,8 +34,15 @@ function sol = D3RP_transient(model, conditions, defects, mesh, bcL, bcR, Y0, dr
 %    generation in every control volume at the end of the step; the steps
 %    land on the breakpoints of the intensity and are limited to an intensity
 %    change light.dfactor_max
-%  - after a step (jump) of the voltage or the light the BDF history is
-%    restarted (BDF1, no extrapolation across the jump)
+%  - defect generation (conditions.defect_generation,
+%    D3RP_defect_generation_setup.m): a source of chosen species in every
+%    control volume at the end of the step; the steps land on the times of
+%    its table and are limited to a change defect_generation_dfactor_max of
+%    each factor; currents.generated holds the particles made in the interior
+%    nodes (BDF formula of the steps), and the totals of the fixed elements
+%    grow by what the sources made
+%  - after a step (jump) of the voltage, the light or a defect source the
+%    BDF history is restarted (BDF1, no extrapolation across the jump)
 %  - option conditions.solver.current_step_control (default false): the
 %    terminal current controls the step too, its local error being the
 %    difference from its extrapolation over the accepted steps since the last
@@ -46,7 +53,9 @@ function sol = D3RP_transient(model, conditions, defects, mesh, bcL, bcR, Y0, dr
 %    electrons at the left contact) enter the carrier's balance at their exit
 %    points (D3RP_schottky_tunneling_source.m); the energy floor of each
 %    source is found from the accepted state at the start of each step and
-%    held fixed during it, and the tunneled carriers' face current is part of
+%    held fixed during it (with conditions.solver.tunneling_floor_hold, default
+%    false, the floor of the step before is kept while it is still good,
+%    D3RP_schottky_tunneling_floor_hold.m), and the tunneled carriers' face current is part of
 %    the total current; the currents then hold J_tunneling (the net tunneling
 %    current of all barriers as a charge current along +x; for the left
 %    electrons -e times the electrons from the metal), J_tunneling_forward
@@ -73,6 +82,9 @@ if nargin < 8
 end
 hasBias = ~isempty(drives.bias);
 hasLight = ~isempty(drives.light);
+% generation of defects during the stage (D3RP_defect_generation_setup.m)
+defectSource = D3RP_defect_generation_setup(model, conditions);
+hasDefectSource = ~isempty(defectSource);
 hasInterface = isfield(drives, 'interface') && ~isempty(drives.interface);
 interface = [];
 if hasInterface
@@ -136,6 +148,10 @@ if hasLight
     jumpTimes = [jumpTimes, drives.light.jump_times];
     generationSpecies = [model.ie, model.ih];
 end
+if hasDefectSource
+    breakpoints = [breakpoints, defectSource.breakpoints];
+    jumpTimes = [jumpTimes, defectSource.jump_times];
+end
 breakpoints = breakpoints(breakpoints > 0 & breakpoints < t_end*(1 - 1e-12));
 % a breakpoint within round-off of an output time is that output time
 distinct = false(size(breakpoints));
@@ -152,6 +168,7 @@ iStop = 1;
 [th_hist, yh_hist, ch_hist, Dh_hist, Dfaces_hist, ih_hist] = local_reset_history(0, y, model, conditions, mesh, bcL, bcR, interface);
 % terminal current of each history point (NaN where unknown: at a restart)
 Jh_hist = NaN;
+Sh_hist = NaN;
 currentControl = isfield(sv, 'current_step_control') && logical(sv.current_step_control);
 currentAtol = 1e-12;
 if isfield(sv, 'current_atol_A_cm2')
@@ -165,6 +182,11 @@ barriers = {};
 if tunnelingFeedback
     barriers = D3RP_barrier_list(model, conditions);
 end
+% conditions.solver.tunneling_floor_hold (default false): each barrier's
+% energy floor is kept from step to step while it is still good, so that the
+% source does not jump at the start of every step
+holdFloor = isfield(sv, 'tunneling_floor_hold') && logical(sv.tunneling_floor_hold);
+heldFloors = cell(1, numel(barriers));
 % trap-assisted tunneling (D3RP_trap_tunneling_setups.m): traps near a
 % contact exchange carriers with its metal; field enhancement of chosen
 % capture reactions (D3RP_field_enhancement_setup.m)
@@ -176,7 +198,7 @@ trapTunneling = ~isempty(trapSetups);
 fieldEnhancement = D3RP_field_enhancement_setup(model, conditions);
 stepTrapTunneling = zeros(0, 3);
 % currents: per accepted step at the outer faces; per face at the output times
-stepCurrents = zeros(0, 7 + 6*Ns);
+stepCurrents = zeros(0, 9 + 6*Ns);
 stepTunneling = zeros(0, 4);
 % with conditions.schottky_barriers: the tunneling current of each barrier
 % (magnitude of the carriers' flow from its metal, net and forward)
@@ -192,6 +214,10 @@ end
 % particles carried through the first and last face, integrated with the BDF
 % formula of the steps (so that they balance the content changes exactly)
 transfer_hist = zeros(2*Ns, 1);
+% the particles made by the defect sources: in the interior nodes (as the
+% transfers count them) and in all nodes (for the elements with fixed totals)
+generated_hist = zeros(2*Ns, 1);
+stepGenerated = zeros(0, Ns);
 J_faces = cell(1, nout + 1);
 J_faces{1} = struct('J_species', NaN(Ns, mesh.J - 1), 'J_displacement', NaN(1, mesh.J - 1), 'flux', NaN(Ns, mesh.J - 1));
 GDef0 = local_growth_deficit(y, model, mesh, dmG, c0);
@@ -273,6 +299,12 @@ while t < t_end*(1 - 1e-12)
             dt = max(dt*drives.light.dfactor_max/change, sv.dt_min);
         end
     end
+    if hasDefectSource
+        change = D3RP_defect_generation_factor_change(defectSource, t, min(t + dt, nextOut));
+        if change > defectSource.dfactor_max
+            dt = max(dt*defectSource.dfactor_max/change, sv.dt_min);
+        end
+    end
     hitOut = t + dt >= nextOut*(1 - 1e-12);
     if hitOut
         dt = nextOut - t;
@@ -312,6 +344,9 @@ while t < t_end*(1 - 1e-12)
         ts.generation = D3RP_light_cell_generation(conditions, mesh, tn);
         ts.generation_species = generationSpecies;
     end
+    if hasDefectSource
+        ts.defect_source = D3RP_defect_generation_source(defectSource, mesh.x, tn);
+    end
     if trapTunneling
         ts.trap_tunneling = cell(1, numel(trapSetups));
         for k = 1:numel(trapSetups)
@@ -334,7 +369,12 @@ while t < t_end*(1 - 1e-12)
             if strcmp(barriers{k}.side, 'right')
                 vRLast = yh_hist{end}(end);
             end
-            entry.floor_eV = local_tunneling_floor(yh_hist{end}, model, conditions, mesh, barriers{k}, entry.metal_EF_eV, vRLast);
+            heldFloor = [];
+            if holdFloor
+                heldFloor = heldFloors{k};
+            end
+            entry.floor_eV = local_tunneling_floor(yh_hist{end}, model, conditions, mesh, barriers{k}, entry.metal_EF_eV, vRLast, heldFloor);
+            heldFloors{k} = entry.floor_eV;
             ts.tunneling{k} = entry;
         end
     end
@@ -536,6 +576,7 @@ while t < t_end*(1 - 1e-12)
         J_total = J_total + auxEntries{k}.face_current;
     end
     J_mean = mean(J_total);
+    J_spread = max(abs(J_total - J_mean));
 
     % local error estimate
     if efac > 0
@@ -550,12 +591,20 @@ while t < t_end*(1 - 1e-12)
     end
     % option: the terminal current controls the step too
     if currentControl
-        errn = max(errn, local_current_error(th_hist, Jh_hist, tn, dt, J_mean, sv.rtol, currentAtol));
+        errn = max(errn, local_current_error(th_hist, Jh_hist, Sh_hist, tn, dt, J_mean, J_spread, sv.rtol, currentAtol));
     end
     if errn > 1
         nrej = nrej + 1;
         fac = max(0.2, 0.9*errn^(-1/(p + 1)));
         dt = dt*fac;
+        tooSmall = dt < sv.dt_min || t + dt <= t;
+        if tooSmall
+            which = 'concentrations';
+            if currentControl
+                which = 'concentrations and terminal current';
+            end
+            error('D3RP_transient: the error control (%s) needs a time step below dt_min at t = %g s', which, t)
+        end
         continue
     end
 
@@ -577,11 +626,22 @@ while t < t_end*(1 - 1e-12)
     else
         transferNew = transfer_hist(:, end) + dt*faceFlux;
     end
+    if hasDefectSource
+        % the particles made in the interior nodes and in all nodes, with the
+        % same formula
+        made = [sum(ts.defect_source(:, 2:end-1), 2); sum(ts.defect_source, 2)];
+        if useBDF2
+            generatedNew = (dt*made - a1*generated_hist(:, end) - a2*generated_hist(:, end-1))/a0;
+        else
+            generatedNew = generated_hist(:, end) + dt*made;
+        end
+        stepGenerated(end+1, :) = generatedNew(1:Ns)';
+    end
     V_applied = NaN;
     if hasBias
         V_applied = D3RP_bias_voltage(conditions, tn);
     end
-    stepCurrents(end+1, :) = [tn, V_applied, vRNow*kT, J_mean, max(abs(J_total - J_mean))/max(J_scale, 1e-300), J_displacement(1), J_displacement(end), J_species(:, 1)', J_species(:, end)', auxa.Flux(:, 1)', auxa.Flux(:, end)', transferNew'];
+    stepCurrents(end+1, :) = [tn, V_applied, vRNow*kT, J_mean, max(abs(J_total - J_mean))/max(J_scale, 1e-300), J_displacement(1), J_displacement(end), J_species(:, 1)', J_species(:, end)', auxa.Flux(:, 1)', auxa.Flux(:, end)', transferNew', auxa.gross_current(1) + abs(J_displacement(1)), auxa.gross_current(end) + abs(J_displacement(end))];
     if tunnelingFeedback
         entries = auxa.tunneling;
         stepTunneling(end+1, :) = [local_total(entries, 'J_A_cm2', 0), local_total(entries, 'J_forward_A_cm2', 0), local_total(entries, 'face_current', 1), local_total(entries, 'face_current', -1)];
@@ -617,7 +677,11 @@ while t < t_end*(1 - 1e-12)
     Dh_hist = [Dh_hist auxa.D1];
     Dfaces_hist{end+1} = auxa.D_faces;
     transfer_hist = [transfer_hist transferNew];
+    if hasDefectSource
+        generated_hist = [generated_hist generatedNew];
+    end
     Jh_hist = [Jh_hist J_mean];
+    Sh_hist = [Sh_hist J_spread];
     tooMany = numel(th_hist) > 3;
     if tooMany
         th_hist = th_hist(end-2:end);
@@ -627,7 +691,11 @@ while t < t_end*(1 - 1e-12)
         Dh_hist = Dh_hist(end-2:end);
         Dfaces_hist = Dfaces_hist(end-2:end);
         transfer_hist = transfer_hist(:, end-2:end);
+        if hasDefectSource
+            generated_hist = generated_hist(:, end-2:end);
+        end
         Jh_hist = Jh_hist(end-2:end);
+        Sh_hist = Sh_hist(end-2:end);
     end
     stats(end+1, :) = [t dt it errn p];
     if sv.verbose > 1
@@ -668,6 +736,13 @@ while t < t_end*(1 - 1e-12)
     % rescaling of the species that contain the element (relative changes are
     % ~1e-12 per step and only appear for anneal times >> 1e5 s)
     dopantsRescaled = false;
+    if hasDefectSource
+        % the fixed totals grow by what the defect sources made in the step
+        madeInStep = generated_hist(Ns+1:end, end) - generated_hist(Ns+1:end, end-1);
+        for kf = 1:numel(fixIdx)
+            fixTot(kf) = fixTot(kf) + model.dm(:, fixIdx(kf))'*madeInStep;
+        end
+    end
     for kf = 1:numel(fixIdx)
         dmk = model.dm(:, fixIdx(kf));
         totNow = sum((dmk'*auxa.c).*mesh.V);
@@ -761,7 +836,9 @@ while t < t_end*(1 - 1e-12)
     if meshChanged
         [th_hist, yh_hist, ch_hist, Dh_hist, Dfaces_hist, ih_hist] = local_reset_history(t, y, model, conditions, mesh, bcL, bcR, interface);
         Jh_hist = NaN;
+        Sh_hist = NaN;
         transfer_hist = transfer_hist(:, end);
+        generated_hist = generated_hist(:, end);
         GRes_hist = GRes_hist(:, end);
         GIns = GIns + local_growth_deficit(y, model, mesh, dmG, c0) - GDefBefore;
     end
@@ -818,7 +895,9 @@ while t < t_end*(1 - 1e-12)
     if atJump
         [th_hist, yh_hist, ch_hist, Dh_hist, Dfaces_hist, ih_hist] = local_reset_history(t, y, model, conditions, mesh, bcL, bcR, interface);
         Jh_hist = NaN;
+        Sh_hist = NaN;
         transfer_hist = transfer_hist(:, end);
+        generated_hist = generated_hist(:, end);
         GRes_hist = GRes_hist(:, end);
         dt = sv.dt0;
     end
@@ -841,6 +920,11 @@ sol.currents.flux_left = columns(:, 7 + 2*Ns + (1:Ns));
 sol.currents.flux_right = columns(:, 7 + 3*Ns + (1:Ns));
 sol.currents.transferred_left = columns(:, 7 + 4*Ns + (1:Ns));
 sol.currents.transferred_right = columns(:, 7 + 5*Ns + (1:Ns));
+sol.currents.gross_current_left = columns(:, 8 + 6*Ns);
+sol.currents.gross_current_right = columns(:, 9 + 6*Ns);
+if hasDefectSource
+    sol.currents.generated = stepGenerated;
+end
 if tunnelingFeedback
     sol.currents.J_tunneling = stepTunneling(:, 1);
     sol.currents.J_tunneling_forward = stepTunneling(:, 2);
@@ -1088,11 +1172,13 @@ end
 end
 
 
-function floorEnergy = local_tunneling_floor(y, model, conditions, mesh, barrier, metalEF, vR)
+function floorEnergy = local_tunneling_floor(y, model, conditions, mesh, barrier, metalEF, vR, heldFloor)
 % energy floor of the tunneling source of one barrier (D3RP_barrier_make.m)
 % for one time step, from the accepted state y at its start (the floor_eV of
 % its ts.tunneling entry); vR: the right contact's offset in y (right
-% barriers)
+% barriers); heldFloor (conditions.solver.tunneling_floor_hold, [] for none):
+% the floor of the step before, kept while it is still good
+% (D3RP_schottky_tunneling_floor_hold.m)
 nv = model.Ns + 1;
 J = mesh.J;
 Y = reshape(y(1:nv*J), nv, J);
@@ -1106,8 +1192,9 @@ kT = conditions.kB*conditions.T_anneal;
 del = zeros(size(lnc));
 del(icar, :) = deltaCarriers;
 [band, quasiFermi] = D3RP_barrier_frame_energies(barrier, model, phi, metalEF, kT, vR, lnc, del);
-source = D3RP_schottky_tunneling_source(D3RP_barrier_frame_positions_nm(barrier, mesh.x), band, quasiFermi, conditions.T_anneal, conditions, [], false, barrier.constants);
-floorEnergy = source.floor_eV;
+positions = D3RP_barrier_frame_positions_nm(barrier, mesh.x);
+source = D3RP_schottky_tunneling_source(positions, band, quasiFermi, conditions.T_anneal, conditions, [], false, barrier.constants);
+floorEnergy = D3RP_schottky_tunneling_floor_hold(positions, band, conditions.T_anneal, conditions, heldFloor, source.floor_eV, barrier.constants);
 end
 
 
@@ -1169,19 +1256,26 @@ end
 end
 
 
-function err = local_current_error(th_hist, Jh_hist, tn, dt, J_new, rtol, atol)
+function err = local_current_error(th_hist, Jh_hist, Sh_hist, tn, dt, J_new, spread_new, rtol, atol)
 % Local error of the terminal current (option current_step_control): the
 % step's current against its extrapolation from the accepted steps since the
 % last history restart (at most three, the same rule as the unknowns), scaled
-% by rtol*(|J| + current_atol_A_cm2).  Zero while fewer than two currents are
-% known.
+% by rtol*(|J| + current_atol_A_cm2).  The part of the difference within the
+% currents' own uncertainty, the spread of the total current between the
+% faces of this step plus those of the steps extrapolated (Sh_hist) times the
+% size of their Lagrange weights, is not counted: a current that the Newton
+% tolerance leaves unresolved (e.g. near zero against large drift and
+% diffusion currents) cannot be controlled by the step.  Zero while fewer
+% than two currents are known.
 n = numel(th_hist);
 first = max(1, n - 2);
 times = th_hist(first:n);
 currents = Jh_hist(first:n);
+spreads = Sh_hist(first:n);
 known = isfinite(currents);
 times = times(known);
 currents = currents(known);
+spreads = spreads(known);
 nKnown = numel(times);
 if nKnown < 2
     err = 0;
@@ -1193,5 +1287,18 @@ if nKnown == 3
 else
     errorFactor = 0.5*dt/(tn - times(1));
 end
-err = abs(J_new - J_predicted)*errorFactor/(rtol*(abs(J_new) + atol));
+% the noise of the extrapolation: each history current enters with its
+% Lagrange weight at tn
+uncertainty = spread_new;
+for i = 1:nKnown
+    weight = 1;
+    for j = 1:nKnown
+        if j ~= i
+            weight = weight*(tn - times(j))/(times(i) - times(j));
+        end
+    end
+    uncertainty = uncertainty + abs(weight)*spreads(i);
+end
+deviation = max(abs(J_new - J_predicted) - uncertainty, 0);
+err = deviation*errorFactor/(rtol*(abs(J_new) + atol));
 end

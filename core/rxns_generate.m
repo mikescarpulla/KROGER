@@ -43,6 +43,12 @@ function rl = rxns_generate(defects, conditions, gen)
 %                   (eV; entries of band carriers are ignored)
 %   polaron_sigma   1 x K capture cross section of each localized carrier
 %                   for band carriers of opposite sign (cm2)
+%   capture_sigma_attractive_cm2, capture_sigma_neutral_cm2,
+%   capture_sigma_repulsive_cm2  (optional, all three or none) SRH capture
+%                   cross section of a band carrier by a center that attracts
+%                   it, is neutral, or repels it (cm2), whatever the charge
+%                   magnitude; without them the placeholders of
+%                   rxns_default_sigma
 % K and the order are those of conditions.carrier_names.  SRH cross
 % sections follow the charge rule of rxns_default_sigma.
 % conditions is used only for the species list.
@@ -86,8 +92,8 @@ for f = 1:nfam
             warning('rxns_generate: chargestates %s and %s are not adjacent (negative-U center?) - no SRH link created; insert the intermediate with defects_db_insert_intermediates', names{ia}, names{ib})
             continue
         end
-        [sn, ~] = rxns_default_sigma(q(ia));
-        [~, sh] = rxns_default_sigma(q(ib));
+        [sn, ~] = rxns_default_sigma(q(ia), gen);
+        [~, sh] = rxns_default_sigma(q(ib), gen);
         for ke = bandE(:)'
             hasN = sn > 0;
             if hasN

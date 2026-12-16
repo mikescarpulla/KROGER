@@ -51,7 +51,7 @@ checked = conditions;
 checked.interfaces = {face};
 report = D3RP_problem_check(checked, defects, rxns, 'D3RP1D_TD', []);
 errors = report.errors(~cellfun(@isempty, strfind(report.errors, 'interfaces')));
-report_check('balanced interface reactions give no errors', isempty(errors), true);
+report_check('balanced interface reactions give no errors', double(~(isempty(errors))), 0);
 unbalanced = face;
 wrongTrapping = trapping;
 wrongTrapping.reactant_names = {'M_{i}^{+1}@face'};
@@ -66,7 +66,7 @@ for k = 1:numel(errors)
 end
 siteError = any(~cellfun(@isempty, strfind(errors, 'site M_site does not balance')));
 chargeError = any(~cellfun(@isempty, strfind(errors, 'charge does not balance')));
-report_check('the unbalanced site and charge are named', siteError && chargeError, true);
+report_check('the unbalanced site and charge are named', double(~(siteError && chargeError)), 0);
 
 fprintf('\n(b) trapped M is conserved\n');
 plain = conditions;
@@ -76,8 +76,8 @@ kM = find(strcmp(defects.element_names, 'M'));
 totalM = result.element_totals(kM, :);
 sheetM = result.interface_states.sheet_element_totals_cm2(kM, end);
 fprintf('  M on the interface %.3e cm-2 of %.3e cm-2\n', sheetM, totalM(1));
-report_check('M on the interface at the end (above 1e12 cm-2)', sheetM > 1e12, true);
-report_check('bulk + sheet M conserved (below 1e-8 relative)', max(abs(totalM/totalM(1) - 1)) < 1e-8, true);
+report_check('M on the interface at the end (above 1e12 cm-2)', double(~(sheetM > 1e12)), 0);
+report_check('bulk + sheet M conserved (below 1e-8 relative)', double(~(max(abs(totalM/totalM(1) - 1)) < 1e-8)), 0);
 
 fprintf('\n(c) dipole sheet species\n');
 dipolar = conditions;
@@ -95,8 +95,8 @@ step = states.dipole_step_V(end);
 expected = conditions.q*states.sheet_species_density_cm2(2, end)*0.5e-7/(conditions.eps0*2.0);
 shift = resultDipole.prof(end).psi(1) - resultDipole.prof(1).psi(1);
 fprintf('  dipole step %.4f V (q n d/(eps0 eps_r) %.4f V), contact potential moved %.4f V\n', step, expected, shift);
-report_check('the dipole step is q n d/(eps0 eps_r) (below 1e-9 relative)', abs(step/expected - 1) < 1e-9, true);
-report_check('the contact potential moves by the dipole step (below 1e-6 V)', abs(shift - step) < 1e-6, true);
+report_check('the dipole step is q n d/(eps0 eps_r) (below 1e-9 relative)', double(~(abs(step/expected - 1) < 1e-9)), 0);
+report_check('the contact potential moves by the dipole step (below 1e-6 V)', double(~(abs(shift - step) < 1e-6)), 0);
 lowering = states.barrier_eV(1) - states.barrier_eV(end);
 fprintf('  Schottky barrier %.4f eV at the start, %.4f eV at the end\n', states.barrier_eV(1), states.barrier_eV(end));
-report_check('the dipole step lowers the Schottky barrier by the step (below 1e-6 eV)', abs(lowering - step) < 1e-6, true);
+report_check('the dipole step lowers the Schottky barrier by the step (below 1e-6 eV)', double(~(abs(lowering - step) < 1e-6)), 0);
