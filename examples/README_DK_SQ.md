@@ -39,7 +39,9 @@ The SQ idea is that each defect freezes when diffusion to the sinks stops keepin
   The forward rate is D_X·k²·c_X, and the reverse rate follows by detailed balance with the ambient μ. The sinks therefore also emit. The crystal follows the ambient while D·k²·t ≫ 1 and freezes defect by defect as D·k²·t falls below 1. The criterion ∫D(T(t))·k²dt ≈ 1 generalizes D·t/L².
 
   The sink strength is k² = π²/L² for a slab of thickness L (`DK_slab_thickness`; the slowest diffusion mode), plus `DK_k2_extra` (e.g. dislocations). Elements given as NaN in `DK_mu` (e.g. Sn) cannot leave. Without `DK_mu` the crystal is closed.
-- **Generation sources** (`conditions.DK_generation`, built with `DK_generation_source`): species are created at a rate in events cm⁻³ s⁻¹. The rate is piecewise linear in time and zero outside its time range. Examples:
+
+  The density a sink holds, c_b, is limited by the sites N of the defect: c_b' = c_b/(1 + c_b/N), a Langmuir (Fermi-Dirac) occupancy that equals c_b when c_b ≪ N. This matters only far from equilibrium with the ambient (e.g. an n-type wafer in an O-rich ambient, where c_b of V_Ga would otherwise exceed its sites).
+- **Generation sources** (`conditions.defect_generation`, the same field the 1D solvers read): species are created at a rate in events cm⁻³ s⁻¹. Each entry is a struct with `name`, `species`, `rate_cm3_s` (one rate, or one per species) and a time table `times_s`, `factors` that scales the rate: linear between the points, held at its end values outside them, and a time listed twice is a step. A 0D run has no depth, so the depth fields of the 1D form are refused. The older `conditions.DK_generation` (built with `DK_generation_source`; zero outside its time range) still works, with a note. Examples:
   - electron-hole pairs `{'e^{-}', 'h^{+}'}`;
   - Frenkel pairs `{'V_{Cd}^{-2}', 'Cd_{i,Te}^{+2}'}`;
   - an implanted atom with its carriers (an event must carry no net charge).
@@ -50,7 +52,7 @@ The SQ idea is that each defect freezes when diffusion to the sinks stops keepin
 
   With `DK_band_to_band = 'On'` it also adds band-to-band generation. Light details:
   - The rates come from the external light only, since the thermal radiative rates are part of the network. They are computed at `DK_light_T` and interpolated in ln k.
-  - `DK_light_time` and `DK_light_intensity` switch the light on and off.
+  - `light_times_s` and `light_factors` (the fields the 1D solvers read) switch the light on and off: linear between the points and held at the end values. The older `DK_light_time` and `DK_light_intensity` still work, with a note.
   - The trap level is placed so that its ionization energy to the CB equals the KROGER thermal value g(empty) + g(e) − g(occupied), unless the transition gives `EI_TC` or `trap.ET0`.
   - The carriers are a nondegenerate reference: there is no Pauli blocking.
 - **Charge conservation.** Every process conserves charge, the sinks and sources included. Neutrality therefore holds without a separate condition, and E_F follows from the electrons.
@@ -60,7 +62,7 @@ The SQ idea is that each defect freezes when diffusion to the sinks stops keepin
 
 **DK inputs** (fields of `conditions`; see the header of `core/+KROGER/DK.m`):
 
-- `DK_time`, `DK_T`: the temperature history, piecewise linear. A single T is isothermal.
+- `DK_time`: the run's time span. `T_anneal`, with `T_anneal_times_s` for a history (the fields the 1D solvers read): the temperature, piecewise linear, held at the end values; a single T is isothermal. The older `DK_T` (on the times of `DK_time`) still works with a note, and where given it is used in place of `T_anneal`.
 - `DK_mu_T`, `DK_mu`: the ambient μ vs T (`ambient_mu_table`).
 - `DK_slab_thickness`, `DK_k2_extra`: the sinks.
 - `DK_init`, the starting state, one of:
@@ -69,7 +71,7 @@ The SQ idea is that each defect freezes when diffusion to the sinks stops keepin
   - `'user'` with `DK_init_c`.
 
   `DK_init_precips` gives initial precipitate cells (seeds).
-- `DK_generation`; `DK_optical_transitions`, `DK_band_to_band`, `DK_light_time`, `DK_light_intensity`, `DK_light_T`.
+- `defect_generation`; `DK_optical_transitions`, `DK_band_to_band`, `light_times_s`, `light_factors`, `DK_light_T`.
 - `DK_t_out`, step and Newton controls.
 
 **SQ inputs** are `SQ_time`, `SQ_T` (the cooling) and `SQ_ambient` (the value of `conditions.ambient_mu_function`, e.g. pO₂ or [μ_Cd μ_Te]), or `SQ_mu_T`/`SQ_mu`. Optional ones are `SQ_slab_thickness`, `SQ_k2_extra`, `SQ_t_out` and `SQ_init_precips`. SQ starts from equilibrium with the ambient at T(1) and runs DK.

@@ -136,7 +136,7 @@ save(fullfile(folder, 'ab_rxns.mat'), 'rxns');
 base = conditions;
 sections = D3RP_problem_sections();
 moved = struct();
-for field = [{'t_out'}, sections.stage]
+for field = [{'t_out'}, setdiff(sections.stage, sections.material, 'stable')]
     if isfield(base, field{1})
         if ~strcmp(field{1}, 't_out')
             moved.(field{1}) = base.(field{1});

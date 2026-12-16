@@ -26,7 +26,16 @@ if nargin < 4
 end
 run_conditions = conditions;
 run_conditions.DK_time = conditions.SQ_time;
-run_conditions.DK_T = conditions.SQ_T;
+temperature_fields = {'DK_T', 'T_anneal', 'T_anneal_times_s'};
+for field_index = 1:numel(temperature_fields)
+    if isfield(run_conditions, temperature_fields{field_index})
+        run_conditions = rmfield(run_conditions, temperature_fields{field_index});
+    end
+end
+run_conditions.T_anneal = conditions.SQ_T;
+if numel(conditions.SQ_T) > 1
+    run_conditions.T_anneal_times_s = conditions.SQ_time;
+end
 if isfield(conditions, 'SQ_mu')
     run_conditions.DK_mu_T = conditions.SQ_mu_T;
     run_conditions.DK_mu = conditions.SQ_mu;
@@ -44,6 +53,7 @@ for field_index = 1:numel(copied)
     end
 end
 hasSources = isfield(conditions, 'DK_generation') && ~isempty(conditions.DK_generation);
+hasSources = hasSources || (isfield(conditions, 'defect_generation') && ~isempty(conditions.defect_generation));
 if hasSources
     error('KROGER.SQ: a cooling with generation sources is a KROGER.DK problem')
 end

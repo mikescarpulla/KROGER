@@ -11,7 +11,8 @@ function rows = D3RP_solution_check_run(D3RP_sol, model, conditions, defects, bc
 %   Poisson residual      of the interior nodes, recomputed from psi and the
 %                         concentrations, scaled as the solver scales it
 %                         (units of kBT/q), largest over the output times
-%   charge balance        |Q_total| / e*integral(|rho|); the sheet charge
+%   charge balance        |Q_total| / e*integral(|rho|), but at least the
+%                         sheet charge eps*kBT/(q*thickness); the sheet charge
 %                         of interface states inside the wafer counts in
 %                         Q_bulk and in the Poisson residual of its node
 %   element conservation  the change of each element in the interior nodes
@@ -30,7 +31,10 @@ function rows = D3RP_solution_check_run(D3RP_sol, model, conditions, defects, bc
 %                         right), since the net transfers are known only to
 %                         round-off of that
 %   current continuity    spread of the total current between the faces,
-%                         relative to the largest one-way current
+%                         relative to the largest one-way current, but at
+%                         least the displacement current that the Newton
+%                         tolerance on the potential allows in the step
+%                         (currents.continuity_error)
 %   face current gap      info: |J_total(first face) - J_total(last face)|
 %                         at the end (A/cm2), the smallest current the run
 %                         resolves
@@ -150,13 +154,16 @@ for k = 1:numel(D3RP_sol.prof)
     residual = residual - e*local_interface_sheet(D3RP_sol, k, J, e);
     scale = epsilonkT*([1./h, 0] + [0, 1./h]);
     worst = max(worst, max(abs(residual(2:J-1)./scale(2:J-1))));
-    chargeScale = e*sum(abs(rho).*volume);
-    if chargeScale > 0 && isfield(D3RP_sol, 'Q_total')
+    % the scale: the charge in the wafer, but at least the sheet charge that
+    % changes the potential by kBT/q across the wafer, so that a nearly
+    % neutral wafer does not divide round-off by round-off
+    chargeScale = max(e*sum(abs(rho).*volume), epsilonkT/(x(end) - x(1)));
+    if isfield(D3RP_sol, 'Q_total')
         balance = max(balance, abs(D3RP_sol.Q_total(k))/chargeScale);
     end
 end
 rows = [local_judge('Poisson residual', worst, tolerances.poisson_residual_kT, 'interior nodes, units of kBT/q'), ...
-    local_judge('charge balance', balance, tolerances.charge_balance, '|Q_total| / e*integral |rho| dx')];
+    local_judge('charge balance', balance, tolerances.charge_balance, '|Q_total| / max(e*integral |rho| dx, eps*kBT/(q*L))')];
 end
 
 

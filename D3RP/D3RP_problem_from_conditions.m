@@ -52,7 +52,7 @@ for k = 1:numel(names)
         problem.solver_settings = value;
         continue
     end
-    isStageField = strcmp(field, 't_out') || any(strcmp(sections.stage, field));
+    isStageField = strcmp(field, 't_out') || (any(strcmp(sections.stage, field)) && ~any(strcmp(sections.material, field)));
     if isStageField
         error('D3RP_problem_from_conditions: conditions.%s is a time-dependent condition; put it in a stage', field)
     end

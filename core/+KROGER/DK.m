@@ -21,9 +21,23 @@ function sol = DK(conditions, defects, rxns, precips, dbt_params)
 % radiation damage, illumination, ion implantation, relaxation of any
 % initial state.
 %
+% The temperature, the defect generation and the light's time table are the
+% fields that the 1D solvers read too (T_anneal, with T_anneal_times_s for a
+% history; defect_generation; light_times_s and light_factors), on the run's
+% own clock (the times of DK_time).  Each table is piecewise linear and held
+% at its end values outside its times (a time listed twice is a step,
+% left-continuous).  The old names (DK_T, DK_generation, DK_light_time and
+% DK_light_intensity) still work as before, with a note (warning
+% KROGER:DK:old_name) that points to the shared name.  DK_T, where given,
+% wins over T_anneal (which the material setups also set), so old problem
+% files run unchanged; giving both names for the generation or the light is
+% an error.
+%
 % Temperature and ambient (conditions):
-%   DK_time, DK_T          temperature history, piecewise linear (s, K); a
-%                          single T with DK_time = [t0 t_end] is isothermal
+%   DK_time                the run's start and end times (s)
+%   T_anneal, T_anneal_times_s   temperature (K), or its history with the
+%                          times (s); one T_anneal with no times is
+%                          isothermal.  Old name: DK_T on the times of DK_time.
 %   DK_mu_T, DK_mu         ambient element chemical potentials vs T
 %                          (numel(DK_mu_T) x num_elements, eV;
 %                          ambient_mu_table); -Inf for absent elements, NaN
@@ -46,7 +60,12 @@ function sol = DK(conditions, defects, rxns, precips, dbt_params)
 %   DK_init_precips        optional initial precipitate cell populations
 %                          (nz x 1, e.g. seeds; default: the embryo
 %                          distribution in equilibrium with the monomers)
-% Generation (conditions.DK_generation, struct array, DK_generation_source):
+% Generation (conditions.defect_generation: a struct, struct array or cell
+% array, the same field as D3RP_defect_generation_setup.m): species (names
+% made, each at rate_cm3_s), rate_cm3_s (cm^-3 s^-1: one number or one per
+% species; no net charge), times_s and factors (relative rate in time,
+% default 1), name.  No depth profile in 0D.
+% Old name: conditions.DK_generation (struct array, DK_generation_source):
 %   name, species (cell array of species names, e.g. {'e^{-}', 'h^{+}'}),
 %   coefficients (how many of each are created per event), time, rate
 %   (events cm^-3 s^-1, piecewise linear in time; rate outside the time
@@ -60,8 +79,10 @@ function sol = DK(conditions, defects, rxns, precips, dbt_params)
 %                          ionization energy to the CB, eV; default from the
 %                          KROGER energies of the two chargestates)
 %   DK_band_to_band        'On': band-to-band generation by the light
-%   DK_light_time, DK_light_intensity   scale factor of the light vs time
-%                          (piecewise linear; default 1 at all times)
+%   light_times_s, light_factors   scale factor of the light vs time
+%                          (piecewise linear, held outside the table; default
+%                          1 at all times).  Old names: DK_light_time,
+%                          DK_light_intensity (zero outside the table)
 %   DK_light_T             temperatures at which the optical rates are
 %                          computed (default: the temperature of an isothermal
 %                          run, else 8 points over the T range)
@@ -93,15 +114,16 @@ if nargin < 5
     dbt_params = [];
 end
 hasAmbient = isfield(conditions, 'DK_mu_T') && isfield(conditions, 'DK_mu');
+temperature = local_temperature(conditions);
 if ~hasAmbient
     % a closed crystal: every element keeps its total, no sinks
-    conditions.DK_mu_T = conditions.DK_T(1);
+    conditions.DK_mu_T = temperature.T(1);
     conditions.DK_mu = NaN(1, defects.num_elements);
 end
-opt = local_options(conditions, hasAmbient);
+opt = local_options(conditions, hasAmbient, temperature);
 t0 = conditions.DK_time(1);
 t_end = conditions.DK_time(end);
-T0 = local_T(conditions, t0);
+T0 = local_T(temperature, t0);
 model = kinetic_network(defects, conditions, T0, rxns);
 Ns = model.Ns;
 K = model.ncar;
@@ -179,7 +201,7 @@ nrej = 0;
 Tm = T0;
 while t < t_end*(1 - 1e-14)
     % step size limits: temperature change and output times
-    dTdt = abs(local_T(conditions, min(t + 1e-9*max(1, t), t_end)) - local_T(conditions, t))/(1e-9*max(1, t));
+    dTdt = abs(local_T(temperature, min(t + 1e-9*max(1, t), t_end)) - local_T(temperature, t))/(1e-9*max(1, t));
     if dTdt > 0
         dt = min(dt, opt.dT_max/dTdt);
     end
@@ -192,7 +214,7 @@ while t < t_end*(1 - 1e-14)
         dt = next_break - t;
     end
     t_new = t + dt;
-    T_new = local_T(conditions, t_new);
+    T_new = local_T(temperature, t_new);
     if abs(T_new - Tm) > 0
         model = kinetic_network_at_T(model, defects, conditions, T_new);
         Tm = T_new;
@@ -422,7 +444,7 @@ F(1:Ns) = Rp;
 gross(1:Ns) = grossR;
 % sinks
 sf = exp(min(skT.lkf + lnc(skT.sp) - skT.nu.*local_pick(del, skT.car), 690));
-sb = exp(min(skT.lkb + skT.nu.*local_pick(lnc, skT.car), 690));
+[sb, occupancy] = local_site_limited_sink_back_rate(skT, model, lnc, del);
 sr = sf - sb;
 F(skT.sp) = F(skT.sp) - sr;
 gross(skT.sp) = gross(skT.sp) + sf + sb;
@@ -479,7 +501,9 @@ end
 % sinks: d/d ln c
 dsp = -sf;
 dcar_f = sf.*skT.nu.*local_pick(ddel, skT.car);
-dcar_b = skT.nu.*sb;
+% the site limit makes the back rate grow more slowly with the carriers:
+% d ln sb / d ln c_car = nu - occupancy*nu*(1 + d del / d ln c_car)
+dcar_b = skT.nu.*sb - occupancy.*skT.nu.*(1 + local_pick(ddel, skT.car)).*sb;
 ii = [skT.sp; skT.sp(hasCar); skT.car(hasCar); skT.car(hasCar)];
 jj = [skT.sp; skT.car(hasCar); skT.sp(hasCar); skT.car(hasCar)];
 vv = [dsp; dcar_f(hasCar) + dcar_b(hasCar); skT.nu(hasCar).*sf(hasCar); skT.nu(hasCar).*(-dcar_f(hasCar) - dcar_b(hasCar))];
@@ -501,6 +525,35 @@ function v = local_pick(x, idx)
 v = zeros(numel(idx), 1);
 has = idx > 0;
 v(has) = x(idx(has));
+end
+
+
+function [sb, occupancy] = local_site_limited_sink_back_rate(skT, model, lnc, del)
+% Back rate of the sink reactions (the sinks making each species from the
+% ambient and the carriers), limited by the sites of the species.
+% The sink reaction is kf*(c - c_b) per unit volume (kf = D k^2, mean-field
+% diffusion to sinks held at the ambient equilibrium c_b).  With dilute
+% (Boltzmann) statistics c_b = kb n^nu exp(nu*del)/kf, which exceeds the site
+% density N of the species when the carriers are far from the ambient's
+% equilibrium (e.g. an n-type wafer put in an O-rich ambient makes V_Ga with
+% E_F near E_c).  The sites limit it: c_b' = c_b/(1 + c_b/N), a Langmuir
+% (Fermi-Dirac) occupancy of the sites, the same as c_b when c_b << N.
+% Returns the back rate kf*exp(-nu*del)*c_b' and the occupancy c_b'/N =
+% a/(1 + a) with a = c_b/N.
+active = isfinite(skT.lkf);
+sb = zeros(numel(skT.sp), 1);
+occupancy = zeros(numel(skT.sp), 1);
+if ~any(active)
+    return
+end
+carrier_ln_c = local_pick(lnc, skT.car);
+carrier_del = local_pick(del, skT.car);
+ln_back = skT.lkb(active) + skT.nu(active).*carrier_ln_c(active);
+ln_a = ln_back - skT.lkf(active) + skT.nu(active).*carrier_del(active) - model.lnN(skT.sp(active));
+% a/(1 + a) and ln(1 + a) without overflow
+occupancy(active) = 0.5*(1 + tanh(0.5*ln_a));
+ln_one_plus_a = max(ln_a, 0) + log1p(exp(-abs(ln_a)));
+sb(active) = exp(min(ln_back - ln_one_plus_a, 690));
 end
 
 
@@ -582,12 +635,85 @@ end
 
 
 function sources = local_sources(conditions, model)
-% generation sources: species indices, coefficients and rate tables
-sources.list = struct('name', {}, 'index', {}, 'coefficients', {}, 'time', {}, 'rate', {});
+% generation sources: species indices, coefficients and rate tables, from
+% conditions.defect_generation (shared with the 1D solvers; uniform in 0D)
+% or the old DK_generation
+sources.list = struct('name', {}, 'index', {}, 'coefficients', {}, 'time', {}, 'rate', {}, 'held', {});
 sources.breakpoints = zeros(1, 0);
-if ~isfield(conditions, 'DK_generation') || isempty(conditions.DK_generation)
+entries = local_generation_entries(conditions);
+has_old = isfield(conditions, 'DK_generation') && ~isempty(conditions.DK_generation);
+if ~isempty(entries) && has_old
+    error('KROGER.DK: give the defect generation once, as defect_generation (DK_generation is the old name)')
+end
+depth_fields = {'profile_x_um', 'profile_values', 'x_from_um', 'x_to_um'};
+for k = 1:numel(entries)
+    entry = entries{k};
+    label = sprintf('conditions.defect_generation{%d}', k);
+    for field_index = 1:numel(depth_fields)
+        if isfield(entry, depth_fields{field_index})
+            error('KROGER.DK: %s.%s: a 0D run has no depth; leave out the depth profile (the rate is the same everywhere)', label, depth_fields{field_index})
+        end
+    end
+    species_names = {};
+    if isfield(entry, 'species')
+        species_names = entry.species;
+    end
+    if ischar(species_names)
+        species_names = {species_names};
+    end
+    if isempty(species_names)
+        error('KROGER.DK: %s.species: name the species made', label)
+    end
+    index = zeros(1, numel(species_names));
+    for j = 1:numel(species_names)
+        index(j) = local_species_index(model, species_names{j});
+    end
+    rate = NaN;
+    if isfield(entry, 'rate_cm3_s')
+        rate = double(entry.rate_cm3_s(:)');
+    end
+    if isscalar(rate)
+        rate = repmat(rate, 1, numel(index));
+    end
+    if numel(rate) ~= numel(index) || any(~isfinite(rate)) || any(rate < 0)
+        error('KROGER.DK: %s.rate_cm3_s: one rate >= 0 (cm^-3 s^-1), or one per species', label)
+    end
+    name = sprintf('source %d', k);
+    if isfield(entry, 'name')
+        name = entry.name;
+    end
+    net_charge = sum(rate.*model.q(index)');
+    if abs(net_charge) > 1e-12*max(max(rate), 1e-300)
+        error('KROGER.DK: generation source %s creates a net charge of %g cm^-3 s^-1', name, net_charge)
+    end
+    time = zeros(1, 0);
+    factors = 1;
+    if isfield(entry, 'times_s')
+        time = double(entry.times_s(:)');
+        factors = NaN;
+        if isfield(entry, 'factors')
+            factors = double(entry.factors(:)');
+        end
+        bad = isempty(time) || numel(factors) ~= numel(time) || any(diff(time) < 0) || any(~isfinite(factors)) || any(factors < 0);
+        if bad
+            error('KROGER.DK: %s.times_s, factors: nondecreasing times (s) and as many factors >= 0', label)
+        end
+    end
+    % the reported rate is the largest of the species
+    rate_reference = max(max(rate), 1e-300);
+    item.name = name;
+    item.index = index;
+    item.coefficients = rate/rate_reference;
+    item.time = time;
+    item.rate = factors*rate_reference;
+    item.held = true;
+    sources.list(end+1) = item;
+    sources.breakpoints = [sources.breakpoints time];
+end
+if ~has_old
     return
 end
+local_note_old_name('DK_generation', 'defect_generation');
 for k = 1:numel(conditions.DK_generation)
     entry = conditions.DK_generation(k);
     species = cellstr(entry.species);
@@ -605,6 +731,7 @@ for k = 1:numel(conditions.DK_generation)
     item.coefficients = coefficients;
     item.time = entry.time(:)';
     item.rate = entry.rate(:)';
+    item.held = false;
     if isempty(item.time) && ~isscalar(item.rate)
         error('KROGER.DK: generation source %s: give a time for every rate', entry.name)
     end
@@ -618,8 +745,53 @@ function rates = local_source_rates(sources, t)
 % events cm^-3 s^-1 of every source at time t
 rates = zeros(numel(sources.list), 1);
 for k = 1:numel(sources.list)
-    rates(k) = local_table(sources.list(k).time, sources.list(k).rate, t);
+    if sources.list(k).held
+        rates(k) = local_held_table(sources.list(k).time, sources.list(k).rate, t);
+    else
+        rates(k) = local_table(sources.list(k).time, sources.list(k).rate, t);
+    end
 end
+end
+
+
+function entries = local_generation_entries(conditions)
+% the entries of conditions.defect_generation (struct, struct array or cell)
+entries = {};
+if ~isfield(conditions, 'defect_generation') || isempty(conditions.defect_generation)
+    return
+end
+value = conditions.defect_generation;
+if iscell(value)
+    for k = 1:numel(value)
+        if ~isempty(value{k})
+            entries{end+1} = value{k};
+        end
+    end
+    return
+end
+for k = 1:numel(value)
+    entries{end+1} = value(k);
+end
+end
+
+
+function value = local_held_table(time, values, t)
+% piecewise-linear table held at its end values outside its times; a time
+% listed twice is a step, left-continuous (as the 1D solvers' tables)
+if isempty(time) || t <= time(1)
+    value = values(1);
+    return
+end
+if t > time(end)
+    value = values(end);
+    return
+end
+k = find(time >= t, 1);
+if t == time(k)
+    value = values(k);
+    return
+end
+value = values(k-1) + (values(k) - values(k-1))*(t - time(k-1))/(time(k) - time(k-1));
 end
 
 
@@ -649,6 +821,7 @@ light.table = struct([]);
 light.breakpoints = zeros(1, 0);
 light.time = [];
 light.intensity = 1;
+light.held = false;
 transitions = struct([]);
 if isfield(conditions, 'DK_optical_transitions')
     transitions = conditions.DK_optical_transitions;
@@ -663,7 +836,24 @@ end
 light.on = true;
 light.ie = model.ie;
 light.ih = model.ih;
-if isfield(conditions, 'DK_light_time')
+has_new_table = local_given(conditions, 'light_times_s');
+if has_new_table && isfield(conditions, 'DK_light_time')
+    error('KROGER.DK: give the light''s time table once, as light_times_s and light_factors (DK_light_time and DK_light_intensity are the old names)')
+end
+if has_new_table
+    light.time = double(conditions.light_times_s(:)');
+    light.intensity = NaN;
+    if isfield(conditions, 'light_factors')
+        light.intensity = double(conditions.light_factors(:)');
+    end
+    bad = numel(light.intensity) ~= numel(light.time) || any(diff(light.time) < 0) || any(~isfinite(light.intensity)) || any(light.intensity < 0);
+    if bad
+        error('KROGER.DK: light_times_s, light_factors: nondecreasing times (s) and as many factors >= 0')
+    end
+    light.held = true;
+    light.breakpoints = light.time;
+elseif isfield(conditions, 'DK_light_time')
+    local_note_old_name('DK_light_time and DK_light_intensity', 'light_times_s and light_factors');
     light.time = conditions.DK_light_time(:)';
     light.intensity = conditions.DK_light_intensity(:)';
     light.breakpoints = light.time;
@@ -705,7 +895,12 @@ if ~light.on
     return
 end
 intensity = 1;
-if ~isempty(light.time)
+if isempty(light.time)
+    return
+end
+if light.held
+    intensity = local_held_table(light.time, light.intensity, t);
+else
     intensity = local_table(light.time, light.intensity, t);
 end
 end
@@ -793,12 +988,12 @@ end
 
 function index = local_species_index(model, name)
 % index of a species by its name; e/n and h/p name the band carriers
-aliases = {'e', 'n', 'electron', 'electrons'};
+aliases = {'e', 'n', 'electron', 'electrons', 'e^{-}'};
 if any(strcmp(name, aliases))
     index = model.ie;
     return
 end
-aliases = {'h', 'p', 'hole', 'holes'};
+aliases = {'h', 'p', 'hole', 'holes', 'h^{+}'};
 if any(strcmp(name, aliases))
     index = model.ih;
     return
@@ -810,12 +1005,63 @@ end
 end
 
 
-function T = local_T(conditions, t)
-if isscalar(conditions.DK_T)
-    T = conditions.DK_T;
+function T = local_T(temperature, t)
+% the temperature at t: constant, clamped linear interpolation, or (a table
+% with a step) the left-continuous held table
+if isscalar(temperature.T)
+    T = temperature.T;
     return
 end
-T = interp1(conditions.DK_time, conditions.DK_T, min(max(t, conditions.DK_time(1)), conditions.DK_time(end)));
+if any(diff(temperature.times) == 0)
+    T = local_held_table(temperature.times, temperature.T, t);
+    return
+end
+T = interp1(temperature.times, temperature.T, min(max(t, temperature.times(1)), temperature.times(end)));
+end
+
+
+function temperature = local_temperature(conditions)
+% the run's temperature table: DK_T (the old name, on the times of DK_time)
+% where given, so old problem files run unchanged (the material setups also
+% set T_anneal); else T_anneal, one temperature or a history with
+% T_anneal_times_s (the names the 1D solvers read too)
+if local_given(conditions, 'DK_T')
+    local_note_old_name('DK_T', 'T_anneal with T_anneal_times_s');
+    temperature.T = double(conditions.DK_T(:)');
+    temperature.times = zeros(1, 0);
+    if ~isscalar(temperature.T)
+        temperature.times = double(conditions.DK_time(:)');
+    end
+    return
+end
+if ~local_given(conditions, 'T_anneal')
+    error('KROGER.DK: give the temperature (T_anneal, with T_anneal_times_s for a history)')
+end
+temperature.T = double(conditions.T_anneal(:)');
+temperature.times = zeros(1, 0);
+if local_given(conditions, 'T_anneal_times_s')
+    temperature.times = double(conditions.T_anneal_times_s(:)');
+end
+if isempty(temperature.times) && isscalar(temperature.T)
+    return
+end
+times = temperature.times;
+T = temperature.T;
+bad = numel(times) ~= numel(T) || any(~isfinite(times)) || any(diff(times) < 0) || any(~isfinite(T)) || any(T <= 0);
+if bad
+    error('KROGER.DK: T_anneal_times_s, T_anneal: nondecreasing times (s) and as many temperatures > 0 (K)')
+end
+end
+
+
+function given = local_given(conditions, field)
+given = isfield(conditions, field) && ~isempty(conditions.(field));
+end
+
+
+function local_note_old_name(old, new)
+% the note for an old DK field name that still works
+warning('KROGER:DK:old_name', 'KROGER.DK: %s still works, but the shared name is %s (the field the 1D solvers read too)', old, new)
 end
 
 
@@ -854,7 +1100,7 @@ end
 end
 
 
-function opt = local_options(conditions, hasAmbient)
+function opt = local_options(conditions, hasAmbient, temperature)
 opt.k2_other = 0;
 if isfield(conditions, 'DK_slab_thickness') && ~isempty(conditions.DK_slab_thickness) && isfinite(conditions.DK_slab_thickness)
     opt.k2_other = pi^2/conditions.DK_slab_thickness^2;
@@ -878,8 +1124,8 @@ if hasAmbient
     default_eqflag = 'On';
 end
 opt.eqflag = local_get(conditions, 'DK_equilibrium_flag', default_eqflag);
-opt.init_T = local_get(conditions, 'DK_init_T', conditions.DK_T(1));
-T_range = [min(conditions.DK_T) max(conditions.DK_T)];
+opt.init_T = local_get(conditions, 'DK_init_T', temperature.T(1));
+T_range = [min(temperature.T) max(temperature.T)];
 default_light_T = T_range(1);
 if T_range(2) > T_range(1)
     default_light_T = linspace(T_range(1), T_range(2), 8);

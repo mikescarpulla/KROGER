@@ -105,6 +105,8 @@ end
 function report = local_check_required(conditions, solver, report)
 if ~D3RP_problem_check_present(conditions, 'T_anneal')
     report.errors{end+1} = 'the temperature conditions.T_anneal (K) is missing: set it in the material section';
+elseif numel(conditions.T_anneal) ~= 1
+    report.errors{end+1} = 'conditions.T_anneal of a run is one temperature (K); a temperature history goes in a stage of a problem, as T_anneal with T_anneal_times_s (D3RP_temperature_ramp_pieces.m)';
 end
 hasLayers = ~isempty(D3RP_problem_check_layers(conditions));
 if ~hasLayers && ~D3RP_problem_check_present(conditions, 'thickness_um')
@@ -426,6 +428,8 @@ function report = local_check_velocity_saturation(conditions, limits, report)
 % carrier_vsat_cm_s and carrier_vsat_beta (D3RP_velocity_saturation_inputs.m):
 % errors for bad values, a warning where the expected field drives a carrier
 % without a saturation velocity faster than limits.saturation_drift_warning_cm_s.
+% A carrier whose carrier_vsat_cm_s is given as NaN has saturation turned off
+% on purpose and gets no warning.
 carriers = D3RP_problem_check_carrier_names(conditions);
 numCarriers = numel(carriers);
 kinds = repmat({'band'}, 1, numCarriers);
@@ -453,7 +457,8 @@ end
 field = max(D3RP_expected_field_V_cm(conditions, 'left'), D3RP_expected_field_V_cm(conditions, 'right'));
 fast = {};
 for k = 1:numCarriers
-    if hasVsat && isfinite(vsat(k)) && vsat(k) > 0
+    if hasVsat && (isnan(vsat(k)) || vsat(k) > 0)
+        % a saturation velocity, or NaN: saturation deliberately off
         continue
     end
     kind = 'band';
@@ -466,7 +471,7 @@ for k = 1:numCarriers
     end
 end
 if ~isempty(fast)
-    report.warnings{end+1} = sprintf('the expected field (%.3g V/cm, from |V|/thickness and a depletion estimate) drives %s faster than %g cm/s at their low-field mobility, but they have no saturation velocity: give carrier_vsat_cm_s and carrier_vsat_beta (NaN = no saturation)', field, strjoin(fast, ', '), limits.saturation_drift_warning_cm_s);
+    report.warnings{end+1} = sprintf('the expected field (%.3g V/cm, from |V|/thickness and a depletion estimate) drives %s faster than %g cm/s at their low-field mobility, but they have no saturation velocity: give carrier_vsat_cm_s and carrier_vsat_beta, or NaN to turn saturation off on purpose', field, strjoin(fast, ', '), limits.saturation_drift_warning_cm_s);
 end
 end
 

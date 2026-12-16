@@ -121,14 +121,24 @@ end
 
 
 function reasons = local_dk_changes(conditions)
-% why the temperature, generation or light of a DK run change in time
+% why the temperature, generation or light of a DK run change in time: the
+% shared fields (T_anneal, light_times_s and light_factors,
+% defect_generation) or the old names; DK_T wins over T_anneal
 reasons = {};
-if local_changes(conditions, 'DK_T')
-    reasons{end+1} = 'DK_T changes';
+if local_has(conditions, 'DK_T')
+    if local_changes(conditions, 'DK_T')
+        reasons{end+1} = 'DK_T changes';
+    end
+elseif local_changes(conditions, 'T_anneal')
+    reasons{end+1} = 'T_anneal changes';
+end
+if local_has(conditions, 'light_times_s') && local_changes(conditions, 'light_factors')
+    reasons{end+1} = 'light_factors changes';
 end
 if local_has(conditions, 'DK_light_time')
     reasons{end+1} = 'DK_light_time is given';
 end
+reasons = [reasons local_defect_generation_changes(conditions)];
 if local_has(conditions, 'DK_generation')
     sources = conditions.DK_generation;
     if isstruct(sources)

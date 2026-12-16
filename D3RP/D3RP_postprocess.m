@@ -50,8 +50,11 @@ function out = D3RP_postprocess(sol, model, conditions, defects)
 %                     without bias), V_device (= vR, left contact relative to
 %                     the right one), J_total (mean over the faces),
 %                     continuity_error (largest deviation of the total current
-%                     between faces / largest one-way drift-diffusion charge
-%                     flux or displacement current at a face),
+%                     between faces / the larger of the largest one-way
+%                     drift-diffusion charge flux or displacement current at
+%                     a face and the displacement current that the Newton
+%                     tolerance on the potential allows,
+%                     eps*kBT/q*newton_tol_phi/(thickness*dt)),
 %                     J_displacement_left/right, J_species_left/right (steps
 %                     x Ns), flux_left/right (particle fluxes, the only record
 %                     of neutral species) at the first and last face, and

@@ -1,6 +1,8 @@
 %% E32_temperature_ramp.m
 % Temperature that changes during a stage of a D3RP problem
-% (temperature_times_s, temperature_K, temperature_dT_max_K;
+% (T_anneal_times_s, T_anneal, T_anneal_dT_max_K, the names the 0D kinetics
+% read too; the old temperature_times_s, temperature_K and
+% temperature_dT_max_K still work, with a note;
 % D3RP/D3RP_temperature_ramp_*.m; off by default).  D3RP_problem_run.m runs
 % such a stage as consecutive pieces, each a KROGER.D3RP1D_TD run at one
 % temperature (the mean of the table over the piece), with the drive tables
@@ -35,9 +37,9 @@ stage.name = 'ramp';
 stage.output_times_s = [1e-7, 1e-6];
 stage.bias_times_s = [0, 1e-9, 1e-6];
 stage.bias_voltages_V = [0, -2, -2];
-stage.temperature_times_s = [0, 1e-6];
-stage.temperature_K = [T0, T0 + 10];
-stage.temperature_dT_max_K = 5;
+stage.T_anneal_times_s = [0, 1e-6];
+stage.T_anneal = [T0, T0 + 10];
+stage.T_anneal_dT_max_K = 5;
 
 fprintf('\n(a) the pieces\n');
 pieces = D3RP_temperature_ramp_pieces(stage);
@@ -63,7 +65,7 @@ save(fullfile(folder, 'ab_defects.mat'), 'defects');
 save(fullfile(folder, 'ab_rxns.mat'), 'rxns');
 base = conditions;
 sections = D3RP_problem_sections();
-for field = [{'t_out'}, sections.stage]
+for field = [{'t_out'}, setdiff(sections.stage, sections.material, 'stable')]
     if isfield(base, field{1})
         if ~isfield(stage, field{1}) && ~strcmp(field{1}, 't_out')
             stage.(field{1}) = base.(field{1});

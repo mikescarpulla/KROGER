@@ -126,6 +126,12 @@ end
 kT = conditions.kB*conditions.T_anneal;
 e = conditions.q;
 q = model.q;
+% the displacement current that the Newton tolerance on the potential
+% (newton_tol_phi, units of kBT/q) allows across the wafer is
+% continuity_floor/dt: a spread of the total current below it is not
+% resolved by the solver, and continuity_error is relative to the larger of
+% it and the one-way current
+continuity_floor = conditions.eps_r*conditions.eps0*kT*sv.newton_tol_phi/(mesh.x(end) - mesh.x(1));
 
 t_out = sort(conditions.t_out(:)');
 t_end = t_out(end);
@@ -641,7 +647,7 @@ while t < t_end*(1 - 1e-12)
     if hasBias
         V_applied = D3RP_bias_voltage(conditions, tn);
     end
-    stepCurrents(end+1, :) = [tn, V_applied, vRNow*kT, J_mean, max(abs(J_total - J_mean))/max(J_scale, 1e-300), J_displacement(1), J_displacement(end), J_species(:, 1)', J_species(:, end)', auxa.Flux(:, 1)', auxa.Flux(:, end)', transferNew', auxa.gross_current(1) + abs(J_displacement(1)), auxa.gross_current(end) + abs(J_displacement(end))];
+    stepCurrents(end+1, :) = [tn, V_applied, vRNow*kT, J_mean, max(abs(J_total - J_mean))/max([J_scale, continuity_floor/dt, 1e-300]), J_displacement(1), J_displacement(end), J_species(:, 1)', J_species(:, end)', auxa.Flux(:, 1)', auxa.Flux(:, end)', transferNew', auxa.gross_current(1) + abs(J_displacement(1)), auxa.gross_current(end) + abs(J_displacement(end))];
     if tunnelingFeedback
         entries = auxa.tunneling;
         stepTunneling(end+1, :) = [local_total(entries, 'J_A_cm2', 0), local_total(entries, 'J_forward_A_cm2', 0), local_total(entries, 'face_current', 1), local_total(entries, 'face_current', -1)];

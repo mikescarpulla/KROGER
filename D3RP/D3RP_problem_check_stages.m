@@ -101,11 +101,12 @@ else
         return
     end
     duration = max(stage.output_times_s);
-    T_start = D3RP_table_value(stage.temperature_times_s, stage.temperature_K, 0, 'after');
-    T_end = D3RP_table_value(stage.temperature_times_s, stage.temperature_K, duration);
+    table = D3RP_temperature_ramp_table(stage);
+    T_start = D3RP_table_value(table.times, table.T, 0, 'after');
+    T_end = D3RP_table_value(table.times, table.T, duration);
 end
 if ~isempty(T_previous) && isfinite(T_start) && abs(T_start - T_previous) > 1e-6
-    report.warnings{end+1} = sprintf('the stage starts at %.2f K and the stage before ended at %.2f K (a step of the temperature; a stage without temperature_times_s runs at T_anneal)', T_start, T_previous);
+    report.warnings{end+1} = sprintf('the stage starts at %.2f K and the stage before ended at %.2f K (a step of the temperature; a stage without its own T_anneal runs at the material''s T_anneal)', T_start, T_previous);
 end
 end
 
