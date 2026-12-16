@@ -96,6 +96,12 @@ for k = 1:numOut
     [leak.J(k), leak.J_over(k), leak.J_tunnel(k), leak.J_FE(k)] = D3RP_schottky_leakage(x_um, barrier, conditions.T_anneal, conditions, [], [], [], [], constants);
     drop = barrier(1) - interp1(x_um(:)*1e3, barrier, field_depth_nm, 'linear');
     leak.field_V_cm(k) = drop/(field_depth_nm*1e-7);
+    % NaN when the barrier is gone (barrier(1) <= 0: no closed form)
+    if ~(barrier(1) > 0)
+        leak.J_closed_form_FE(k) = NaN;
+        leak.J_closed_form(k) = NaN;
+        continue
+    end
     leak.J_closed_form_FE(k) = D3RP_schottky_field_emission_closed_form(leak.field_V_cm(k), barrier(1), conditions.T_anneal, conditions, [], constants);
     % TE + TFE closed form up to its field limit (Eq. 15), Murphy-Good FE above it
     field_limit = local_closed_form_field_limit(barrier(1), conditions, constants);

@@ -24,6 +24,12 @@ if nargin < 5
     constants = [];
 end
 [mass, eps_r, richardson] = D3RP_barrier_constant_values(conditions, constants);
+% no closed form when the barrier is gone (barrier_eV <= 0)
+if ~(barrier_eV > 0)
+    J_TE = NaN(size(field_V_cm));
+    J_TFE = NaN(size(field_V_cm));
+    return
+end
 kT = boltzmann_eV*T;
 field = abs(field_V_cm)*100;
 phi = barrier_eV;

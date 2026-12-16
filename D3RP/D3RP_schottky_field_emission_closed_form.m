@@ -16,7 +16,8 @@ function J_FE = D3RP_schottky_field_emission_closed_form(field_V_cm, barrier_eV,
 % q^3 F^2 / (8 pi h phi t^2) exp(-b v).  Valid while c kT < 1, i.e. above the
 % field limit of D3RP_schottky_leakage_closed_form.m (where c kT = 1); NaN
 % where c kT > max_ckT (default 0.8) or where the image force removes the
-% barrier (f >= 1).  The check for D3RP_schottky_leakage.m at high field.
+% barrier (f >= 1), and everywhere when the barrier is gone (barrier_eV <= 0,
+% e.g. lowered below zero by interface dipoles).  The check for D3RP_schottky_leakage.m at high field.
 % conditions.schottky_tunneling_mass, schottky_ifl_eps_r and
 % schottky_richardson_A_cm2K2 set the material.
 % Python twin: pyKROGER_v2.0/src/pykroger/d3rp/schottky.py
@@ -37,6 +38,10 @@ if nargin < 6
 end
 [mass_ratio, eps_r, richardson] = D3RP_barrier_constant_values(conditions, constants);
 mass = mass_ratio*electron_mass;
+if ~(barrier_eV > 0)
+    J_FE = NaN(size(field_V_cm));
+    return
+end
 field = abs(field_V_cm)*100;
 phi = barrier_eV*charge;
 kT = boltzmann_eV*T*charge;
