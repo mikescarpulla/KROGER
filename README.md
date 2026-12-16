@@ -6,6 +6,8 @@ README
 
 Welcome to KROGER2 in Matlab.  The purpose is extended calculations of defect concentrations, given thermochemistry and computed point defect formation energies.  
 
+**Documentation:** https://mikescarpulla.github.io/pyKROGER/ covers KROGER and its Python port pyKROGER, with runnable examples. The MATLAB guide is https://mikescarpulla.github.io/pyKROGER/guide/matlab.html
+
 ## What is new in KROGER2
 
 - **Solvers** (`core/README_fixed_composition.md`): the Fermi level at fixed chemical potentials is found by a bracketed, safeguarded Newton iteration (`EF_solver_flag = 'bracketed_newton'`, default). Fixed element totals and fixed host composition are solved by a Newton iteration on a convex potential (`search_method_flag = 'Newton'`), with a nested-bisection fallback and a linear-programming check that a solution exists.
