@@ -25,7 +25,7 @@
 % the same databases as plain-text KROGER JSON (Ag_TID_sim_defects.json,
 % Ag_TID_sim_rxns.json, defects_db_save.m and rxns_save.m), which pyKROGER
 % reads too.
-% Python twin: pyKROGER_v2.0/problems/ag_tid_sim/ag_tid_sim_build_databases.py
+% Python twin: pyKROGER/problems/ag_tid_sim/ag_tid_sim_build_databases.py
 %
 % Mike Scarpulla group / KROGER.D3RP1D-TD, December 2026
 

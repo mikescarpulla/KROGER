@@ -10,7 +10,7 @@ function [J_TE, J_TFE] = D3RP_schottky_leakage_closed_form(field_V_cm, barrier_e
 % E0 sqrt(e phi_B / kT) (their Eq. 15).  The check for D3RP_schottky_leakage.m.
 % conditions.schottky_tunneling_mass, schottky_ifl_eps_r and
 % schottky_richardson_A_cm2K2 set the material.
-% Python twin: pyKROGER_v2.0/src/pykroger/d3rp/schottky.py
+% Python twin: pyKROGER/src/pykroger/d3rp/schottky.py
 % constants (optional; D3RP_barrier_carrier_constants.m): the mass, eps_r
 % and Richardson constant of a barrier's carrier, in place of the electron
 % values of conditions.

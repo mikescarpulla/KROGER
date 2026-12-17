@@ -2,7 +2,7 @@
 
 Research calculations whose results are reported, not checked against
 tolerances (the checks are in `examples/`).  Each has a Python
-twin in pyKROGER 2.0 (`pyKROGER_v2.0/problems/`, lower-case name).
+twin in pyKROGER (`pyKROGER/problems/`, lower-case name).
 
 | Script | What it does |
 |---|---|
@@ -57,7 +57,7 @@ Results with the December 2026 database (Python, 754 and 738 steps; on a 10 um t
 
 ## Ag_TID_sim (heavy-ion strike in a reverse-biased β-Ga₂O₃ Schottky diode)
 
-**Files** (`problems/Ag_TID_sim/`, with a Python twin in `pyKROGER_v2.0/problems/ag_tid_sim/`):
+**Files** (`problems/Ag_TID_sim/`, with a Python twin in `pyKROGER/problems/ag_tid_sim/`):
 - `Ag_TID_sim_problem.json`: the whole problem as a D3RP problem definition file (`D3RP/README_D3RP.md`), the same file in both repositories. Edit it in a text editor to change the problem.
 - `Ag_TID_sim_run.m`: runs it and saves `Ag_TID_sim_stage1.mat` (the ramp) and `Ag_TID_sim_stage2.mat` (after the strike, times from the strike). Open them with `D3RP_results_viewer`.
 - `Ag_TID_sim_make_problem.m`: shows how the file was made from a conditions struct.

@@ -24,7 +24,7 @@ function [J_total, J_over, J_tunnel, J_FE] = D3RP_schottky_leakage(x_um, barrier
 % the integrand stays under 1e-9 of its peak, searched down to -20 eV; a
 % number fixes it; never below the lowest U in the depth), num_energies (400),
 % step_nm (0.01).
-% Python twin: pyKROGER_v2.0/src/pykroger/d3rp/schottky.py
+% Python twin: pyKROGER/src/pykroger/d3rp/schottky.py
 % constants (optional; D3RP_barrier_carrier_constants.m): the mass, eps_r
 % and Richardson constant of a barrier's carrier, in place of the electron
 % values of conditions.

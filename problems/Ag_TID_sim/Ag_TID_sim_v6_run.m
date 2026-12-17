@@ -6,7 +6,7 @@
 % results viewer:
 %   D3RP_results_viewer('Ag_TID_sim_v6_stage2.mat')
 % (stage 2: the response to the ion strike; its times are from the strike).
-% Python twin: pyKROGER_v2.0/problems/ag_tid_sim/ag_tid_sim_v6_run.py
+% Python twin: pyKROGER/problems/ag_tid_sim/ag_tid_sim_v6_run.py
 
 clear all
 clc

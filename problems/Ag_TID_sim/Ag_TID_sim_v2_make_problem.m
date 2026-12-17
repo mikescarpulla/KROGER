@@ -14,7 +14,7 @@
 % Ag_TID_sim_v2_rxns.json.  Run with Ag_TID_sim_v2_run.m (or
 % D3RP_problem_run('Ag_TID_sim_v2_problem.json')), or with pyKROGER
 % (problems/ag_tid_sim/ag_tid_sim_v2_run.py, the same file).
-% Python twin: pyKROGER_v2.0/problems/ag_tid_sim/ag_tid_sim_v2_make_problem.py
+% Python twin: pyKROGER/problems/ag_tid_sim/ag_tid_sim_v2_make_problem.py
 %
 % Mike Scarpulla group / KROGER.D3RP1D-TD, December 2026
 

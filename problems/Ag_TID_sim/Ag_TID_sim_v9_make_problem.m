@@ -21,7 +21,7 @@
 % Everything else as v7.  Run with Ag_TID_sim_v9_run.m (or
 % D3RP_problem_run('Ag_TID_sim_v9_problem.json')), or with pyKROGER
 % (problems/ag_tid_sim/ag_tid_sim_v9_run.py, the same file).
-% Python twin: pyKROGER_v2.0/problems/ag_tid_sim/ag_tid_sim_v9_make_problem.py
+% Python twin: pyKROGER/problems/ag_tid_sim/ag_tid_sim_v9_make_problem.py
 %
 % Mike Scarpulla group / KROGER.D3RP1D-TD, December 2026
 

@@ -32,7 +32,7 @@
 % slots, X^+ + e- -> X^0 and X^0 + h+ -> X^+).  Everything else as v10.
 % Run with Ag_TID_sim_v11_run.m (or D3RP_problem_run('Ag_TID_sim_v11_problem.json')),
 % or with pyKROGER (problems/ag_tid_sim/ag_tid_sim_v11_run.py, the same file).
-% Python twin: pyKROGER_v2.0/problems/ag_tid_sim/ag_tid_sim_v11_make_problem.py
+% Python twin: pyKROGER/problems/ag_tid_sim/ag_tid_sim_v11_make_problem.py
 %
 % Mike Scarpulla group / KROGER.D3RP1D-TD, December 2026
 

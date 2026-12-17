@@ -37,7 +37,7 @@ Consequences:
 
 ## KROGER.D3RP1D-TD: applied bias, light and currents
 
-`KROGER.D3RP1D_TD` (`core/+KROGER/D3RP1D_TD.m`; "D3RP1D-TD" in the text, the hyphen is not allowed in a MATLAB name) is the time-dependent device version of the solver: the same wafer model (carriers and defects on an equal footing, Scharfetter–Gummel fluxes, reactions with detailed balance, fully coupled Poisson, BDF2 with chord Newton) with a voltage source across the wafer, light, and the currents of every mobile charged species. The Python version is `pykroger.D3RP1D_TD` in pyKROGER 2.0.
+`KROGER.D3RP1D_TD` (`core/+KROGER/D3RP1D_TD.m`; "D3RP1D-TD" in the text, the hyphen is not allowed in a MATLAB name) is the time-dependent device version of the solver: the same wafer model (carriers and defects on an equal footing, Scharfetter–Gummel fluxes, reactions with detailed balance, fully coupled Poisson, BDF2 with chord Newton) with a voltage source across the wafer, light, and the currents of every mobile charged species. The Python version is `pykroger.D3RP1D_TD` in pyKROGER.
 
 ```matlab
 [conditions, defects, rxns] = D3RP_hypothetical_AB_setup();          % made-up 2 eV semiconductor with a mobile donor
