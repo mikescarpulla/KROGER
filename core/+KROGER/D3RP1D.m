@@ -94,11 +94,11 @@ if hasLayers
     EF_left = setup.layer_bulk.EF(1);
     EF_right = setup.layer_bulk.EF(end);
 end
-bcL = D3RP_surface_bc(D3RP_contact_model(model, conditions, 'left'), conditions, defects, 'left', setup.E_ref, EF_left);
+bcL = D3RP_contact_surface_bc(model, conditions, defects, 'left', setup.E_ref, EF_left);
 if symmetric
     bcR = bcL;
 else
-    bcR = D3RP_surface_bc(D3RP_contact_model(model, conditions, 'right'), conditions, defects, 'right', setup.E_ref, EF_right);
+    bcR = D3RP_contact_surface_bc(model, conditions, defects, 'right', setup.E_ref, EF_right);
 end
 [Y0, info0] = D3RP_initial_profile(model, conditions, mesh, setup.cbulk, setup.E_ref, bcL, bcR, setup.layer_bulk);
 if setup.has_precips

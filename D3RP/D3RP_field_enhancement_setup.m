@@ -61,6 +61,7 @@ bandCarriers = [ie, ih];
 reactions = zeros(count, 1);
 depth = zeros(count, 1);
 mass = zeros(count, 1);
+carriers = zeros(count, 1);
 for k = 1:count
     field = pfField;
     if hurkx(k)
@@ -77,6 +78,7 @@ for k = 1:count
     end
     lnK = model.rx.lkb(r) - model.rx.lkf(r);
     reactions(k) = r;
+    carriers(k) = carrier;
     depth(k) = -kT*(lnK - model.lnN(carrier));
     if carrier == ie
         mass(k) = massElectron;
@@ -99,6 +101,7 @@ setup = struct();
 setup.reactions = reactions;
 setup.depth_eV = depth;
 setup.mass = mass;
+setup.carrier = carriers;
 setup.names = names;
 setup.hurkx = hurkx;
 setup.poole_frenkel = pooleFrenkel;

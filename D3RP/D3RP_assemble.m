@@ -286,7 +286,7 @@ end
 hasEnhancement = isfield(ts, 'field_enhancement') && ~isempty(ts.field_enhancement);
 if hasEnhancement
     enhancement = ts.field_enhancement;
-    [forwardFactor, dforwardDleft, dforwardDright, fieldLeft, fieldRight, backwardFactor, dbackwardDleft, dbackwardDright] = D3RP_field_enhancement_factor(enhancement, phi, mesh.x, conditions);
+    [forwardFactor, dforwardDleft, dforwardDright, fieldLeft, fieldRight, backwardFactor, dbackwardDleft, dbackwardDright] = D3RP_field_enhancement_factor(enhancement, phi, mesh.x, conditions, D3RP_field_enhancement_depths(enhancement, model, kT));
     enhanced = enhancement.reactions;
     % the rates without the factors
     forwardPlain = Ef(enhanced, :);
@@ -396,7 +396,7 @@ if isfield(ts, 'trap_tunneling')
         order = D3RP_barrier_frame_nodes(barrier, J);
         nodes = order(1:trapSetup.num_nodes);
         band = D3RP_barrier_frame_energies(barrier, model, phi, entry.metal_EF_eV, kT, vRNow);
-        trap = D3RP_trap_tunneling_terms(trapSetup, D3RP_barrier_frame_positions_nm(barrier, mesh.x), band, c(trapSetup.trap, nodes), c(trapSetup.filled, nodes), V(nodes), conditions.T_anneal, conditions, needJac);
+        trap = D3RP_trap_tunneling_terms(trapSetup, D3RP_barrier_frame_positions_nm(barrier, mesh.x), band, c(trapSetup.trap, nodes), c(trapSetup.filled, nodes), V(nodes), conditions.T_anneal, conditions, needJac, D3RP_trap_node_shifts(trapSetup, model, band_shift, nodes));
         perArea = trap.rate.*V(nodes);
         for k = 1:numel(trapSetup.reactions)
             Fs(trapSetup.trap(k), nodes) = Fs(trapSetup.trap(k), nodes) + perArea(k, :);

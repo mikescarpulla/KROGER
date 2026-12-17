@@ -14,10 +14,17 @@ else
 end
 phi = reshape(phi, 1, []);
 order = D3RP_barrier_frame_nodes(barrier, numel(phi));
-% the carrier's level at every node (position-dependent bands, D3RP_band_profile.m)
+% the carrier's level at every node (position-dependent bands, D3RP_band_profile.m);
+% the barrier leaves out the image potential (D3RP_image_potential_shift.m),
+% which the WKB integrals hold as their own exact image term
 levels = D3RP_node_carrier_energies(model);
 level = levels(k, :);
-band = sgn*(level - metal - kT*phi);
+image = D3RP_image_level_shift(model);
+if isempty(image)
+    band = sgn*(level - metal - kT*phi);
+else
+    band = sgn*(level - image(k, :) - metal - kT*phi);
+end
 band = band(order);
 quasiFermi = [];
 if nargin > 6 && ~isempty(lnc)

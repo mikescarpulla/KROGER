@@ -27,6 +27,9 @@ end
 if isfield(model, 'band_profile') && ~isempty(model.band_profile)
     reduced.band_profile.shift_g = model.band_profile.shift_g(keep, :);
     reduced.band_profile.shift_lnN = model.band_profile.shift_lnN(keep, :);
+    if isfield(model.band_profile, 'image_g') && ~isempty(model.band_profile.image_g)
+        reduced.band_profile.image_g = model.band_profile.image_g(keep, :);
+    end
 end
 reduced.Ns = numel(keep);
 if isfield(model, 'Ns_network')

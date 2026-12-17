@@ -12,14 +12,35 @@ function profile = D3RP_band_profile(model, conditions, mesh)
 % Returns a struct with node_layer (1 x J), dEc, dEv, lnNc_ratio,
 % lnNv_ratio (1 x J, offsets against the material), eps_r_node (1 x J),
 % eps_r_face (1 x J-1), shift_g (Ns x J, eV), shift_lnN (Ns x J) and
-% interface_faces (the faces across a layer interface).
+% interface_faces (the faces across a layer interface).  With the image
+% potential (conditions.image_potential_flag, D3RP_image_potential_shift.m)
+% the profile exists also without layer bands (flat bands), image_g
+% (Ns x J, eV) holds the image energies and shift_g includes them.
 % Python twin: pyKROGER/src/pykroger/d3rp/layer_bands.py (band_profile).
 profile = [];
 inputs = D3RP_layer_band_inputs(conditions);
+symmetric = isfield(mesh, 'symmetric') && mesh.symmetric;
+image_g = D3RP_image_potential_shift(model, conditions, mesh.x, symmetric);
 if isempty(inputs)
+    if isempty(image_g)
+        return
+    end
+    J = numel(mesh.x);
+    profile.dEc = zeros(1, J);
+    profile.dEv = zeros(1, J);
+    profile.lnNc_ratio = zeros(1, J);
+    profile.lnNv_ratio = zeros(1, J);
+    profile.eps_r_node = double(conditions.eps_r)*ones(1, J);
+    profile.node_layer = ones(1, J);
+    profile.eps_r_face = double(conditions.eps_r)*ones(1, J - 1);
+    profile.shift_g = image_g;
+    profile.shift_lnN = zeros(model.Ns, J);
+    profile.interface_faces = zeros(1, 0);
+    profile.symmetric = symmetric;
+    profile.image_g = image_g;
     return
 end
-if isfield(mesh, 'symmetric') && mesh.symmetric
+if symmetric
     error('position-dependent bands (conditions.layers band fields) need both faces (symmetry_flag Off)')
 end
 layer_info = D3RP_layers(conditions);
@@ -57,4 +78,9 @@ for f = 1:J-1
 end
 [profile.shift_g, profile.shift_lnN] = D3RP_species_shifts(model, conditions, profile.dEc, profile.dEv, profile.lnNc_ratio, profile.lnNv_ratio);
 profile.interface_faces = find(node_layer(1:J-1) ~= face_layer);
+profile.symmetric = symmetric;
+if ~isempty(image_g)
+    profile.image_g = image_g;
+    profile.shift_g = profile.shift_g + image_g;
+end
 end

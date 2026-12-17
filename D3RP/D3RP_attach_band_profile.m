@@ -13,12 +13,13 @@ end
 if isempty(profile)
     return
 end
+what = 'position-dependent bands (conditions.layers band fields) do';
+if isempty(D3RP_layer_band_inputs(conditions))
+    what = 'the image potential (image_potential_flag) does';
+end
 unsupported = {};
 if isfield(model, 'precips_index')
     unsupported{end + 1} = 'precipitates';
-end
-if isfield(conditions, 'schottky_trap_tunneling_reactions') && ~isempty(conditions.schottky_trap_tunneling_reactions)
-    unsupported{end + 1} = 'trap-assisted tunneling (schottky_trap_tunneling_reactions)';
 end
 if isfield(conditions, 'interface_defects') && ~isempty(conditions.interface_defects)
     unsupported{end + 1} = 'interface states (interface_defects)';
@@ -29,14 +30,8 @@ end
 if isfield(conditions, 'surface_growth_flag') && strcmp(conditions.surface_growth_flag, 'On')
     unsupported{end + 1} = 'surface growth';
 end
-if isfield(conditions, 'trap_field_enhancement_reactions') && ~isempty(conditions.trap_field_enhancement_reactions)
-    unsupported{end + 1} = 'field-enhanced emission (trap_field_enhancement_reactions)';
-end
-if isfield(conditions, 'trap_poole_frenkel_reactions') && ~isempty(conditions.trap_poole_frenkel_reactions)
-    unsupported{end + 1} = 'Poole-Frenkel lowering (trap_poole_frenkel_reactions)';
-end
 if ~isempty(unsupported)
-    error('position-dependent bands (conditions.layers band fields) do not work yet with %s', strjoin(unsupported, ', '))
+    error('%s not work yet with %s', what, strjoin(unsupported, ', '))
 end
 end
 
@@ -61,6 +56,9 @@ if isfield(conditions, 'interfaces') && ~isempty(conditions.interfaces)
 end
 if isfield(conditions, 'surface_growth_flag') && strcmp(conditions.surface_growth_flag, 'On')
     unsupported{end + 1} = 'surface growth';
+end
+if D3RP_image_potential_on(conditions)
+    unsupported{end + 1} = 'the image potential (image_potential_flag)';
 end
 if D3RP_thermionic_contact_on(conditions)
     unsupported{end + 1} = 'thermionic contacts (schottky_thermionic_emission_contact)';

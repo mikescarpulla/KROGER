@@ -25,11 +25,11 @@ if hasProfiles
     mesh = D3RP_mesh_from_nodes(D3RP_sol.prof(end).x_um'*1e-4, conditions);
     model = D3RP_attach_band_profile(model, conditions, mesh);
 end
-bcL = D3RP_surface_bc(D3RP_contact_model(model, conditions, 'left'), conditions, defects, 'left', E_ref, EF_left);
+bcL = D3RP_contact_surface_bc(model, conditions, defects, 'left', E_ref, EF_left);
 bcR = bcL;
 isSymmetric = isfield(D3RP_sol, 'symmetric') && D3RP_sol.symmetric;
 if ~isSymmetric
-    bcR = D3RP_surface_bc(D3RP_contact_model(model, conditions, 'right'), conditions, defects, 'right', E_ref, EF_right);
+    bcR = D3RP_contact_surface_bc(model, conditions, defects, 'right', E_ref, EF_right);
 end
 rows = D3RP_solution_check_run(D3RP_sol, model, conditions, defects, bcL, bcR);
 fprintf('%s\n', D3RP_solution_check_format(rows));

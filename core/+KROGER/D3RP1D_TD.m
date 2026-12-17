@@ -148,15 +148,15 @@ if hasStart
     % position-dependent bands of a layered wafer on this mesh (D3RP_band_profile.m)
     model = D3RP_attach_band_profile(model, conditions, mesh);
     setup.model = model;
-    bcL = D3RP_surface_bc(D3RP_contact_model(model, conditions, 'left'), conditions, defects, 'left', setup.E_ref, EF_left);
-    bcR = D3RP_surface_bc(D3RP_contact_model(model, conditions, 'right'), conditions, defects, 'right', setup.E_ref, EF_right);
+    bcL = D3RP_contact_surface_bc(model, conditions, defects, 'left', setup.E_ref, EF_left);
+    bcR = D3RP_contact_surface_bc(model, conditions, defects, 'right', setup.E_ref, EF_right);
 else
     mesh = D3RP_mesh(conditions, false);
     % position-dependent bands of a layered wafer on this mesh (D3RP_band_profile.m)
     model = D3RP_attach_band_profile(model, conditions, mesh);
     setup.model = model;
-    bcL = D3RP_surface_bc(D3RP_contact_model(model, conditions, 'left'), conditions, defects, 'left', setup.E_ref, EF_left);
-    bcR = D3RP_surface_bc(D3RP_contact_model(model, conditions, 'right'), conditions, defects, 'right', setup.E_ref, EF_right);
+    bcL = D3RP_contact_surface_bc(model, conditions, defects, 'left', setup.E_ref, EF_left);
+    bcR = D3RP_contact_surface_bc(model, conditions, defects, 'right', setup.E_ref, EF_right);
     interface = D3RP_interface_states_build(conditions, model, mesh, bcL, bcR, defects.element_names);
     [Y0, info0] = D3RP_initial_profile(model, conditions, mesh, setup.cbulk, setup.E_ref, bcL, bcR, setup.layer_bulk, interface);
     if setup.has_precips

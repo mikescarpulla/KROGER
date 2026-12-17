@@ -1,4 +1,4 @@
-function out = D3RP_trap_tunneling_terms(setup, x_nm, barrier, cTrap, cFilled, volume, T, conditions, needDerivatives)
+function out = D3RP_trap_tunneling_terms(setup, x_nm, barrier, cTrap, cFilled, volume, T, conditions, needDerivatives, nodeShifts)
 % The exchange of carriers between the metal of a Schottky contact and the
 % traps at the frame nodes 1..m within the depth (m = setup.num_nodes,
 % D3RP_trap_tunneling_setup.m), in the frame of setup.barrier
@@ -32,7 +32,18 @@ function out = D3RP_trap_tunneling_terms(setup, x_nm, barrier, cTrap, cFilled, v
 %   num_nodes     m
 % and with needDerivatives drate_db (reactions x m x m, with respect to the
 % barrier at the nodes), drate_dtrap and drate_dfilled (reactions x m).
+% nodeShifts (optional; position-dependent levels, D3RP_band_profile.m and
+% D3RP_image_potential_shift.m; [] = the material values at every node): a
+% struct with ln_K (reactions x m, ln K + sum_i S_ir s_i at the nodes), ln_N
+% (1 x m, ln N of the carrier at the nodes) and image (1 x m, eV, the
+% carrier's image energy image_g, which the barrier b leaves out).  The trap
+% level is then E_T = b + image + kT (ln K - ln N): its depth below the local
+% band follows the shifts of the trap's own charge states
+% (D3RP_trap_node_shifts.m).
 % pyKROGER: pykroger.d3rp.trap_tunneling.trap_tunneling_terms
+if nargin < 10
+    nodeShifts = [];
+end
 si = D3RP_si_constants();
 charge = si.elementary_charge_C;
 hbar = si.reduced_planck_J_s;
@@ -65,10 +76,18 @@ before = repmat(cells', m, 1) < repmat((1:m)', 1, numSub);
 % interpolation of the barrier at the sub-points from the nodes (S x m)
 interpolation = sparse((1:numSub)', cells, leftWeight, numSub, m) + sparse((1:numSub)', cells + 1, rightWeight, numSub, m);
 reactionCount = numel(setup.reactions);
-lnK = setup.ln_K(:);
-lnActivity = setup.ln_N - b/kT;
+if isempty(nodeShifts)
+    lnK = setup.ln_K(:);
+    lnN = setup.ln_N*ones(1, m);
+    bFull = b;
+else
+    lnK = nodeShifts.ln_K(:, 1:m);
+    lnN = reshape(nodeShifts.ln_N(1:m), 1, []);
+    bFull = b + reshape(nodeShifts.image(1:m), 1, []);
+end
+lnActivity = lnN - bFull/kT;
 occupancy = local_sigmoid(lnActivity - lnK);
-level = b + kT*(lnK - setup.ln_N);
+level = bFull + kT*(lnK - lnN);
 transmission = zeros(reactionCount, m);
 dexponentDb = zeros(reactionCount, m, m);
 for k = 1:reactionCount
@@ -87,7 +106,7 @@ for k = 1:reactionCount
         dexponentDb(k, :, :) = reshape(dexponent, [1, m, m]);
     end
 end
-prefactor = setup.coupling*exp(setup.ln_kf(:) + setup.ln_N);
+prefactor = setup.coupling*exp(setup.ln_kf(:) + lnN);
 balance = cTrap.*occupancy - cFilled.*(1 - occupancy);
 rate = prefactor.*transmission.*balance;
 nodeFlux = sum(rate.*volume, 1);
