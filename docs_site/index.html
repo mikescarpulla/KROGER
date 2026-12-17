@@ -5,28 +5,58 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KROGER</title>
 <style>
-body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 44rem; margin: 3rem auto; padding: 0 1.2rem; line-height: 1.55; color: #222; }
-h1 { margin-bottom: 0.2rem; }
-.sub { color: #555; margin-top: 0; }
-a { color: #1a5fb4; }
-li { margin: 0.4rem 0; }
+:root { --accent: #2f5fa7; --text: #1f2328; --muted: #57606a; --line: #d0d7de; --card: #f6f8fa; --bg: #ffffff; }
+@media (prefers-color-scheme: dark) {
+  :root { --accent: #7aa7f0; --text: #e6edf3; --muted: #9da7b3; --line: #30363d; --card: #161b22; --bg: #0d1117; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--bg); line-height: 1.55; }
+main { max-width: 56rem; margin: 0 auto; padding: 2.5rem 1.4rem 3rem; }
+.hero { padding: 2.4rem 2rem; border-radius: 16px; border: 1px solid var(--line); background: linear-gradient(135deg, rgba(47, 95, 167, 0.12), rgba(47, 95, 167, 0.02)); }
+h1 { font-size: 2.8rem; margin: 0 0 0.3rem; letter-spacing: 0.02em; }
+.tagline { font-size: 1.2rem; color: var(--muted); margin: 0 0 1.2rem; }
+.hero p { max-width: 44rem; }
+.buttons { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.4rem; }
+.button { display: inline-block; padding: 0.5rem 1.1rem; border-radius: 999px; border: 1px solid var(--accent); color: var(--accent); font-weight: 600; text-decoration: none; }
+.button.solid { background: var(--accent); color: var(--bg); }
+h2 { margin: 2.4rem 0 0.8rem; font-size: 1.35rem; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; }
+.card { display: block; padding: 1.1rem 1.2rem; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--text); text-decoration: none; transition: border-color 0.15s ease, transform 0.15s ease; }
+.card:hover { border-color: var(--accent); transform: translateY(-2px); }
+.card strong { display: block; color: var(--accent); margin-bottom: 0.3rem; font-size: 1.05rem; }
+.card span { font-size: 0.94rem; }
+footer { margin-top: 3rem; color: var(--muted); font-size: 0.9rem; }
+code { font-size: 0.92em; }
 </style>
 </head>
 <body>
+<main>
+<section class="hero">
 <h1>KROGER</h1>
-<p class="sub">Point defects, carriers and their kinetics in semiconductors, in MATLAB</p>
+<p class="tagline">Point defects and carriers in semiconductors, from equilibrium to devices</p>
+<p>KROGER computes the concentrations of point defects, dopants and carriers
+from defect formation energies and thermochemistry: full and constrained
+equilibrium, what survives quenching, defect reactions in time, and drift,
+diffusion and reaction in wafers and devices.</p>
+<p>It is one program in two versions. The MATLAB version (this repository,
+which also runs in Octave) and the Python version (the <code>pykroger</code>
+package) take the same inputs and give the same results to round-off.</p>
+<div class="buttons">
+<a class="button solid" href="https://mikescarpulla.github.io/pyKROGER/">Read the documentation</a>
+<a class="button" href="https://github.com/mikescarpulla/KROGER">MATLAB version</a>
+<a class="button" href="https://github.com/mikescarpulla/pyKROGER">Python version</a>
+</div>
+</section>
 
-<p>KROGER computes defect concentrations from defect formation energies and
-thermochemistry: full and constrained equilibria, quenching, 0D defect
-kinetics (DK, SQ) and the 1D drift-diffusion-reaction-Poisson solvers
-(D3RP1D, D3RP1D-TD) for wafers and devices.  Its Python port, pyKROGER,
-runs the same physics and gives the same results to round-off.</p>
+<h2>Start here</h2>
+<div class="cards">
+<a class="card" href="https://mikescarpulla.github.io/pyKROGER/guide/getting_started.html"><strong>Getting started</strong><span>Install either version and run a first calculation.</span></a>
+<a class="card" href="https://mikescarpulla.github.io/pyKROGER/guide/matlab.html"><strong>KROGER in MATLAB</strong><span>The MATLAB names of the same functions, fields and examples.</span></a>
+<a class="card" href="https://mikescarpulla.github.io/pyKROGER/examples/index.html"><strong>Examples</strong><span>Runnable examples with plots, from equilibrium to device benchmarks.</span></a>
+<a class="card" href="https://mikescarpulla.github.io/pyKROGER/guide/problem.html"><strong>How a problem is set up</strong><span>The defect database, the reactions and the conditions every solver reads.</span></a>
+</div>
 
-<p>The documentation for both codes is on the pyKROGER site:</p>
-<ul>
-<li><a href="https://mikescarpulla.github.io/pyKROGER/">pyKROGER documentation</a>: the physics, every option, and runnable examples with plots</li>
-<li><a href="https://mikescarpulla.github.io/pyKROGER/guide/matlab.html">Using KROGER in MATLAB</a>: the MATLAB names of the same functions and fields</li>
-<li><a href="https://github.com/mikescarpulla/KROGER">KROGER source on GitHub</a>, with the README files and the MATLAB examples</li>
-</ul>
+<footer>KROGER is developed by Mike Scarpulla's group at the University of Utah.</footer>
+</main>
 </body>
 </html>
