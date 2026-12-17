@@ -23,11 +23,24 @@ num_times = numel(D3RP_sol.prof);
 rates.names = model.rx.label;
 rates.net = cell(1, num_times);
 rates.gross = cell(1, num_times);
+% position-dependent bands of a layered wafer (D3RP_band_profile.m)
+hasLayerBands = ~isempty(D3RP_layer_band_inputs(conditions));
+kT = conditions.kB*conditions.T_anneal;
 for k = 1:num_times
     c = D3RP_sol.prof(k).C(:, 1:num_species)';
     lnc = log(max(c, tiny));
-    degeneracy = carrier_degeneracy(lnc(icar, :) - model.lnN(icar), model.car_is_band, model.car_degen, conditions);
+    node_model = model;
+    if hasLayerBands
+        mesh = D3RP_mesh_from_nodes(D3RP_sol.prof(k).x_um'*1e-4, conditions);
+        node_model = D3RP_attach_band_profile(model, conditions, mesh);
+    end
+    degeneracy = carrier_degeneracy(lnc(icar, :) - D3RP_node_lnN(node_model, icar), model.car_is_band, model.car_degen, conditions);
     [forward_rate, backward_rate, net_rate] = kinetic_reaction_rates(model.rx, c, lnc, degeneracy);
+    if hasLayerBands
+        % the backward rates follow the local bands (D3RP_assemble.m)
+        backward_rate = backward_rate.*exp(model.rx.S'*D3RP_node_shift(node_model, kT));
+        net_rate = forward_rate - backward_rate;
+    end
     gross_rate = forward_rate + backward_rate;
     net_rate(abs(net_rate) <= resolvable_fraction*gross_rate) = 0;
     rates.net{k} = net_rate';

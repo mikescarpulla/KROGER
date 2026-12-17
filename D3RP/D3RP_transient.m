@@ -1192,7 +1192,7 @@ phi = Y(1, :);
 c = max(exp(Y(2:end, :)) - conditions.solver.c_shift, 0);
 lnc = log(max(c, 1e-300));
 icar = model.icar;
-deltaCarriers = carrier_degeneracy(lnc(icar, :) - model.lnN(icar), model.car_is_band, model.car_degen, conditions);
+deltaCarriers = carrier_degeneracy(lnc(icar, :) - D3RP_node_lnN(model, icar), model.car_is_band, model.car_degen, conditions);
 kT = conditions.kB*conditions.T_anneal;
 % the degeneracy term of every species (zero but for the carriers)
 del = zeros(size(lnc));

@@ -78,7 +78,16 @@ nat = cell(1, nel);
 for iel = 1:nel
     nat{iel} = local_native(model, iel);
 end
-epsS = conditions.eps_r*conditions.eps0;
+% permittivity of every face and bands, levels and densities of states of
+% every node (the layers' own with position-dependent bands, D3RP_band_profile.m)
+epsS = D3RP_face_permittivity(model, conditions, sol.mesh_final.J - 1)*conditions.eps0;
+[Ec_nodes, Ev_nodes] = D3RP_node_bands(model);
+carrier_levels = D3RP_node_carrier_energies(model);
+lnN_nodes = D3RP_node_lnN(model, 1:model.Ns);
+g_nodes = model.g(:);
+if isfield(model, 'band_profile') && ~isempty(model.band_profile)
+    g_nodes = g_nodes + model.band_profile.shift_g;
+end
 e = conditions.q;
 c0 = conditions.solver.c_shift;
 ie = model.ie;
@@ -124,9 +133,9 @@ for k = 1:nt
     u = log(max(c, 1e-300));
     psi = phi*kT;
     % quasi-Fermi level of every electronic carrier (local level E_k - psi)
-    xc = u(icar, :) - model.lnN(icar);
+    xc = u(icar, :) - lnN_nodes(icar, :);
     [dc_, ~] = carrier_degeneracy(xc, model.car_is_band, model.car_degen, conditions);
-    EFcar = (model.car_E - psi) + model.car_sgn.*(kT*(xc + dc_));
+    EFcar = (carrier_levels - psi) + model.car_sgn.*(kT*(xc + dc_));
     EFn = EFcar(ie, :);
     EFp = EFcar(ih, :);
     Cfam = zeros(J, nfam);
@@ -134,7 +143,7 @@ for k = 1:nt
         Cfam(:, f) = sum(c(model.fam_members{f}, :), 1)';
         out.areal_fam(f, k) = sum(Cfam(:, f)'.*V);
     end
-    eta = model.g + kT*(u - model.lnN) + model.q*psi;
+    eta = g_nodes + kT*(u - lnN_nodes) + model.q*psi;
     if hasSiteExclusion
         species = model.site_exclusion.species;
         gamma = D3RP_site_exclusion_excess(model.site_exclusion, c);
@@ -145,8 +154,8 @@ for k = 1:nt
     P.depth_um = (x' - x(1))*1e4;
     P.C = c';
     P.psi = psi';
-    P.EC = (b.Ec - psi)';
-    P.EV = (b.Ev - psi)';
+    P.EC = (Ec_nodes - psi)';
+    P.EV = (Ev_nodes - psi)';
     P.EFn = EFn';
     P.EFp = EFp';
     P.EF_carriers = EFcar';
@@ -200,9 +209,9 @@ for k = 1:nt
     end
     out.Q_bulk(k) = e*sum(rho.*V);
     % charge held in the surface states (Gauss's law with zero field outside)
-    out.sigma_L(k) = -epsS*(psi(2) - psi(1))/hh(1) - e*V(1)*rho(1);
+    out.sigma_L(k) = -epsS(1)*(psi(2) - psi(1))/hh(1) - e*V(1)*rho(1);
     if hasRight
-        out.sigma_R(k) = epsS*(psi(J) - psi(J-1))/hh(J-1) - e*V(J)*rho(J);
+        out.sigma_R(k) = epsS(end)*(psi(J) - psi(J-1))/hh(J-1) - e*V(J)*rho(J);
     end
     out.Q_total(k) = out.Q_bulk(k) + out.sigma_L(k) + out.sigma_R(k);
     out.element_totals(:, k) = (model.dm'*c)*V';

@@ -43,7 +43,9 @@ n = layers.count;
 layer_bulk.c = zeros(model.Ns, n);
 layer_bulk.EF = zeros(1, n);
 for k = 1:n
-    [c, EF, cInit] = local_bulk_state(model, conditions, defects, rxns, T, init_mode, fixed_el, layers.fixed_element_concs(:, k)', layers.net_doping(k));
+    % the layer's own bands, with position-dependent bands (D3RP_layer_band_model.m)
+    layer_model = D3RP_layer_band_model(model, conditions, k);
+    [c, EF, cInit] = local_bulk_state(layer_model, conditions, defects, rxns, T, init_mode, fixed_el, layers.fixed_element_concs(:, k)', layers.net_doping(k));
     layer_bulk.c(:, k) = c;
     layer_bulk.EF(k) = EF;
     isReference = k == layers.reference;

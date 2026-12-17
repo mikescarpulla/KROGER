@@ -1,0 +1,60 @@
+function profile = D3RP_band_profile(model, conditions, mesh)
+% Position-dependent bands of a layered wafer at the nodes of the mesh, or
+% [] when the layers give no bands (D3RP_layer_band_inputs.m).
+% A node inside a layer takes the layer's values at its depth; the node on
+% an interface takes the values of the front layer, so the step of an
+% abrupt heterojunction sits inside the first face of the back layer (width
+% conditions.mesh_h0_nm).  The permittivity of a face is that of the layer
+% it lies in.  In the chemical potential of species i,
+%   eta_i = g_i + dg_i(x) + kBT*[ln(c_i/(N_i*exp(dlnN_i(x)))) + delta_i] + q_i*psi,
+% so s_i = dg_i/kBT - dlnN_i enters the Scharfetter-Gummel driving force and
+% the backward rate of every reaction (D3RP_assemble.m).
+% Returns a struct with node_layer (1 x J), dEc, dEv, lnNc_ratio,
+% lnNv_ratio (1 x J, offsets against the material), eps_r_node (1 x J),
+% eps_r_face (1 x J-1), shift_g (Ns x J, eV), shift_lnN (Ns x J) and
+% interface_faces (the faces across a layer interface).
+% Python twin: pyKROGER/src/pykroger/d3rp/layer_bands.py (band_profile).
+profile = [];
+inputs = D3RP_layer_band_inputs(conditions);
+if isempty(inputs)
+    return
+end
+if isfield(mesh, 'symmetric') && mesh.symmetric
+    error('position-dependent bands (conditions.layers band fields) need both faces (symmetry_flag Off)')
+end
+layer_info = D3RP_layers(conditions);
+x = mesh.x(:)';
+J = numel(x);
+interfaces = layer_info.interfaces_cm;
+tolerance = 1e-9*interfaces(end);
+node_layer = zeros(1, J);
+profile.dEc = zeros(1, J);
+profile.dEv = zeros(1, J);
+profile.lnNc_ratio = zeros(1, J);
+profile.lnNv_ratio = zeros(1, J);
+profile.eps_r_node = zeros(1, J);
+for j = 1:J
+    k = find(x(j) <= interfaces(2:end) + tolerance, 1);
+    if isempty(k)
+        k = layer_info.count;
+    end
+    node_layer(j) = k;
+    fraction = (x(j) - interfaces(k))/layer_info.thickness_cm(k);
+    [profile.dEc(j), profile.dEv(j), profile.lnNc_ratio(j), profile.lnNv_ratio(j), profile.eps_r_node(j)] = D3RP_layer_band_values(inputs, k, fraction);
+end
+profile.node_layer = node_layer;
+middle = 0.5*(x(1:J-1) + x(2:J));
+face_layer = zeros(1, J - 1);
+profile.eps_r_face = zeros(1, J - 1);
+for f = 1:J-1
+    k = find(middle(f) < interfaces(2:end), 1);
+    if isempty(k)
+        k = layer_info.count;
+    end
+    face_layer(f) = k;
+    fraction = (middle(f) - interfaces(k))/layer_info.thickness_cm(k);
+    [~, ~, ~, ~, profile.eps_r_face(f)] = D3RP_layer_band_values(inputs, k, fraction);
+end
+[profile.shift_g, profile.shift_lnN] = D3RP_species_shifts(model, conditions, profile.dEc, profile.dEv, profile.lnNc_ratio, profile.lnNv_ratio);
+profile.interface_faces = find(node_layer(1:J-1) ~= face_layer);
+end

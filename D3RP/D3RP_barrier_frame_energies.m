@@ -14,11 +14,14 @@ else
 end
 phi = reshape(phi, 1, []);
 order = D3RP_barrier_frame_nodes(barrier, numel(phi));
-band = sgn*(model.car_E(k) - metal - kT*phi);
+% the carrier's level at every node (position-dependent bands, D3RP_band_profile.m)
+levels = D3RP_node_carrier_energies(model);
+level = levels(k, :);
+band = sgn*(level - metal - kT*phi);
 band = band(order);
 quasiFermi = [];
 if nargin > 6 && ~isempty(lnc)
-    quasiFermi = sgn*(model.car_E(k) - kT*phi + model.car_sgn(k)*kT*(lnc(s, :) - model.lnN(s) + del(s, :)) - metal);
+    quasiFermi = sgn*(level - kT*phi + model.car_sgn(k)*kT*(lnc(s, :) - D3RP_node_lnN(model, s) + del(s, :)) - metal);
     quasiFermi = quasiFermi(order);
 end
 end

@@ -21,6 +21,8 @@ function [F, Jm, aux] = D3RP_assemble(y, model, conditions, mesh, bcL, bcR, ts, 
 % Scharfetter-Gummel flux, driven by the electrochemical potential gradient
 % (chemical potential + chargestate x electrostatic potential):
 %   Flux = (D/h)*[B(dW)*c_j - B(-dW)*c_j+1],  dW = q*(phi_j+1-phi_j) + (delta_j+1 - delta_j)
+% (+ s_j+1 - s_j with position-dependent bands, D3RP_band_profile.m: s also
+% enters the backward rate of every reaction, and eps the face's own)
 % (delta: degeneracy correction of the electronic carriers, site-exclusion
 % excess of the species on limited site types, D3RP_site_exclusion_setup.m)
 % with D = model.D_depth, the diffusivity along the depth direction of the
@@ -136,7 +138,16 @@ h = mesh.h;
 V = mesh.V;
 e = conditions.q;
 kT = conditions.kB*conditions.T_anneal;
-epsV = conditions.eps_r*conditions.eps0*kT;
+% position-dependent bands of a layered wafer (D3RP_band_profile.m): the
+% permittivity of every face and the shifts s of every species and node
+band_shift = D3RP_node_shift(model, kT);
+if isempty(band_shift)
+    epsV = conditions.eps_r*conditions.eps0*kT;
+    eps_first = epsV;
+else
+    epsV = D3RP_face_permittivity(model, conditions, J - 1)*conditions.eps0*kT;
+    eps_first = epsV(1);
+end
 q = model.q;
 if isEFFree
     EFsNow = bcL.E_ref + kT*phi(1);
@@ -160,7 +171,7 @@ end
 %% Fermi-Dirac for band carriers, lattice gas for localized carriers
 del = zeros(Ns, J);
 ddel = zeros(Ns, J);
-[del(icar, :), ddel(icar, :)] = carrier_degeneracy(lnc(icar, :) - model.lnN(icar), model.car_is_band, model.car_degen, conditions);
+[del(icar, :), ddel(icar, :)] = carrier_degeneracy(lnc(icar, :) - D3RP_node_lnN(model, icar), model.car_is_band, model.car_degen, conditions);
 %% site exclusion: excess chemical potential of the species on limited site
 %% types (D3RP_site_exclusion_setup.m); its derivatives couple the species
 %% that share a site, so they enter the Jacobian separately
@@ -174,6 +185,9 @@ end
 %% transport (Scharfetter-Gummel)
 dphi = phi(2:J) - phi(1:J-1);
 xarg = q*dphi + del(:, 2:J) - del(:, 1:J-1);
+if ~isempty(band_shift)
+    xarg = xarg + band_shift(:, 2:J) - band_shift(:, 1:J-1);
+end
 [Bp, dBp] = kinetic_bernoulli(xarg);
 [Bm, dBm] = kinetic_bernoulli(-xarg);
 Dh = model.D_depth*(1./h);
@@ -191,6 +205,37 @@ if ~isempty(saturation)
     [mobilityFactor, dlnMobilityFactor] = D3RP_face_mobility_factor(saturation, dphi, h, kT);
     Dh(saturation.species, :) = Dh(saturation.species, :).*mobilityFactor;
 end
+% thermionic emission of the band carriers across an abrupt heterojunction
+% (conditions.heterojunction_thermionic_flag, D3RP_band_profile.m): on the
+% face across a layer interface the flux is v_R*[c_L*exp(-x) - c_R] when the
+% right side is higher for the carrier and v_R*[c_L - c_R*exp(x)] otherwise
+% (x: the driving force dW, v_R the Richardson velocity), which is zero at
+% equal quasi-Fermi levels; written as Bp, Bm so that the Jacobian terms
+% below are those of the Scharfetter-Gummel flux
+thermionic_on = ~isempty(band_shift) && isfield(conditions, 'heterojunction_thermionic_flag') && strcmp(conditions.heterojunction_thermionic_flag, 'On');
+if thermionic_on && ~isempty(model.band_profile.interface_faces)
+    faces = model.band_profile.interface_faces;
+    band_carriers = model.icar(model.car_is_band);
+    lnN_nodes = D3RP_node_lnN(model, band_carriers);
+    for m = 1:numel(band_carriers)
+        i = band_carriers(m);
+        x_face = xarg(i, faces);
+        right_higher = x_face + (lnN_nodes(m, faces + 1) - lnN_nodes(m, faces)) >= 0;
+        exp_x = exp(min(x_face, 690));
+        exp_minus_x = exp(min(-x_face, 690));
+        % sqrt(kT/(2 pi m)) from the thermal velocity sqrt(3 kT/m)
+        velocity = model.vth(i)/sqrt(6*pi);
+        Dh(i, faces) = velocity;
+        Bp(i, faces) = right_higher.*exp_minus_x + ~right_higher;
+        dBp(i, faces) = -right_higher.*exp_minus_x;
+        Bm(i, faces) = right_higher + ~right_higher.*exp_x;
+        dBm(i, faces) = -(~right_higher).*exp_x;
+    end
+    if ~isempty(saturation)
+        on_carrier = ismember(saturation.species, band_carriers);
+        dlnMobilityFactor(on_carrier, faces) = 0;
+    end
+end
 cL = c(:, 1:J-1);
 cR = c(:, 2:J);
 Flux = Dh.*(Bp.*cL - Bm.*cR);
@@ -200,6 +245,14 @@ G = Dh.*(dBp.*cL + dBm.*cR);
 rx = model.rx;
 hasMedR = rx.nmed > 0;
 [Ef, Eb, rate, Rp, gross, sR] = kinetic_reaction_rates(rx, c, lnc, del(icar, :));
+if ~isempty(band_shift)
+    % the backward (emission, generation) rates follow the local bands,
+    % ln E_b + sum_i S_ir*s_i, so that detailed balance holds at every node
+    Eb = Eb.*exp(rx.S'*band_shift);
+    rate = Ef - Eb;
+    Rp = rx.S*rate;
+    gross = rx.Sabs*(Ef + Eb);
+end
 % field dependence of chosen capture reactions: Hurkx (both directions
 % times 1 + Gamma(F) at the node) and Poole-Frenkel (the emission also times
 % exp(dE_PF/kT))
@@ -368,8 +421,8 @@ if isfield(mesh, 'fixed_charge')
     rho = rho + mesh.fixed_charge;
 end
 Fp = zeros(1, J);
-Fp(1:J-1) = Fp(1:J-1) - epsV*dphi./h;
-Fp(2:J) = Fp(2:J) + epsV*dphi./h;
+Fp(1:J-1) = Fp(1:J-1) - epsV.*dphi./h;
+Fp(2:J) = Fp(2:J) + epsV.*dphi./h;
 Fp = Fp - e*V.*rho;
 if hasInterface
     Fp = Fp - e*states.charge;
@@ -412,9 +465,13 @@ if hasRight
     scS(scaleR, J) = scS(scaleR, J) + velocityR(scaleR).*dcdw(scaleR, J);
 end
 scS = 1./scS;
-scP = 1./(epsV*([1./h, 0] + [0, 1./h]));
+if isempty(band_shift)
+    scP = 1./(epsV*([1./h, 0] + [0, 1./h]));
+else
+    scP = 1./([epsV./h, 0] + [0, epsV./h]);
+end
 if interfacial
-    scP(1) = 1/(epsV/h(1) + interface.layer.K);
+    scP(1) = 1/(eps_first/h(1) + interface.layer.K);
 end
 
 %% Dirichlet rows
@@ -462,9 +519,9 @@ end
 %% vR - V/kBT + (R_s/kBT)*J_total = 0
 biased = floating && isfield(ts, 'bias');
 if floating
-    Dd = -epsV*(phi(2) - phi(1))/h(1);
+    Dd = -eps_first*(phi(2) - phi(1))/h(1);
     K = e*sum(q.*Flux(:, 1)) + (a0*Dd + ts.HD)/dt;
-    scK = 1/(e*sum(abs(q).*(Dh(:, 1).*(Bp(:, 1).*cL(:, 1) + Bm(:, 1).*cR(:, 1)))) + a0*epsV/(h(1)*dt) + tiny);
+    scK = 1/(e*sum(abs(q).*(Dh(:, 1).*(Bp(:, 1).*cL(:, 1) + Bm(:, 1).*cR(:, 1)))) + a0*eps_first/(h(1)*dt) + tiny);
     allTerms = [tunnelingTerms, trapTerms];
     for t = 1:numel(allTerms)
         % tunneled carriers crossing the first face (the frame face of the
@@ -499,9 +556,9 @@ aux.rate = rate;
 aux.Rp = Rp;
 aux.rho = rho;
 aux.del = del;
-aux.D1 = -epsV*(phi(2) - phi(1))/h(1);
+aux.D1 = -eps_first*(phi(2) - phi(1))/h(1);
 % displacement field eps*E at every face (C/cm^2)
-aux.D_faces = -epsV*dphi./h;
+aux.D_faces = -epsV.*dphi./h;
 if hasInterface
     % sheet densities of the interface states (cm^-2)
     aux.interface_n = states.n;
@@ -644,7 +701,7 @@ if interfacial
 end
 rP = [pr(:); pr(1:J-1)'; pr(2:J)'];
 cP = [pr(:); pr(2:J)'; pr(1:J-1)'];
-vP = [pd(:); -epsV./h(:); -epsV./h(:)];
+vP = [pd(:); -epsV(:)./h(:); -epsV(:)./h(:)];
 rPc = repmat(pr, Ns, 1);
 cPc = (2:nv)' + offs;
 vPc = -e*(q.*dcdw).*V;
@@ -812,7 +869,7 @@ if floating
     rowK = N;
     iSp = (1:Ns)';
     cK = [1 + iSp; 1 + iSp + nv; 1; 1 + nv];
-    vK = [e*q.*dFuL(:, 1); e*q.*dFuR(:, 1); e*sum(q.*dFpL(:, 1)) + a0*epsV/(h(1)*dt); e*sum(q.*dFpR(:, 1)) - a0*epsV/(h(1)*dt)];
+    vK = [e*q.*dFuL(:, 1); e*q.*dFuR(:, 1); e*sum(q.*dFpL(:, 1)) + a0*eps_first/(h(1)*dt); e*sum(q.*dFpR(:, 1)) - a0*eps_first/(h(1)*dt)];
     if hasMed
         cK = [cK; 1 + med.pm; 1 + med.pm + nv];
         vK = [vK; e*q(spk).*vMedL(:, 1); e*q(spk).*vMedR(:, 1)];

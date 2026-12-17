@@ -42,7 +42,8 @@ if isUserProfile
     end
 end
 
-epsV = conditions.eps_r*conditions.eps0*kT;
+% permittivity of every face (the layers' own with position-dependent bands)
+epsV = D3RP_face_permittivity(model, conditions, J - 1)*conditions.eps0*kT;
 h = mesh.h;
 V = mesh.V;
 e = conditions.q;
@@ -57,13 +58,13 @@ dirRow(1) = true;
 dirRow(J) = hasRight;
 for it = 1:400
     EFloc = E_ref + kT*phi;
-    [c, dc] = kinetic_qe_concentrations(model, conditions, conditions.T_anneal, EFloc, Cfam);
+    [c, dc] = local_qe_concentrations(model, conditions, conditions.T_anneal, EFloc, Cfam);
     rho = model.q'*c + fixedCharge;
     drho = (model.q'*dc)*kT;
     dphi = phi(2:J) - phi(1:J-1);
     F = zeros(1, J);
-    F(1:J-1) = F(1:J-1) - epsV*dphi./h;
-    F(2:J) = F(2:J) + epsV*dphi./h;
+    F(1:J-1) = F(1:J-1) - epsV.*dphi./h;
+    F(2:J) = F(2:J) + epsV.*dphi./h;
     F = F - e*V.*rho;
     dmain = zeros(1, J);
     dmain(1:J-1) = dmain(1:J-1) + epsV./h;
@@ -97,7 +98,7 @@ end
 info.qe_iterations = it;
 info.qe_final_step = stepmax;
 EFloc = E_ref + kT*phi;
-c = kinetic_qe_concentrations(model, conditions, conditions.T_anneal, EFloc, Cfam);
+c = local_qe_concentrations(model, conditions, conditions.T_anneal, EFloc, Cfam);
 % a free surface Fermi level ('equilibrium'): the surface starts in the
 % initial bulk state (bcL.phi = 0 is then only the gauge of the solve)
 isEFFree = isfield(bcL, 'EF_free') && bcL.EF_free;
@@ -111,4 +112,14 @@ if hasRight
 end
 c = max(c, 1e-200);
 Y0 = [phi; log(c)];
+end
+
+function [c, dc] = local_qe_concentrations(model, conditions, T, EFloc, Cfam)
+% quasi-equilibrium concentrations at the local Fermi level, with the band
+% profile of a layered wafer when there is one (D3RP_band_profile.m)
+if isfield(model, 'band_profile') && ~isempty(model.band_profile)
+    [c, dc] = D3RP_profile_qe_concentrations(model, conditions, T, EFloc, Cfam);
+else
+    [c, dc] = kinetic_qe_concentrations(model, conditions, T, EFloc, Cfam);
+end
 end

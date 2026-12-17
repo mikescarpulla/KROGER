@@ -131,7 +131,6 @@ end
 
 function rows = local_check_poisson(D3RP_sol, model, conditions, tolerances)
 kT = conditions.kB*conditions.T_anneal;
-epsilonkT = conditions.eps_r*conditions.eps0*kT;
 e = conditions.q;
 worst = 0;
 balance = 0;
@@ -143,21 +142,23 @@ for k = 1:numel(D3RP_sol.prof)
         continue
     end
     [h, volume] = local_volumes(x);
+    % permittivity of every face (the layers' own with position-dependent bands)
+    epsilonkT = D3RP_face_permittivity(model, conditions, J - 1)*conditions.eps0*kT;
     phi = reshape(P.psi, 1, [])/kT;
     c = P.C';
     rho = model.q'*c + local_fixed_charge(conditions, x);
     dphi = diff(phi);
     residual = zeros(1, J);
-    residual(1:J-1) = residual(1:J-1) - epsilonkT*dphi./h;
-    residual(2:J) = residual(2:J) + epsilonkT*dphi./h;
+    residual(1:J-1) = residual(1:J-1) - epsilonkT.*dphi./h;
+    residual(2:J) = residual(2:J) + epsilonkT.*dphi./h;
     residual = residual - e*volume.*rho;
     residual = residual - e*local_interface_sheet(D3RP_sol, k, J, e);
-    scale = epsilonkT*([1./h, 0] + [0, 1./h]);
+    scale = [epsilonkT./h, 0] + [0, epsilonkT./h];
     worst = max(worst, max(abs(residual(2:J-1)./scale(2:J-1))));
     % the scale: the charge in the wafer, but at least the sheet charge that
     % changes the potential by kBT/q across the wafer, so that a nearly
     % neutral wafer does not divide round-off by round-off
-    chargeScale = max(e*sum(abs(rho).*volume), epsilonkT/(x(end) - x(1)));
+    chargeScale = max(e*sum(abs(rho).*volume), min(epsilonkT)/(x(end) - x(1)));
     if isfield(D3RP_sol, 'Q_total')
         balance = max(balance, abs(D3RP_sol.Q_total(k))/chargeScale);
     end
@@ -549,8 +550,13 @@ P = D3RP_sol.prof(end);
 c = max(P.C', 0);
 lnc = log(max(c, 1e-300));
 icar = model.icar;
-delta = carrier_degeneracy(lnc(icar, :) - model.lnN(icar), model.car_is_band, model.car_degen, conditions);
+delta = carrier_degeneracy(lnc(icar, :) - D3RP_node_lnN(model, icar), model.car_is_band, model.car_degen, conditions);
 [forward, backward] = kinetic_reaction_rates(model.rx, c, lnc, delta);
+% the backward rates follow the local bands of a layered wafer (D3RP_assemble.m)
+shift = D3RP_node_shift(model, conditions.kB*conditions.T_anneal);
+if ~isempty(shift) && ~isempty(backward)
+    backward = backward.*exp(model.rx.S'*shift);
+end
 if isempty(forward)
     rows = local_row('detailed balance', 'not checked', NaN, NaN, 'no reactions');
     return
@@ -585,9 +591,9 @@ for k = 1:numel(D3RP_sol.prof)
     c = P.C';
     psi = reshape(P.psi, 1, []);
     u = log(max(c(icar, :), 1e-300));
-    xc = u - model.lnN(icar);
+    xc = u - D3RP_node_lnN(model, icar);
     delta = carrier_degeneracy(xc, model.car_is_band, model.car_degen, conditions);
-    levels = (model.car_E - psi) + model.car_sgn.*(kT*(xc + delta));
+    levels = (D3RP_node_carrier_energies(model) - psi) + model.car_sgn.*(kT*(xc + delta));
     worst = max(worst, max(max(abs(levels - P.EF_carriers'))));
 end
 rows = local_judge('quasi-Fermi levels', worst, tolerances.quasi_fermi_levels_eV, 'stored against recomputed (eV)');

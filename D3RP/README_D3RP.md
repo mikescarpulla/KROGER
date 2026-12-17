@@ -170,7 +170,7 @@ Chemical species held on a face as sheet densities, made and removed by reaction
 
 ## Layered wafers (`conditions.layers`)
 
-A wafer can be a stack of layers of the same material (same bands, defects and reactions) with their own doping and defect totals, from the front face (x = 0) to the back face. `conditions.layers` is a struct array:
+A wafer can be a stack of layers with the same defects and reactions, each with its own doping and defect totals (and, optionally, its own bands and permittivity), from the front face (x = 0) to the back face. `conditions.layers` is a struct array:
 
 | field | meaning |
 |---|---|
@@ -178,6 +178,7 @@ A wafer can be a stack of layers of the same material (same bands, defects and r
 | `thickness_um` | thickness (µm); the wafer thickness is their sum (leave `conditions.thickness_um` out) |
 | `donor_density_cm3`, `acceptor_density_cm3` | ionized donors and acceptors: a fixed, fully ionized background charge N_D − N_A (no dopant species, no freeze-out) |
 | `fixed_element_concs` | (optional) totals of `conditions.fixed_element_names` in this layer (default `conditions.fixed_element_concs`); a total of 0 leaves the element out of the layer |
+| `electron_affinity_eV`, `band_gap_eV`, `Nc_cm3`, `Nv_cm3`, `eps_r` | (optional) the layer's own bands and permittivity at `conditions.TRef`: one number, or a `[front, back]` pair for a graded layer (linear in depth; Nc and Nv linear in their logarithm). A field left out keeps the material value; an affinity needs the material's own, `conditions.electron_affinity_eV` |
 
 - Each layer gets its own bulk state (`D3RP_initial_bulk.m`, init modes 'equilibrium' and 'fullquench'), with its fixed doping in the charge balance (`kinetic_equilibrium.m` and `kinetic_fullquench.m` take an optional fixed charge). The layer at the back face is the reference: E_ref is its Fermi level.
 - The mesh (`D3RP_mesh.m`) puts a node on every interface and refines there as at a surface. Every control volume carries its layer content (`mesh.layer_weights`) and its averaged fixed doping (`mesh.fixed_charge`, `D3RP_layer_nodes.m`), which enters Poisson's equation in `D3RP_assemble.m`, `D3RP_initial_profile.m` and `D3RP_postprocess.m`.
@@ -185,6 +186,15 @@ A wafer can be a stack of layers of the same material (same bands, defects and r
 - A layered wafer has both faces (no symmetric half wafer) and no surface growth.
 - Without `conditions.layers` nothing changes; the runs are bit-identical to those before layers were added. With one layer the results are those of the unlayered wafer, bit for bit.
 - The result holds `layer_c_bulk` and `layer_EF_bulk`.
+
+### Position-dependent bands (`D3RP_band_profile.m`)
+
+With any of the band fields in a layer, every node gets its own band edges, densities of states and defect levels (`D3RP_attach_band_profile.m`, right after the mesh). The conduction band follows the affinity, Ec - Ec(material) = -(chi - chi_material) (vacuum level continuous: Anderson, Solid-State Electron. 5, 341 (1962), https://doi.org/10.1016/0038-1101(62)90115-6); the valence band follows it and the gap; every defect level follows the local Ev; the temperature dependence of the material bands carries over to every layer. A node on a layer boundary takes the front layer's values, so an abrupt step lies across the first face of the back layer.
+
+- Each species gets a shift s = dg/kT - d ln N at every node. It enters the Scharfetter-Gummel driving force (+ s_j+1 - s_j) and the backward rate of every reaction (times exp(sum_i S_ir s_i)), so the bulk state of each layer, flat quasi-Fermi levels and detailed balance hold with the local bands. Poisson's equation uses the permittivity of each face.
+- `conditions.heterojunction_thermionic_flag` 'On' (default 'Off'): the band carriers cross every layer boundary by thermionic emission, flux v_R*[c_L*exp(-x) - c_R] when the right side is higher for the carrier and v_R*[c_L - c_R*exp(x)] otherwise (x the driving force, v_R = v_th/sqrt(6 pi) = sqrt(kT/2 pi m*); Perlman and Feucht, Solid-State Electron. 7, 911 (1964), https://doi.org/10.1016/0038-1101(64)90070-X). It leaves the equilibrium as it is.
+- Not yet with precipitates, interface states, interface reactions, trap-assisted tunneling, field-enhanced emission or Poole-Frenkel lowering: the run stops and names the feature.
+- Without the band fields nothing changes. Benchmarks: the heterojunction (Anderson) and graded-gap pages of the pyKROGER docs; MATLAB and Python agree to 1e-15 on the potential and the concentrations of the same heterojunction.
 
 ## Problem definition files (`D3RP_problem_*.m`)
 
@@ -257,6 +267,7 @@ General program:
 | `D3RP_barrier_make/_list/_names/_parse_name.m`, `D3RP_barrier_frame_nodes/_frame_positions_nm/_frame_energies/_device_faces/_profile_frame.m`, `D3RP_barrier_contact_metal_fermi_level.m`, `D3RP_barrier_constant_fields/_constant_values/_carrier_constants/_tunneling_mass/_thermal_mass/_richardson_constant.m`, `D3RP_barrier_problems.m`, `D3RP_si_constants.m` | the barrier package: a band electron or hole barrier at either contact, its frame and constants, shared by the leakage, coupled tunneling, thermionic contact and trap exchange; SI constants |
 | `D3RP_schottky_leakage*.m`, `D3RP_schottky_field_emission_closed_form.m`, `D3RP_schottky_tunneling_source/_net.m`, `D3RP_trap_tunneling_setup/_setups/_terms.m`, `D3RP_field_enhancement_setup/_factor.m`, `D3RP_hurkx_gamma.m`, `D3RP_thermionic_contact_*.m` | barrier mechanisms (sections above) |
 | `D3RP_layers.m`, `D3RP_layer_nodes.m` | layered wafers: the layers of `conditions.layers`, the layer content and fixed doping of the control volumes |
+| `D3RP_band_profile.m`, `D3RP_attach_band_profile.m`, `D3RP_layer_band_*.m`, `D3RP_species_shifts.m`, `D3RP_shifted_model.m`, `D3RP_node_*.m`, `D3RP_face_permittivity.m`, `D3RP_contact_model.m`, `D3RP_profile_qe_concentrations.m` | position-dependent bands of a layered wafer |
 | `D3RP_problem_sections.m`, `D3RP_problem_from_conditions.m`, `D3RP_problem_save.m`, `D3RP_problem_load.m`, `D3RP_problem_conditions.m`, `D3RP_problem_stage_conditions.m`, `D3RP_problem_run.m` | problem definition files (plain-text JSON) |
 | `D3RP_bias_settings.m`, `D3RP_bias_voltage.m`, `D3RP_sine_bias.m`, `D3RP_table_value.m`, `D3RP_bias_table_cyclic_sweep.m`, `D3RP_bias_table_steps.m`, `D3RP_bias_table_staircase.m` | voltage protocols |
 | `D3RP_light_settings.m`, `D3RP_light_factor.m`, `D3RP_light_cell_generation.m`, `D3RP_has_light.m` | light |

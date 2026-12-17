@@ -9,11 +9,17 @@ function layers = D3RP_layers(conditions)
 %                         in this layer (cm^-3, one per element; default
 %                         conditions.fixed_element_concs).  A total of 0
 %                         leaves the element out of the layer.
+%   electron_affinity_eV, band_gap_eV, Nc_cm3, Nv_cm3, eps_r  (optional) the
+%                         layer's own bands and permittivity, a number or a
+%                         [front, back] pair for a graded layer
+%                         (D3RP_band_profile.m).  A layer that gives none of
+%                         them has the material's own.
 % The doping is a fixed, fully ionized background charge (no dopant species,
 % no freeze-out); it enters Poisson's equation and the charge balance of
 % each layer's bulk state (D3RP_initial_bulk.m).  The wafer thickness is the
-% sum of the layer thicknesses.  Every layer has the same material (bands,
-% defects, reactions); only the doping and the defect totals differ.
+% sum of the layer thicknesses.  Every layer has the same defects and
+% reactions; the doping, the defect totals and (with the optional band
+% fields) the bands and permittivity differ.
 % Returns [] if conditions has no layers, else a struct with
 %   count, names, thickness_cm (1 x n), interfaces_cm (1 x n+1, 0 .. L),
 %   net_doping (1 x n, N_D - N_A, cm^-3), fixed_element_concs (nfixed x n),

@@ -23,6 +23,11 @@ for k = 1:numel(databaseMaps)
         reduced = rmfield(reduced, databaseMaps{k});
     end
 end
+% position-dependent bands (D3RP_band_profile.m): the rows of the kept species
+if isfield(model, 'band_profile') && ~isempty(model.band_profile)
+    reduced.band_profile.shift_g = model.band_profile.shift_g(keep, :);
+    reduced.band_profile.shift_lnN = model.band_profile.shift_lnN(keep, :);
+end
 reduced.Ns = numel(keep);
 if isfield(model, 'Ns_network')
     reduced.Ns_network = numel(keep);
