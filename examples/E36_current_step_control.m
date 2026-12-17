@@ -20,6 +20,9 @@ addpath(fullfile('..', 'core'))
 addpath(fullfile('..', 'D3RP'))
 parameters = D3RP_hypothetical_AB_parameters();
 [conditions, defects, rxns] = D3RP_hypothetical_AB_setup(parameters);
+% the loose tolerance (the default before December 2026), where the end
+% current is far off without the control; at the default 1e-3 it is 12 % low
+conditions.solver.rtol = 0.02;
 options.accept_warnings = true;
 evalc('start = KROGER.D3RP1D(conditions, defects, rxns, [], options);');
 converged = 4.633e-6;

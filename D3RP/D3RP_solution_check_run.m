@@ -49,7 +49,8 @@ function rows = D3RP_solution_check_run(D3RP_sol, model, conditions, defects, bc
 %                         the larger of max(|V_applied|, kBT/q) and R_s
 %                         times the one-way current at the first face
 %   contact conditions    Dirichlet species at their surface values and psi
-%                         pinned at the faces; with an interfacial layer at
+%                         pinned at the faces at the output times after the
+%                         start; with an interfacial layer at
 %                         the left contact psi_1 is free and the surface
 %                         values follow it; with dipole sheet species
 %                         (conditions.interfaces) psi_1 is the contact value
@@ -466,7 +467,9 @@ vR = zeros(1, numel(D3RP_sol.prof));
 if isfield(D3RP_sol, 'vR')
     vR = D3RP_sol.vR;
 end
-for k = 1:numel(D3RP_sol.prof)
+% the first profile is the state the run starts from (a start of another
+% temperature keeps the contact values of its own run)
+for k = 2:numel(D3RP_sol.prof)
     P = D3RP_sol.prof(k);
     c = P.C';
     psi = P.psi(:);

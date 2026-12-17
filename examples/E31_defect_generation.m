@@ -28,6 +28,9 @@ conditions.schottky_tunneling_mass = 0.3;
 conditions.schottky_ifl_eps_r = 10;
 conditions.schottky_richardson_A_cm2K2 = 41;
 conditions.mesh_h0_nm = 0.2;
+% the pyKROGER tests compare with the numbers of this run, made at rtol 0.02
+% (the default before December 2026)
+conditions.solver.rtol = 0.02;
 conditions.bias_times_s = [0, 1e-9, 1e-6];
 conditions.bias_voltages_V = [0, -2, -2];
 conditions.t_out = [1e-9, 1e-7, 1e-6];

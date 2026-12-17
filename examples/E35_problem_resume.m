@@ -24,6 +24,9 @@ conditions.schottky_tunneling_mass = 0.3;
 conditions.schottky_ifl_eps_r = 10;
 conditions.schottky_richardson_A_cm2K2 = 41;
 conditions.mesh_h0_nm = 0.2;
+% the pyKROGER tests compare with the numbers of this run, made at rtol 0.02
+% (the default before December 2026)
+conditions.solver.rtol = 0.02;
 conditions.bias_series_resistance_ohm = 0;
 conditions.device_area_cm2 = 1;
 folder = tempname();
