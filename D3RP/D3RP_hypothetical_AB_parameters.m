@@ -23,4 +23,7 @@ parameters.interstitial_site_density_cm3 = 5e22;
 parameters.thickness_um = 10;
 parameters.left_EF_above_Ev_eV = 1.0;
 parameters.right_donor_concentration_cm3 = 0.9e16;
+% Auger coefficients (cm6/s); 0 = no Auger reactions
+parameters.auger_Cn_cm6_s = 0;
+parameters.auger_Cp_cm6_s = 0;
 end

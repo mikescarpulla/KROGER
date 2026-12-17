@@ -25,7 +25,7 @@ function rl = rxns_add(rl, reac, prod, rate_type, par, name, category)
 %                from the defect database),
 %                open (default true), frozen (default false), note
 %   name       : label of the reaction (optional)
-%   category   : 'SRH_e', 'SRH_h', 'band_to_band', 'interband',
+%   category   : 'SRH_e', 'SRH_h', 'band_to_band', 'auger', 'interband',
 %                'self_trapping', 'polaron_recombination', 'relaxation',
 %                'complex', 'frenkel', 'complex_frenkel', 'user' (default)
 if nargin < 5

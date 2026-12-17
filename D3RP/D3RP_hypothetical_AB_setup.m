@@ -85,6 +85,12 @@ gen.interband_k0 = 1e13;
 gen.polaron_nu0 = 1e13;
 gen.polaron_E_trap = [NaN NaN];
 gen.polaron_sigma = [NaN NaN];
+if isfield(parameters, 'auger_Cn_cm6_s')
+    gen.auger_Cn_cm6_s = parameters.auger_Cn_cm6_s;
+end
+if isfield(parameters, 'auger_Cp_cm6_s')
+    gen.auger_Cp_cm6_s = parameters.auger_Cp_cm6_s;
+end
 rxns = rxns_finalize(rxns_generate(defects, conditions, gen), defects, conditions, 'hypothetical_AB');
 conditions = D3RP_hypothetical_AB_right_donor_contact(conditions, defects, rxns, parameters.right_donor_concentration_cm3);
 end

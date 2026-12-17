@@ -10,6 +10,11 @@ function rl = rxns_generate(defects, conditions, gen)
 %   SRH_e              X^q + e_k  <-> X^(q-1)        kf = sigma_n*vth(e_k)
 %   SRH_h              X^(q-1) + h_k <-> X^q         kf = sigma_p*vth(h_k)
 %   band_to_band       e_k + h_m <-> 0               kf = B_rad
+%   auger              e_k + e_k + h_m <-> e_k       kf = auger_Cn_cm6_s
+%                      e_k + h_m + h_m <-> h_m       kf = auger_Cp_cm6_s
+%                      (only when gen has them > 0; the back reactions are
+%                      impact ionization, so the net rate is
+%                      (C_n n + C_p p)(n p - n_i^2))
 %   interband          c_1 <-> c_k (same sign band carriers, e.g. CB valleys,
 %                      heavy/light holes)            kf = interband_k0
 %   self_trapping      h_m <-> STH_k, e_m <-> STE_k  kf = polaron_nu0*exp(-polaron_E_trap(k)/kBT)
@@ -36,6 +41,9 @@ function rl = rxns_generate(defects, conditions, gen)
 %   complex_dissociation_flag  'DetailedBalance' or 'Eb_attempt'
 %   frenkel_flag    'On'/'Off' (Frenkel pairs, free and inside complexes)
 %   B_rad           band-to-band coefficient (cm3/s)
+%   auger_Cn_cm6_s, auger_Cp_cm6_s  (optional, default 0 = no Auger
+%                   reactions) Auger coefficients of e-e-h and e-h-h
+%                   recombination (cm6/s)
 %   interband_k0    rate constant of interband/intervalley transfer (s^-1)
 %   relax_Ea        barrier of unrelaxed V_Ga -> split configuration (eV)
 %   polaron_nu0     self-trapping attempt frequency (s^-1)
@@ -118,6 +126,30 @@ if hasB
         for kh = bandH(:)'
             par = struct('k0', gen.B_rad);
             rl = rxns_add(rl, {names{ke}, names{kh}}, {}, 'arrhenius', par, sprintf('band-to-band: %s + %s -> 0', tag{ke}, tag{kh}), 'band_to_band');
+        end
+    end
+end
+
+%% Auger recombination (optional): e + e + h -> e at C_n and e + h + h -> h
+% at C_p; with the detailed-balance back rates (impact ionization) the net
+% rate is (C_n n + C_p p)(n p - n_i^2)
+auger_n = 0;
+if isfield(gen, 'auger_Cn_cm6_s') && ~isempty(gen.auger_Cn_cm6_s)
+    auger_n = gen.auger_Cn_cm6_s;
+end
+auger_p = 0;
+if isfield(gen, 'auger_Cp_cm6_s') && ~isempty(gen.auger_Cp_cm6_s)
+    auger_p = gen.auger_Cp_cm6_s;
+end
+for ke = bandE(:)'
+    for kh = bandH(:)'
+        if auger_n > 0
+            par = struct('k0', auger_n);
+            rl = rxns_add(rl, {names{ke}, names{ke}, names{kh}}, {names{ke}}, 'arrhenius', par, sprintf('Auger: %s + %s + %s -> %s', tag{ke}, tag{ke}, tag{kh}, tag{ke}), 'auger');
+        end
+        if auger_p > 0
+            par = struct('k0', auger_p);
+            rl = rxns_add(rl, {names{ke}, names{kh}, names{kh}}, {names{kh}}, 'arrhenius', par, sprintf('Auger: %s + %s + %s -> %s', tag{ke}, tag{kh}, tag{kh}, tag{kh}), 'auger');
         end
     end
 end

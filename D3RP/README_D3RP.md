@@ -416,7 +416,9 @@ The forward rate constant is set by `rate_type`:
 |---|---|---|
 | `'diffusion'` | 4π r_c (D_A + D_B)·f_C·exp(−E_a/kT) | encounter-limited reactions of two mobile species; e⁻ or h⁺ may be one of them (D from the mobility) |
 | `'SRH'` | σ v_th·exp(−E_a/kT), v_th = (3kT/m*_th)^½ of the e⁻ or h⁺ reactant | band-carrier capture parameterized by a cross section |
-| `'arrhenius'` | k₀·exp(−E_a/kT) | unimolecular steps (relaxation, self-trapping), band-to-band (k₀ = B), or any fitted rate |
+| `'arrhenius'` | k₀·exp(−E_a/kT) | unimolecular steps (relaxation, self-trapping), band-to-band (k₀ = B), Auger (k₀ = C_n, C_p), or any fitted rate |
+
+Auger recombination is off unless the generation fields `auger_Cn_cm6_s` and `auger_Cp_cm6_s` of `rxns_generate` are set (cm⁶/s, default 0). Each adds one reaction per pair of bands, e + e + h → e at C_n and e + h + h → h at C_p (category `'auger'`). The back reactions, impact ionization, follow from detailed balance, so the net rate is (C_n n + C_p p)(np − n_i²). The hypothetical AB problem takes them as the parameters `auger_Cn_cm6_s` and `auger_Cp_cm6_s`.
 
 f_C = δ/(e^δ − 1), with δ = q_A q_B e²/(4πε kT r_c). This is the Debye–Smoluchowski factor, switched by `coulomb_flag`.
 
@@ -572,7 +574,7 @@ The profiles gain the fields `precips_number`, `precips_units` and `precips_mean
 | Field | Size | Meaning |
 |---|---|---|
 | `num_rxns`, `format_version` | scalar | |
-| `rxn_names`, `rxn_category`, `notes` | N×1 cell | label; 'SRH_e', 'SRH_h', 'band_to_band', 'interband', 'self_trapping', 'polaron_recombination', 'relaxation', 'complex', 'frenkel', 'complex_frenkel', 'user' |
+| `rxn_names`, `rxn_category`, `notes` | N×1 cell | label; 'SRH_e', 'SRH_h', 'band_to_band', 'auger', 'interband', 'self_trapping', 'polaron_recombination', 'relaxation', 'complex', 'frenkel', 'complex_frenkel', 'user' |
 | `reactant_names`, `reactants`, `r_stoich` | N×k_r | species names (authoritative), their indices, stoichiometric coefficients |
 | `product_names`, `products`, `p_stoich` | N×k_p | same for products; k_p ≥ 1 so the SQ-draft N×1 layout still fits |
 | `rate_type` | N×1 cell | 'diffusion', 'SRH' or 'arrhenius' |
