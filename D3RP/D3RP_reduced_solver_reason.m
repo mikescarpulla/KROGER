@@ -62,6 +62,10 @@ if ~isempty(D3RP_band_to_band_tunneling_setup(model, conditions))
     reason = 'band-to-band tunneling';
     return
 end
+if isfield(model, 'insulator') && ~isempty(model.insulator)
+    reason = 'insulator layer';
+    return
+end
 if isfield(conditions, 'surface_growth_flag') && strcmp(conditions.surface_growth_flag, 'On')
     reason = 'surface growth';
     return

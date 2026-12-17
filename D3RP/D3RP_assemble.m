@@ -28,7 +28,8 @@ function [F, Jm, aux] = D3RP_assemble(y, model, conditions, mesh, bcL, bcR, ts, 
 % with D = model.D_depth, the diffusivity along the depth direction of the
 % wafer (conditions.depth_direction, core/diffusion_coefficients.m), times
 % mu(E)/mu0 for a carrier with a saturation velocity
-% (D3RP_velocity_saturation_inputs.m).
+% (D3RP_velocity_saturation_inputs.m); zero on a face that touches a node of
+% an insulator layer, whose species rows hold c = 0 (D3RP_insulator_nodes.m).
 % Robin contacts: flux v*(c - c_s) into the contact, v raised by the
 % image-force lowering at a thermionic contact (D3RP_thermionic_contact_setup.m).
 % Mediated diffusion: D of a mediated species at face j+1/2 is
@@ -240,6 +241,16 @@ if thermionic_on && ~isempty(model.band_profile.interface_faces)
         on_carrier = ismember(saturation.species, band_carriers);
         dlnMobilityFactor(on_carrier, faces) = 0;
     end
+end
+% insulator layers (conditions.layers insulator_flag, D3RP_insulator_nodes.m):
+% no species crosses a face that touches an insulator node
+insulator = [];
+if isfield(model, 'insulator')
+    insulator = model.insulator;
+end
+hasInsulator = ~isempty(insulator);
+if hasInsulator
+    Dh(:, insulator.faces) = 0;
 end
 cL = c(:, 1:J-1);
 cR = c(:, 2:J);
@@ -498,6 +509,12 @@ if interfacial
     scP(1) = 1/(eps_first/h(1) + interface.layer.K);
 end
 
+% insulator nodes hold no species: c = 0 (w = ln c0), rows kept as Dirichlet
+% rows (a contact node keeps its contact values below)
+if hasInsulator
+    Fs(:, insulator.nodes) = wv(:, insulator.nodes) - log(c0);
+    scS(:, insulator.nodes) = 1;
+end
 %% Dirichlet rows
 Fs(dirL, 1) = wv(dirL, 1) - log(surfaceConcentrationsLeft(dirL) + c0);
 scS(dirL, 1) = 1;
@@ -935,6 +952,10 @@ end
 
 % remove rows that are Dirichlet, then add their identity entries
 isDir = false(N, 1);
+if hasInsulator
+    insulatorRows = (1 + (1:Ns)') + nv*(find(insulator.nodes) - 1);
+    isDir(insulatorRows(:)) = true;
+end
 isDir(1) = ~(isEFFree || interfacial);
 isDir(1 + find(dirL)) = true;
 if hasRight

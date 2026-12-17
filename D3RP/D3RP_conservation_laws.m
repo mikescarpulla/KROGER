@@ -61,6 +61,10 @@ if ~mesh.symmetric
     active(:, J) = ~any(inLaw & repmat(bcR.type(:)' ~= 0, nLaws, 1), 2);
 end
 active(isGlobal, :) = false;
+if isfield(model, 'insulator') && ~isempty(model.insulator)
+    % an insulator node holds no species (its rows hold c = 0)
+    active(:, model.insulator.nodes) = false;
+end
 names = cell(1, nLaws);
 for k = 1:nLaws
     species = find(weights(k, :));

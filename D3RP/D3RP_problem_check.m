@@ -288,18 +288,19 @@ end
 
 
 function report = local_check_contacts(conditions, report)
-bandGap = NaN;
+materialGap = NaN;
 if D3RP_problem_check_present(conditions, 'T_anneal')
     try
         bands = kinetic_band_params(conditions.T_anneal(1), conditions);
-        bandGap = bands.Eg;
+        materialGap = bands.Eg;
     catch
-        bandGap = NaN;
+        materialGap = NaN;
     end
 end
 sides = {'left', 'right'};
 for s = 1:2
     side = sides{s};
+    bandGap = local_contact_band_gap(conditions, side, materialGap);
     if ~strcmp(D3RP_problem_check_reference(conditions, side), 'Ec')
         continue
     end
@@ -312,6 +313,33 @@ for s = 1:2
         report.errors{end+1} = sprintf('the Schottky barrier of the %s contact, EFs_%s_eV = %g eV, is outside 0 .. E_g (%.3f eV at T_anneal): give E_c - E_F at the contact', side, side, barrier, bandGap);
     end
 end
+end
+
+
+function bandGap = local_contact_band_gap(conditions, side, materialGap)
+% Band gap at the contact of side: the material gap, or with layer bands
+% (conditions.layers band_gap_eV) the gap of the layer at that face, shifted
+% by the temperature dependence of the material gap.
+bandGap = materialGap;
+if ~isfinite(materialGap)
+    return
+end
+try
+    inputs = D3RP_layer_band_inputs(conditions);
+catch
+    % the layers are wrong: the run reports why
+    bandGap = NaN;
+    return
+end
+if isempty(inputs)
+    return
+end
+if strcmp(side, 'left')
+    faceGap = inputs.band_gap_eV(1, 1);
+else
+    faceGap = inputs.band_gap_eV(end, 2);
+end
+bandGap = materialGap + faceGap - inputs.material.band_gap_eV;
 end
 
 
