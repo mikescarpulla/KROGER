@@ -3,11 +3,11 @@ function stage_conditions = D3RP_problem_stage_conditions(conditions, stage)
 % problem's conditions plus the stage's time-dependent conditions (bias,
 % light, generation), with conditions.t_out = stage.output_times_s (times
 % from the start of the stage).  The temperature fields
-% (D3RP_temperature_ramp_fields.m) are run by D3RP_problem_run.m and left
-% out.
+% (D3RP_temperature_ramp_fields.m) and the self-heating fields
+% (D3RP_self_heating_fields.m) are run by D3RP_problem_run.m and left out.
 sections = D3RP_problem_sections();
 stage_conditions = conditions;
-notRun = [{'name', 'output_times_s', 'add_at_start'}, D3RP_temperature_ramp_fields()];
+notRun = [{'name', 'output_times_s', 'add_at_start'}, D3RP_temperature_ramp_fields(), D3RP_self_heating_fields()];
 names = fieldnames(stage);
 for k = 1:numel(names)
     field = names{k};

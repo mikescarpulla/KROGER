@@ -112,6 +112,13 @@ if ~D3RP_problem_check_present(conditions, 'T_anneal')
 elseif numel(conditions.T_anneal) ~= 1
     report.errors{end+1} = 'conditions.T_anneal of a run is one temperature (K); a temperature history goes in a stage of a problem, as T_anneal with T_anneal_times_s (D3RP_temperature_ramp_pieces.m)';
 end
+selfHeatingFields = D3RP_self_heating_fields();
+for k = 1:numel(selfHeatingFields)
+    if D3RP_problem_check_present(conditions, selfHeatingFields{k})
+        report.errors{end+1} = sprintf('%s: self-heating runs in a stage of a problem (D3RP_problem_run.m, D3RP_self_heating_setup.m), where the wafer temperature is updated between pieces of the run; a single run is at one temperature', selfHeatingFields{k});
+        break
+    end
+end
 hasLayers = ~isempty(D3RP_problem_check_layers(conditions));
 if ~hasLayers && ~D3RP_problem_check_present(conditions, 'thickness_um')
     report.errors{end+1} = 'the wafer thickness is missing: set conditions.thickness_um (um) or give conditions.layers';

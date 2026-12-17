@@ -31,7 +31,10 @@ function [results, stage_conditions, defects, rxns] = D3RP_problem_run(problem, 
 % temperature_dT_max_K; D3RP_temperature_ramp_pieces.m) runs as consecutive
 % pieces, each at one temperature, with one result per piece (saved as
 % <save_prefix>_stage<k>_part<j>.mat); a stage without the table runs at
-% T_anneal.  A run whose temperature differs from the run before it takes
+% T_anneal.  A stage with self_heating_flag 'On' (D3RP_self_heating_setup.m)
+% runs the same way as pieces whose temperature is the wafer temperature of
+% a heat balance with the heat sink (the stage's temperature), updated
+% between pieces; each piece's result holds result.self_heating.  A run whose temperature differs from the run before it takes
 % the bulk Fermi level of its own temperature at the ohmic faces
 % (run_options.keep_start_reference = false of KROGER.D3RP1D_TD).
 % Returns the results of the stages, or of the pieces of a stage with a
@@ -86,12 +89,19 @@ if isstruct(stages)
     stages = num2cell(stages);
 end
 nstages = numel(stages);
-results = {};
-stage_conditions = {};
-start = [];
+context.conditions = conditions;
+context.defects = defects;
+context.rxns = rxns;
+context.problem = problem;
+context.save_prefix = save_prefix;
+context.stage_options = stage_options;
+state.start = [];
+state.T_previous = [];
+state.loading = resume;
+state.results = {};
+state.stage_conditions = {};
 stage_start = 0;
-T_previous = [];
-loading = resume;
+T_wafer = [];
 for k = 1:nstages
     stage = stages{k};
     stage_name = sprintf('stage %d', k);
@@ -99,6 +109,12 @@ for k = 1:nstages
         stage_name = stage.name;
     end
     fprintf('\n=== Stage %d of %d: %s (from t = %g s, %g s long) ===\n', k, nstages, stage_name, stage_start, max(stage.output_times_s));
+    if D3RP_self_heating_on(stage)
+        [state, T_wafer] = local_run_self_heating(context, state, stage, stage_name, stage_start, k, T_wafer);
+        stage_start = stage_start + max(stage.output_times_s);
+        continue
+    end
+    T_wafer = [];
     hasRamp = D3RP_temperature_ramp_on(stage);
     if hasRamp
         % D3RP_temperature_ramp_pieces.m: consecutive pieces, each at one temperature
@@ -114,55 +130,152 @@ for k = 1:nstages
     end
     for j = 1:numel(runs)
         runPart = runs{j};
-        run_conditions = D3RP_problem_stage_conditions(conditions, runPart.stage);
-        if ~isempty(runPart.T_K)
-            run_conditions.T_anneal = runPart.T_K;
-            fprintf('\n--- %s: from t = %g s ---\n', runPart.name, stage_start + runPart.t_from);
+        [result, run_conditions, state, isLoaded] = local_run_piece(context, state, runPart.stage, runPart.T_K, runPart.t_from, runPart.suffix, stage_start, k, runPart.name);
+        if ~isLoaded
+            state = local_keep(context, state, result, run_conditions, runPart.suffix, k);
         end
-        file = '';
-        if ~isempty(save_prefix)
-            file = sprintf('%s_stage%d%s.mat', save_prefix, k, runPart.suffix);
-        end
-        loaded = [];
-        if loading
-            loaded = local_resumed(file, runPart.name, run_conditions, runPart.stage);
-        end
-        if ~isempty(loaded)
-            fprintf('Loaded %s (resume)\n', file);
-            results{end+1} = loaded;
-            stage_conditions{end+1} = run_conditions;
-            start = loaded;
-            T_previous = run_conditions.T_anneal;
-            continue
-        end
-        loading = false;
-        hasAdditions = isfield(runPart.stage, 'add_at_start') && ~isempty(runPart.stage.add_at_start);
-        if hasAdditions
-            if isempty(start)
-                error('D3RP_problem_run: the first stage cannot add concentrations (it starts from the initial state)')
-            end
-            start = D3RP_start_changes(start, runPart.stage.add_at_start, run_conditions, defects);
-        end
-        % a start at another temperature: the ohmic faces take the bulk Fermi
-        % level of this temperature
-        run_options_k = stage_options;
-        run_options_k.keep_start_reference = isempty(T_previous) || run_conditions.T_anneal == T_previous;
-        result = KROGER.D3RP1D_TD(run_conditions, defects, rxns, start, [], run_options_k);
-        result.stage_start_s = stage_start + runPart.t_from;
-        result.stage_name = runPart.name;
-        results{end+1} = result;
-        stage_conditions{end+1} = run_conditions;
-        hasSave = ~isempty(save_prefix);
-        if hasSave
-            D3RP_sol = result;
-            conditions_of_stage = run_conditions;
-            local_save(file, D3RP_sol, conditions_of_stage, defects, rxns, problem);
-        end
-        start = result;
-        T_previous = run_conditions.T_anneal;
     end
     stage_start = stage_start + max(stage.output_times_s);
 end
+results = state.results;
+stage_conditions = state.stage_conditions;
+end
+
+
+function [result, run_conditions, state, isLoaded] = local_run_piece(context, state, run_stage, T_K, t_from, suffix, stage_start, k, name)
+% one KROGER.D3RP1D_TD run of a stage (or of a piece of it): loaded from its
+% file when resuming, else run (not yet kept: local_keep)
+run_conditions = D3RP_problem_stage_conditions(context.conditions, run_stage);
+if ~isempty(T_K)
+    run_conditions.T_anneal = T_K;
+    fprintf('\n--- %s: from t = %g s ---\n', name, stage_start + t_from);
+end
+isLoaded = false;
+loaded = [];
+if state.loading
+    loaded = local_resumed(local_file(context, k, suffix), name, run_conditions, run_stage);
+end
+if ~isempty(loaded)
+    fprintf('Loaded %s (resume)\n', local_file(context, k, suffix));
+    state.results{end+1} = loaded;
+    state.stage_conditions{end+1} = run_conditions;
+    state.start = loaded;
+    state.T_previous = run_conditions.T_anneal;
+    result = loaded;
+    isLoaded = true;
+    return
+end
+state.loading = false;
+% the start of this run: the last result, with the additions of the stage
+% (a run that is done again starts from the same start)
+begin = state.start;
+hasAdditions = isfield(run_stage, 'add_at_start') && ~isempty(run_stage.add_at_start);
+if hasAdditions
+    if isempty(begin)
+        error('D3RP_problem_run: the first stage cannot add concentrations (it starts from the initial state)')
+    end
+    begin = D3RP_start_changes(begin, run_stage.add_at_start, run_conditions, context.defects);
+end
+% a start at another temperature: the ohmic faces take the bulk Fermi
+% level of this temperature
+run_options_k = context.stage_options;
+run_options_k.keep_start_reference = isempty(state.T_previous) || run_conditions.T_anneal == state.T_previous;
+result = KROGER.D3RP1D_TD(run_conditions, context.defects, context.rxns, begin, [], run_options_k);
+result.stage_start_s = stage_start + t_from;
+result.stage_name = name;
+end
+
+
+function state = local_keep(context, state, result, run_conditions, suffix, k)
+% keep (and save) a run that was not loaded; the next run starts from it
+state.results{end+1} = result;
+state.stage_conditions{end+1} = run_conditions;
+hasSave = ~isempty(context.save_prefix);
+if hasSave
+    D3RP_sol = result;
+    local_save(local_file(context, k, suffix), D3RP_sol, run_conditions, context.defects, context.rxns, context.problem);
+end
+state.start = result;
+state.T_previous = run_conditions.T_anneal;
+end
+
+
+function file = local_file(context, k, suffix)
+% the file of a stage (or of a piece of it), '' without save_prefix
+file = '';
+if ~isempty(context.save_prefix)
+    file = sprintf('%s_stage%d%s.mat', context.save_prefix, k, suffix);
+end
+end
+
+
+function [state, T_wafer] = local_run_self_heating(context, state, stage, stage_name, stage_start, k, T_wafer)
+% a stage with self-heating (D3RP_self_heating_setup.m): adaptive pieces,
+% each at one temperature, with the wafer temperature from the heat balance
+% between them.  Returns the wafer temperature at the end of the stage.
+if D3RP_temperature_ramp_on(stage)
+    table = D3RP_temperature_ramp_table(stage);
+    sink_times = table.times;
+    sink_T = table.T;
+else
+    sink_times = 0;
+    sink_T = double(context.conditions.T_anneal);
+end
+heat = D3RP_self_heating_setup(stage, sink_times, sink_T, T_wafer);
+fprintf('Self-heating: R_th %g K/W, C %g J/K, wafer from %.2f K, pieces of about %g K\n', heat.R, heat.C, heat.T, heat.dT_max);
+fields = D3RP_self_heating_fields();
+j = 0;
+while heat.t < heat.duration*(1 - 1e-12)
+    piece_length = D3RP_self_heating_next_length(heat);
+    for halving = 0:heat.max_halvings
+        t_from = heat.t;
+        t_to = min(heat.t + piece_length, heat.duration);
+        if heat.duration - t_to < 1e-9*heat.duration
+            t_to = heat.duration;
+        end
+        T_predicted = D3RP_self_heating_advance(heat, t_to - t_from, heat.electrical_power);
+        T_run = 0.5*(heat.T + T_predicted);
+        piece = struct('t_from', t_from, 't_to', t_to, 'T_K', T_run);
+        pieceName = sprintf('%s (T %.2f K)', stage_name, T_run);
+        piece_stage = D3RP_temperature_ramp_window(stage, piece, j == 0, pieceName);
+        for m = 1:numel(fields)
+            if isfield(piece_stage, fields{m})
+                piece_stage = rmfield(piece_stage, fields{m});
+            end
+        end
+        suffix = sprintf('_part%d', j + 1);
+        [result, run_conditions, state, isLoaded] = local_run_piece(context, state, piece_stage, T_run, t_from, suffix, stage_start, k, pieceName);
+        if isLoaded && isfield(result, 'self_heating')
+            % loaded (resume): its own record
+            record = result.self_heating;
+            break
+        end
+        power = D3RP_self_heating_power(result, run_conditions);
+        [T_end, other, sink] = D3RP_self_heating_advance(heat, t_to - t_from, power);
+        isRedo = abs(T_end - heat.T) > heat.redo_factor*heat.dT_max && halving < heat.max_halvings;
+        if ~isRedo
+            result.self_heating = struct('t_from_s', t_from, 't_to_s', t_to, 'T_run_K', T_run, 'T_start_K', heat.T, 'T_end_K', T_end, 'electrical_power_W', power, 'other_power_W', other, 'sink_T_K', sink);
+            if isLoaded
+                state.results{end} = result;
+                state.start = result;
+            else
+                state = local_keep(context, state, result, run_conditions, suffix, k);
+            end
+            record = result.self_heating;
+            break
+        end
+        fprintf('  the wafer temperature changed by %+.2f K: the piece is run again at half the length\n', T_end - heat.T);
+        heat.electrical_power = power;
+        piece_length = 0.5*(t_to - t_from);
+    end
+    heat.T = record.T_end_K;
+    heat.electrical_power = record.electrical_power_W;
+    heat.last_length = record.t_to_s - record.t_from_s;
+    heat.t = record.t_to_s;
+    j = j + 1;
+end
+fprintf('Self-heating: %d pieces, wafer at %.2f K at the end of the stage\n', j, heat.T);
+T_wafer = heat.T;
 end
 
 

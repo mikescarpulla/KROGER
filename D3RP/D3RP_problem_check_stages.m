@@ -49,6 +49,7 @@ for k = 1:numStages
         stageReport = local_check_stage_solver(problem, runConditions, stageReport);
     end
     [stageReport, T_previous] = local_check_stage_temperature(stage, conditions, T_previous, stageReport);
+    stageReport.errors = [stageReport.errors, D3RP_self_heating_problems(stage)];
     for c = 1:numel(kinds)
         kind = kinds{c};
         for m = 1:numel(stageReport.(kind))
