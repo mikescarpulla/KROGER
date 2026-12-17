@@ -202,6 +202,8 @@ if floating
 end
 trapTunneling = ~isempty(trapSetups);
 fieldEnhancement = D3RP_field_enhancement_setup(model, conditions);
+% band-to-band tunneling (D3RP_band_to_band_tunneling_setup.m)
+bandToBandTunneling = D3RP_band_to_band_tunneling_setup(model, conditions);
 stepTrapTunneling = zeros(0, 3);
 % currents: per accepted step at the outer faces; per face at the output times
 stepCurrents = zeros(0, 9 + 6*Ns);
@@ -364,6 +366,9 @@ while t < t_end*(1 - 1e-12)
     end
     if ~isempty(fieldEnhancement)
         ts.field_enhancement = fieldEnhancement;
+    end
+    if ~isempty(bandToBandTunneling)
+        ts.band_to_band_tunneling = bandToBandTunneling;
     end
     if tunnelingFeedback
         ts.tunneling = cell(1, numel(barriers));

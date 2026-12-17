@@ -58,6 +58,10 @@ if ~isempty(D3RP_field_enhancement_setup(model, conditions))
     reason = 'field-enhanced reactions';
     return
 end
+if ~isempty(D3RP_band_to_band_tunneling_setup(model, conditions))
+    reason = 'band-to-band tunneling';
+    return
+end
 if isfield(conditions, 'surface_growth_flag') && strcmp(conditions.surface_growth_flag, 'On')
     reason = 'surface growth';
     return

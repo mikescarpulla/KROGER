@@ -77,6 +77,11 @@ function [F, Jm, aux] = D3RP_assemble(y, model, conditions, mesh, bcL, bcR, ts, 
 % Poole-Frenkel lowering (conditions.trap_poole_frenkel_reactions): the
 % emission (backward) rate also times exp(dE/kT), dE = sqrt(q|F|/(pi eps0
 % eps_r)), and Gamma at the lowered depth when the reaction has both.
+% Band-to-band tunneling (ts.band_to_band_tunneling,
+% conditions.band_to_band_tunneling_*, D3RP_band_to_band_tunneling_setup.m):
+% the local Hurkx rate U = A|F|^sigma exp(-F0/|F|)(np - ni^2)/((n + ni)(p + ni))
+% removes (or, negative, makes) band electron-hole pairs at each node, with
+% the derivatives through n, p and the field at the node.
 %
 % Free surface Fermi level (conditions.EFs_ref = 'equilibrium', bcL.EF_free,
 % symmetric half wafer): phi_1 is the unknown surface Fermi level, EFs =
@@ -253,6 +258,17 @@ if ~isempty(band_shift)
     Rp = rx.S*rate;
     gross = rx.Sabs*(Ef + Eb);
 end
+% band-to-band tunneling (ts.band_to_band_tunneling,
+% D3RP_band_to_band_tunneling_setup.m): net recombination U of the band
+% electron and hole at each node, with ni^2 = E_b/k_f of their band_to_band
+% reaction (k_f with its degeneracy correction)
+hasBandToBandTunneling = isfield(ts, 'band_to_band_tunneling') && ~isempty(ts.band_to_band_tunneling);
+if hasBandToBandTunneling
+    btbt = ts.band_to_band_tunneling;
+    lnKf = rx.lkf(btbt.reaction) - rx.Cb(btbt.reaction, :)*del(icar, :);
+    btbtNi2 = Eb(btbt.reaction, :).*exp(-lnKf);
+    [btbtU, btbtDn, btbtDp, btbtLeft, btbtRight, btbtDleft, btbtDright] = D3RP_band_to_band_tunneling_rate(btbt, phi, mesh.x, c, btbtNi2, kT);
+end
 % field dependence of chosen capture reactions: Hurkx (both directions
 % times 1 + Gamma(F) at the node) and Poole-Frenkel (the emission also times
 % exp(dE_PF/kT))
@@ -311,6 +327,10 @@ end
 %% species residuals
 zc = zeros(Ns, 1);
 Fs = (a0*c + ts.H).*V/dt + [Flux, zc] - [zc, Flux] - Rp.*V;
+if hasBandToBandTunneling
+    Fs(btbt.electron, :) = Fs(btbt.electron, :) + btbtU.*V;
+    Fs(btbt.hole, :) = Fs(btbt.hole, :) + btbtU.*V;
+end
 % optical generation of electron-hole pairs, per control volume
 hasGeneration = isfield(ts, 'generation');
 if hasGeneration
@@ -441,6 +461,10 @@ if hasInterface
 end
 if hasGeneration
     scS(ts.generation_species, :) = scS(ts.generation_species, :) + repmat(ts.generation, 2, 1);
+end
+if hasBandToBandTunneling
+    scS(btbt.electron, :) = scS(btbt.electron, :) + abs(btbtU).*V;
+    scS(btbt.hole, :) = scS(btbt.hole, :) + abs(btbtU).*V;
 end
 if hasDefectSource
     scS = scS + ts.defect_source;
@@ -752,6 +776,16 @@ if hasEnhancement
     Jc = [Jc; neighbourColumnsLeft(:); neighbourColumnsRight(:)];
     volumeBySpecies = repmat(V, Ns, 1);
     Vv = [Vv; -dRpLeft(:).*volumeBySpecies(:); -dRpRight(:).*volumeBySpecies(:)];
+end
+% band-to-band tunneling: d U/d w of the electron and hole at the node, d U/d
+% phi at the two neighbours that set the field
+if hasBandToBandTunneling
+    for carrier = [btbt.electron, btbt.hole]
+        carrierRows = 1 + carrier + offs;
+        I = [I; carrierRows(:); carrierRows(:); carrierRows(:); carrierRows(:)];
+        Jc = [Jc; (1 + btbt.electron + offs)'; (1 + btbt.hole + offs)'; (1 + nv*(btbtLeft - 1))'; (1 + nv*(btbtRight - 1))'];
+        Vv = [Vv; (btbtDn.*dcdw(btbt.electron, :).*V)'; (btbtDp.*dcdw(btbt.hole, :).*V)'; (btbtDleft.*V)'; (btbtDright.*V)'];
+    end
 end
 % tunneling: dense block of the carrier rows and the nodes within the depth
 % (frame energies b = s (E_band - E_F(metal) - kT phi), f = s (E_F,carrier -

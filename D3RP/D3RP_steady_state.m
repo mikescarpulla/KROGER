@@ -222,6 +222,7 @@ if floating
     problem.trap_setups = D3RP_trap_tunneling_setups(model, conditions, mesh);
 end
 problem.field_enhancement = D3RP_field_enhancement_setup(model, conditions);
+problem.band_to_band_tunneling = D3RP_band_to_band_tunneling_setup(model, conditions);
 problem.barrier_EF_eV = zeros(1, numel(problem.barriers));
 for k = 1:numel(problem.barriers)
     problem.barrier_EF_eV(k) = local_metal_fermi_level(problem.barriers{k}, bcL, bcR, kT);
@@ -304,6 +305,9 @@ if ~isempty(problem.trap_setups)
 end
 if ~isempty(problem.field_enhancement)
     ts.field_enhancement = problem.field_enhancement;
+end
+if ~isempty(problem.band_to_band_tunneling)
+    ts.band_to_band_tunneling = problem.band_to_band_tunneling;
 end
 if problem.tunneling_feedback
     ts.tunneling = cell(1, numel(problem.barriers));

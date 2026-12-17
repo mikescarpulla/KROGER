@@ -113,6 +113,16 @@ Two more switches, both off by default and in both codes (MATLAB = Python to rou
 
 Checks: the analytic Jacobian matches central finite differences to 2e-8 of the row maximum in both codes; MATLAB and Python residuals and Jacobians agree to 1e-15; on the AB wafer at −2 V the exchange current is −1.1e-7 A/cm² in both codes (to 1e-12), every solution check passes, and at zero bias it decays to 1e-18 A/cm²; with both lists empty or absent every run is unchanged.
 
+### Band-to-band tunneling (D3RP1D_TD)
+
+Off by default, in both codes (MATLAB = Python to round-off; `pykroger.d3rp.band_to_band_tunneling`; `D3RP_band_to_band_tunneling_setup.m`, `D3RP_band_to_band_tunneling_rate.m`). The local model of Hurkx, Klaassen and Knuvers (IEEE Trans. Electron Devices 39, 331 (1992), https://doi.org/10.1109/16.121690) removes (or makes) band electron-hole pairs at each node at the net rate
+
+  U = A·|F|^σ·exp(−F₀/|F|)·(np − n_i²)/((n + n_i)(p + n_i))   (cm⁻³ s⁻¹, F in V/cm),
+
+with A = `band_to_band_tunneling_prefactor` (cm⁻³ s⁻¹ (V/cm)^−σ; 0 or missing: off), F₀ = `band_to_band_tunneling_field_V_cm` and σ = `band_to_band_tunneling_power` (default 2). F is the field at the node (central difference, as for the field-enhanced reactions), and n_i² = E_b/k_f of the band electron and hole's band_to_band reaction (gen.B_rad > 0 in `rxns_generate`), so it follows the local bands, the degeneracy and the temperature. The fraction is 0 in equilibrium and −1 where both carriers are below n_i, as in a depleted junction. In a wide-gap material n_i is tiny and the carriers that the tunneling makes exceed it, so the local model then cuts its own generation; it is meant for gaps where n_i is well above them.
+
+Checks: the analytic Jacobian matches central finite differences to 1e-9 of the row maximum; in a 1 eV p+/n+ junction (1e18 each side) the reverse current at −1 to −6 V is within 1–2.5 % of the depletion-approximation integral q·ε(1/N_A + 1/N_D)∫A F^σ e^(−F₀/F) dF; MATLAB and Python agree to 9e-16 V in ψ and 3e-7 in J at −5 V; equilibrium is unchanged.
+
 ### Barriers for either carrier at either contact (`conditions.schottky_barriers`)
 
 The barrier physics above (WKB leakage, the coupled tunneling, the thermionic contact and the trap exchange) is one barrier package (`D3RP_barrier_*.m`; `pykroger.d3rp.barrier`), written once for a band carrier facing a metal. `schottky_barriers` lists the barriers a run has: `'left electron'`, `'left hole'`, `'right electron'` or `'right hole'` (default `'left electron'`, so every earlier problem is unchanged; MATLAB results are bit-identical to the previous release and pyKROGER reproduces all 319 output arrays of its regression cases exactly).
@@ -265,7 +275,7 @@ General program:
 | `D3RP_site_exclusion_setup/_excess/_coupling/_surface.m` | site exclusion (lattice-gas statistics of limited site types) |
 | `D3RP_surface_EF_reference.m`, `D3RP_surface_carrier_velocity.m`, `D3RP_thermionic_emission_velocity.m` | per-face surface Fermi-level reference, carrier surface recombination velocities |
 | `D3RP_barrier_make/_list/_names/_parse_name.m`, `D3RP_barrier_frame_nodes/_frame_positions_nm/_frame_energies/_device_faces/_profile_frame.m`, `D3RP_barrier_contact_metal_fermi_level.m`, `D3RP_barrier_constant_fields/_constant_values/_carrier_constants/_tunneling_mass/_thermal_mass/_richardson_constant.m`, `D3RP_barrier_problems.m`, `D3RP_si_constants.m` | the barrier package: a band electron or hole barrier at either contact, its frame and constants, shared by the leakage, coupled tunneling, thermionic contact and trap exchange; SI constants |
-| `D3RP_schottky_leakage*.m`, `D3RP_schottky_field_emission_closed_form.m`, `D3RP_schottky_tunneling_source/_net.m`, `D3RP_trap_tunneling_setup/_setups/_terms.m`, `D3RP_field_enhancement_setup/_factor.m`, `D3RP_hurkx_gamma.m`, `D3RP_thermionic_contact_*.m` | barrier mechanisms (sections above) |
+| `D3RP_schottky_leakage*.m`, `D3RP_schottky_field_emission_closed_form.m`, `D3RP_schottky_tunneling_source/_net.m`, `D3RP_trap_tunneling_setup/_setups/_terms.m`, `D3RP_field_enhancement_setup/_factor.m`, `D3RP_hurkx_gamma.m`, `D3RP_band_to_band_tunneling_setup/_rate.m`, `D3RP_thermionic_contact_*.m` | barrier mechanisms (sections above) |
 | `D3RP_layers.m`, `D3RP_layer_nodes.m` | layered wafers: the layers of `conditions.layers`, the layer content and fixed doping of the control volumes |
 | `D3RP_band_profile.m`, `D3RP_attach_band_profile.m`, `D3RP_layer_band_*.m`, `D3RP_species_shifts.m`, `D3RP_shifted_model.m`, `D3RP_node_*.m`, `D3RP_face_permittivity.m`, `D3RP_contact_model.m`, `D3RP_profile_qe_concentrations.m` | position-dependent bands of a layered wafer |
 | `D3RP_problem_sections.m`, `D3RP_problem_from_conditions.m`, `D3RP_problem_save.m`, `D3RP_problem_load.m`, `D3RP_problem_conditions.m`, `D3RP_problem_stage_conditions.m`, `D3RP_problem_run.m` | problem definition files (plain-text JSON) |
