@@ -65,6 +65,14 @@ if isfield(model, 'insulator') && ~isempty(model.insulator)
     % an insulator node holds no species (its rows hold c = 0)
     active(:, model.insulator.nodes) = false;
 end
+hasDatabases = isfield(model, 'band_profile') && ~isempty(model.band_profile) && isfield(model.band_profile, 'species_absent');
+if hasDatabases
+    % a law whose species are all absent at a node (D3RP_layer_database_resolve.m)
+    for k = 1:nLaws
+        members = find(inLaw(k, :));
+        active(k, all(model.band_profile.species_absent(members, :), 1)) = false;
+    end
+end
 names = cell(1, nLaws);
 for k = 1:nLaws
     species = find(weights(k, :));

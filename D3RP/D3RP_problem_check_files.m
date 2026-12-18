@@ -52,6 +52,30 @@ for f = 1:numel(fileFields)
         report.errors{end+1} = sprintf('%s %s does not exist (looked for %s)', field, file, path);
     end
 end
+% the databases that layers name (D3RP_layer_database_resolve.m)
+hasLayers = isfield(problem, 'layers') && ~isempty(problem.layers);
+if hasLayers && ~any(strcmp(in_memory, 'defects_file'))
+    layer_conditions.layers = problem.layers;
+    layer_files = cell(1, 2);
+    [layer_files{1}, layer_files{2}] = D3RP_layer_database_names(layer_conditions);
+    layer_fields = {'defect_database', 'reaction_database'};
+    for k = 1:numel(layer_files{1})
+        for f = 1:2
+            file = layer_files{f}{k};
+            if isempty(file)
+                continue
+            end
+            path = file;
+            isAbsolute = ~isempty(regexp(file, '^([A-Za-z]:[\\/]|[\\/])', 'once'));
+            if ~isAbsolute
+                path = fullfile(folder, file);
+            end
+            if exist(path, 'file') ~= 2
+                report.errors{end+1} = sprintf('layer %d: %s %s does not exist (looked for %s)', k, layer_fields{f}, file, path);
+            end
+        end
+    end
+end
 hasMaterialFiles = isfield(problem, 'material_files') && isstruct(problem.material_files);
 if hasMaterialFiles && ~any(strcmp(in_memory, 'material_files'))
     keys = fieldnames(problem.material_files);

@@ -9,7 +9,8 @@ function rows = D3RP_solution_check(D3RP_sol, conditions, defects, rxns, precips
 if nargin < 5
     precips = [];
 end
-setup = D3RP_build_model(conditions, defects, rxns, precips);
+[defects, rxns, layer_databases] = D3RP_layer_database_resolve(conditions, defects, rxns);
+setup = D3RP_build_model(conditions, defects, rxns, precips, layer_databases);
 model = setup.model;
 E_ref = D3RP_sol.E_ref;
 EF_left = E_ref;

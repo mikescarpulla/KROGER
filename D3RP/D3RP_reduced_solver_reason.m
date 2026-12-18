@@ -66,6 +66,10 @@ if isfield(model, 'insulator') && ~isempty(model.insulator)
     reason = 'insulator layer';
     return
 end
+if isfield(model, 'layer_species') && ~isempty(model.layer_species)
+    reason = 'layer databases';
+    return
+end
 if isfield(conditions, 'surface_growth_flag') && strcmp(conditions.surface_growth_flag, 'On')
     reason = 'surface growth';
     return

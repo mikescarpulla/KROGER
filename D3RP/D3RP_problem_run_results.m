@@ -10,6 +10,9 @@ function results = D3RP_problem_run_results(problem, folder, save_file, run_opti
 %                      D3RP_material_conditions.m; {} without them)
 %   defect_database    the defect database (as defects_db_load.m reads it)
 %   reaction_database  the reaction database (before rxns_load.m)
+%                      (with layers that name their own databases, both
+%                      hold the set of every database the layers use,
+%                      D3RP_problem_databases.m)
 %   runs               one entry per run (stage, or piece of a stage with a
 %                      temperature table or self-heating): result (the
 %                      KROGER.D3RP1D_TD result) and conditions (the
@@ -55,12 +58,15 @@ if isfield(run_options, 'materials')
     materials = run_options.materials;
 end
 materials = D3RP_problem_materials(problem, folder, materials);
-if ~isfield(run_options, 'defects') || isempty(run_options.defects)
-    run_options.defects = defects_db_load(local_path(problem.defects_file, folder));
+if ~isfield(run_options, 'defects')
+    run_options.defects = [];
 end
-if ~isfield(run_options, 'rxns') || isempty(run_options.rxns)
-    run_options.rxns = local_raw_rxns(local_path(problem.rxns_file, folder));
+if ~isfield(run_options, 'rxns')
+    run_options.rxns = [];
 end
+% the databases (with layers that name their own, one set of every database
+% the layers use, D3RP_problem_databases.m)
+[run_options.defects, run_options.rxns] = D3RP_problem_databases(problem, folder, run_options.defects, run_options.rxns, materials);
 run_options.materials = materials;
 results.format = 'KROGER D3RP results 1';
 results.description = description;
@@ -83,23 +89,3 @@ if ~isempty(save_file)
 end
 end
 
-
-function rxns = local_raw_rxns(path)
-% the reaction database of a file, before rxns_load.m
-[~, ~, extension] = fileparts(path);
-if strcmpi(extension, '.json')
-    S = kroger_json_read(path);
-else
-    S = load(path);
-end
-rxns = S.rxns;
-end
-
-
-function path = local_path(file, folder)
-isAbsolute = ~isempty(regexp(file, '^([A-Za-z]:[\\/]|[\\/])', 'once'));
-path = file;
-if ~isAbsolute
-    path = fullfile(folder, file);
-end
-end

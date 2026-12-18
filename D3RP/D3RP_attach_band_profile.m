@@ -17,6 +17,9 @@ what = 'position-dependent bands (conditions.layers band fields) do';
 if isempty(D3RP_layer_band_inputs(conditions))
     what = 'the image potential (image_potential_flag) does';
 end
+if isfield(model, 'layer_species') && ~isempty(model.layer_species)
+    what = 'layer databases (conditions.layers defect_database, reaction_database) do';
+end
 unsupported = {};
 if isfield(model, 'precips_index')
     unsupported{end + 1} = 'precipitates';

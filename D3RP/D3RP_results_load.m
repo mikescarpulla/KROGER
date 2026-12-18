@@ -13,4 +13,25 @@ end
 if isstruct(results.runs)
     results.runs = num2cell(results.runs);
 end
+results.defect_database = local_database_set(results.defect_database);
+results.reaction_database = local_database_set(results.reaction_database);
+end
+
+
+function value = local_database_set(value)
+% a set of layer databases (D3RP_layer_database_set.m) with cell arrays
+if ~D3RP_is_layer_database_set(value)
+    return
+end
+fields = {'defect_names', 'defect_databases', 'reaction_names', 'reaction_databases'};
+for k = 1:numel(fields)
+    entries = value.(fields{k});
+    if isstruct(entries)
+        entries = num2cell(entries);
+    end
+    if ischar(entries)
+        entries = {entries};
+    end
+    value.(fields{k}) = reshape(entries, 1, []);
+end
 end

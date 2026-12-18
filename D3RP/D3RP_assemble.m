@@ -196,13 +196,29 @@ if ~isempty(band_shift)
 end
 [Bp, dBp] = kinetic_bernoulli(xarg);
 [Bm, dBm] = kinetic_bernoulli(-xarg);
-Dh = model.D_depth*(1./h);
+% layer databases (D3RP_layer_database_resolve.m): each layer's diffusion
+% coefficients, the species it does not have and the reactions it lists
+database = [];
+if isfield(model, 'band_profile') && ~isempty(model.band_profile) && isfield(model.band_profile, 'species_absent')
+    database = model.band_profile;
+end
+hasDatabases = ~isempty(database);
+if hasDatabases
+    D_face = D3RP_layer_database_face_diffusion(database.D_depth_node);
+    Dh = D_face.*repmat(1./h, Ns, 1);
+else
+    Dh = model.D_depth*(1./h);
+end
 med = model.med;
 hasMed = med.n > 0;
 if hasMed
     am = med.A*c;
     amf = 0.5*(am(:, 1:J-1) + am(:, 2:J));
-    Dh(med.sp, :) = (model.D_depth(med.sp)*(1./h)).*amf;
+    if hasDatabases
+        Dh(med.sp, :) = (D_face(med.sp, :).*repmat(1./h, numel(med.sp), 1)).*amf;
+    else
+        Dh(med.sp, :) = (model.D_depth(med.sp)*(1./h)).*amf;
+    end
 end
 % velocity saturation of the carriers (D3RP_velocity_saturation_inputs.m):
 % the face diffusivity times mu(E)/mu0 with E the field at the face
@@ -252,6 +268,11 @@ hasInsulator = ~isempty(insulator);
 if hasInsulator
     Dh(:, insulator.faces) = 0;
 end
+if hasDatabases
+    % no species crosses a face that touches a node where it is absent
+    absentFace = database.species_absent(:, 1:J-1) | database.species_absent(:, 2:J);
+    Dh(absentFace) = 0;
+end
 cL = c(:, 1:J-1);
 cR = c(:, 2:J);
 Flux = Dh.*(Bp.*cL - Bm.*cR);
@@ -265,6 +286,11 @@ if ~isempty(band_shift)
     % the backward (emission, generation) rates follow the local bands,
     % ln E_b + sum_i S_ir*s_i, so that detailed balance holds at every node
     Eb = Eb.*exp(rx.S'*band_shift);
+    if hasDatabases
+        % each reaction only where its layer's database lists it
+        Ef = Ef.*database.rxn_active;
+        Eb = Eb.*database.rxn_active;
+    end
     rate = Ef - Eb;
     Rp = rx.S*rate;
     gross = rx.Sabs*(Ef + Eb);
@@ -534,6 +560,11 @@ if hasRight
     scS(dirR, J) = 1;
     Fp(J) = phi(J) - bcR.phi + vR;
     scP(J) = 1;
+end
+if hasDatabases
+    % a species is held at c = 0 where its layer's database does not have it
+    Fs(database.species_absent) = wv(database.species_absent) - log(c0);
+    scS(database.species_absent) = 1;
 end
 noScale = isfield(ts, 'noscale');
 if noScale
@@ -958,6 +989,10 @@ if hasInsulator
 end
 isDir(1) = ~(isEFFree || interfacial);
 isDir(1 + find(dirL)) = true;
+if hasDatabases
+    [absentSpecies, absentNodes] = find(database.species_absent);
+    isDir(1 + absentSpecies + nv*(absentNodes - 1)) = true;
+end
 if hasRight
     isDir(1 + nv*(J-1)) = true;
     isDir(1 + find(dirR) + nv*(J-1)) = true;
@@ -983,6 +1018,9 @@ end
 if isEFFree || interfacial || dipolar
     % the Dirichlet values depend on the surface Fermi level (phi_1)
     surfaceSpecies = find(dirL);
+    if hasDatabases
+        surfaceSpecies = find(dirL(:) & ~database.species_absent(:, 1));
+    end
     I = [I; 1 + surfaceSpecies];
     Jc = [Jc; ones(numel(surfaceSpecies), 1)];
     Vv = [Vv; -dlncSurfaceDphi(surfaceSpecies)];

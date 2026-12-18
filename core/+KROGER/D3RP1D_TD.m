@@ -97,6 +97,8 @@ end
 if nargin < 6 || isempty(run_options)
     run_options = struct();
 end
+% layers that name their own databases (D3RP_layer_database_resolve.m)
+[defects, rxns, layer_databases] = D3RP_layer_database_resolve(conditions, defects, rxns);
 checksProblem = ~isfield(run_options, 'check_problem') || run_options.check_problem;
 if checksProblem
     report = D3RP_problem_check(conditions, defects, rxns, 'D3RP1D_TD', start);
@@ -111,7 +113,7 @@ drives = struct('bias', bias, 'light', [], 'vR0', 0);
 if D3RP_has_light(conditions)
     drives.light = D3RP_light_settings(conditions);
 end
-setup = D3RP_build_model(conditions, defects, rxns, precips);
+setup = D3RP_build_model(conditions, defects, rxns, precips, layer_databases);
 model = setup.model;
 kT = conditions.kB*conditions.T_anneal;
 % bulk Fermi level at each face (an ohmic face is held at it): that of the

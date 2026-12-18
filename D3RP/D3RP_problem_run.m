@@ -101,7 +101,10 @@ D3RP_problem_check_decide(D3RP_problem_check_files(problem, folder, [], in_memor
 materials = D3RP_problem_materials(problem, folder, memory.materials);
 [conditions, defects, rxns] = D3RP_problem_conditions(problem, folder, materials, memory.defects, memory.rxns);
 D3RP_problem_check_decide(D3RP_problem_check_materials(conditions, materials), 'D3RP_problem_run', run_options);
-D3RP_problem_check_decide(D3RP_problem_check_stages(problem, conditions, defects, rxns), 'D3RP_problem_run', run_options);
+% the union databases of layers that name their own (D3RP_layer_database_resolve.m),
+% for the checks of the stages and the start changes; the runs get the set
+[checked_defects, checked_rxns] = D3RP_layer_database_resolve(conditions, defects, rxns);
+D3RP_problem_check_decide(D3RP_problem_check_stages(problem, conditions, checked_defects, checked_rxns), 'D3RP_problem_run', run_options);
 stage_options = run_options;
 stage_options.check_problem = false;
 remove = intersect(fieldnames(stage_options), [{'resume'}, memory_fields]);
@@ -114,6 +117,7 @@ nstages = numel(stages);
 context.conditions = conditions;
 context.defects = defects;
 context.rxns = rxns;
+context.checked_defects = checked_defects;
 context.problem = problem;
 context.materials = materials;
 context.materials_used = D3RP_materials_used(conditions, materials);
@@ -199,7 +203,7 @@ if hasAdditions
     if isempty(begin)
         error('D3RP_problem_run: the first stage cannot add concentrations (it starts from the initial state)')
     end
-    begin = D3RP_start_changes(begin, run_stage.add_at_start, run_conditions, context.defects);
+    begin = D3RP_start_changes(begin, run_stage.add_at_start, run_conditions, context.checked_defects);
 end
 % a start at another temperature: the ohmic faces take the bulk Fermi
 % level of this temperature

@@ -1,4 +1,4 @@
-function setup = D3RP_build_model(conditions, defects, rxns, precips)
+function setup = D3RP_build_model(conditions, defects, rxns, precips, layer_databases)
 % Steps 1-2 of KROGER.D3RP1D (shared with KROGER.D3RP1D_TD): the model at
 % conditions.T_anneal, with the species of conditions.frozen_species_names
 % and conditions.frozen_processes.species held in place (no transport), every
@@ -8,7 +8,13 @@ function setup = D3RP_build_model(conditions, defects, rxns, precips)
 % Returns a struct with model, cbulk (with the precipitate cells), E_ref,
 % c_bulk_T_init, z0 (initial cells), has_precips and, for a layered wafer
 % (conditions.layers), layer_bulk (c and EF of every layer's bulk state,
-% D3RP_initial_bulk.m; [] otherwise).
+% D3RP_initial_bulk.m; [] otherwise).  layer_databases (optional): what each
+% layer uses when the layers name their own databases
+% (D3RP_layer_database_resolve.m; defects and rxns are then the union
+% databases).
+if nargin < 5
+    layer_databases = [];
+end
 D3RP_material_check_resolved(conditions)
 T = conditions.T_anneal;
 isAnisotropic = isfield(conditions, 'diffusion_anisotropy_flag') && strcmp(conditions.diffusion_anisotropy_flag, 'On');
@@ -52,6 +58,10 @@ fprintf('KROGER.D3RP1D model at %.1f K: %d species, %d reactions (rxns database:
 if rc.frozen_by_process > 0
     fprintf('  %d reactions frozen by conditions.frozen_processes\n', rc.frozen_by_process);
 end
+if ~isempty(layer_databases)
+    model.layer_species = D3RP_layer_database_species(model, conditions, layer_databases, T);
+    fprintf('Layer databases: %s (defects), %s (reactions)\n', strjoin(local_labels(layer_databases.defect_names), ', '), strjoin(local_labels(layer_databases.rxns_names), ', '));
+end
 D3RP_report_diffusion(model, defects, conditions, T);
 siteExclusion = D3RP_site_exclusion_setup(model, conditions, defects);
 hasSiteExclusion = ~isempty(siteExclusion);
@@ -64,7 +74,7 @@ if hasSiteExclusion
     fprintf('Site exclusion on site%s: %s\n', limited, strjoin(model.names(siteExclusion.species), ', '));
 end
 
-[cbulk, E_ref, c_init_T_init, layer_bulk] = D3RP_initial_bulk(model, conditions, defects, rxns, T, conditions.init_mode);
+[cbulk, E_ref, c_init_T_init, layer_bulk] = D3RP_initial_bulk(model, conditions, defects, rxns, T, conditions.init_mode, layer_databases);
 hasLayers = ~isempty(layer_bulk);
 if hasLayers
     layers = D3RP_layers(conditions);
@@ -105,4 +115,15 @@ setup.c_bulk_T_init = c_init_T_init;
 setup.z0 = z0;
 setup.has_precips = hasPrecips;
 setup.layer_bulk = layer_bulk;
+end
+
+
+function labels = local_labels(names)
+% the database names of the layers, '(problem)' for the problem's database
+labels = names;
+for k = 1:numel(labels)
+    if isempty(labels{k})
+        labels{k} = '(problem)';
+    end
+end
 end

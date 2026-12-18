@@ -12,5 +12,11 @@ j = 1;
 if strcmp(side, 'right')
     j = numel(profile.dEc);
 end
-out = D3RP_shifted_model(model, conditions, profile.dEc(j), profile.dEv(j), profile.lnNc_ratio(j), profile.lnNv_ratio(j));
+database_g = [];
+database_lnN = [];
+if isfield(profile, 'database_shift_g')
+    database_g = profile.database_shift_g(:, j);
+    database_lnN = profile.database_shift_lnN(:, j);
+end
+out = D3RP_shifted_model(model, conditions, profile.dEc(j), profile.dEv(j), profile.lnNc_ratio(j), profile.lnNv_ratio(j), database_g, database_lnN);
 end

@@ -16,7 +16,56 @@ function profile = D3RP_band_profile(model, conditions, mesh)
 % potential (conditions.image_potential_flag, D3RP_image_potential_shift.m)
 % the profile exists also without layer bands (flat bands), image_g
 % (Ns x J, eV) holds the image energies and shift_g includes them.
+% Layer databases (D3RP_layer_database_resolve.m): the profile always
+% exists and holds species_absent (Ns x J), database_shift_g and
+% database_shift_lnN (Ns x J, included in shift_g and shift_lnN),
+% D_depth_node (Ns x J) and rxn_active (R x J).
 % Python twin: pyKROGER/src/pykroger/d3rp/layer_bands.py (band_profile).
+profile = local_layer_band_profile(model, conditions, mesh);
+hasDatabases = isfield(model, 'layer_species') && ~isempty(model.layer_species);
+if ~hasDatabases
+    return
+end
+layer_info = D3RP_layers(conditions);
+x = mesh.x(:)';
+J = numel(x);
+if isempty(profile)
+    profile.dEc = zeros(1, J);
+    profile.dEv = zeros(1, J);
+    profile.lnNc_ratio = zeros(1, J);
+    profile.lnNv_ratio = zeros(1, J);
+    profile.eps_r_node = double(conditions.eps_r)*ones(1, J);
+    profile.eps_r_face = double(conditions.eps_r)*ones(1, J - 1);
+    profile.shift_g = zeros(model.Ns, J);
+    profile.shift_lnN = zeros(model.Ns, J);
+    profile.interface_faces = zeros(1, 0);
+    profile.symmetric = isfield(mesh, 'symmetric') && mesh.symmetric;
+end
+% the layer of each node (the node on an interface belongs to the front layer)
+interfaces = layer_info.interfaces_cm;
+tolerance = 1e-9*interfaces(end);
+node_layer = zeros(1, J);
+for j = 1:J
+    k = find(x(j) <= interfaces(2:end) + tolerance, 1);
+    if isempty(k)
+        k = layer_info.count;
+    end
+    node_layer(j) = k;
+end
+profile.node_layer = node_layer;
+values = D3RP_layer_database_node_values(model, node_layer);
+profile.species_absent = values.species_absent;
+profile.database_shift_g = values.shift_g;
+profile.database_shift_lnN = values.shift_lnN;
+profile.shift_g = profile.shift_g + values.shift_g;
+profile.shift_lnN = profile.shift_lnN + values.shift_lnN;
+profile.D_depth_node = values.D_depth;
+profile.rxn_active = values.rxn_active;
+end
+
+
+function profile = local_layer_band_profile(model, conditions, mesh)
+% the bands of the layers and the image potential ([] without either)
 profile = [];
 inputs = D3RP_layer_band_inputs(conditions);
 symmetric = isfield(mesh, 'symmetric') && mesh.symmetric;

@@ -1,4 +1,4 @@
-function [cbulk, E_ref, c_T_init, layer_bulk] = D3RP_initial_bulk(model, conditions, defects, rxns, T, init_mode)
+function [cbulk, E_ref, c_T_init, layer_bulk] = D3RP_initial_bulk(model, conditions, defects, rxns, T, init_mode, layer_databases)
 % Bulk (0D) state of the material at temperature T, for the model built at
 % the same T:
 %   'equilibrium' : full equilibrium at T with the ambient conditions.ambient_init
@@ -21,6 +21,13 @@ function [cbulk, E_ref, c_T_init, layer_bulk] = D3RP_initial_bulk(model, conditi
 % for 'fullquench' the equilibrium concentrations at T_init (else []), and
 % layer_bulk (layered wafer, else []): c (Ns x n) and EF (1 x n) of every
 % layer.
+% layer_databases (optional, D3RP_layer_database_resolve.m, when the layers
+% name their own databases): each layer's bulk state is computed with its
+% own databases and its species are placed in the model's list (zero for
+% the species its database does not have).
+if nargin < 7
+    layer_databases = [];
+end
 fixed_el = zeros(1, 0);
 fixed_tot = zeros(1, 0);
 for k = 1:numel(conditions.fixed_element_names)
@@ -44,8 +51,12 @@ layer_bulk.c = zeros(model.Ns, n);
 layer_bulk.EF = zeros(1, n);
 for k = 1:n
     % the layer's own bands, with position-dependent bands (D3RP_layer_band_model.m)
-    layer_model = D3RP_layer_band_model(model, conditions, k);
-    [c, EF, cInit] = local_bulk_state(layer_model, conditions, defects, rxns, T, init_mode, fixed_el, layers.fixed_element_concs(:, k)', layers.net_doping(k));
+    if isempty(layer_databases)
+        layer_model = D3RP_layer_band_model(model, conditions, k);
+        [c, EF, cInit] = local_bulk_state(layer_model, conditions, defects, rxns, T, init_mode, fixed_el, layers.fixed_element_concs(:, k)', layers.net_doping(k));
+    else
+        [c, EF, cInit] = local_layer_database_bulk_state(model, conditions, layer_databases, k, T, init_mode, fixed_el, layers);
+    end
     layer_bulk.c(:, k) = c;
     layer_bulk.EF(k) = EF;
     isReference = k == layers.reference;
@@ -54,6 +65,51 @@ for k = 1:n
         E_ref = EF;
         c_T_init = cInit;
     end
+end
+end
+
+
+function [c, EF, c_init] = local_layer_database_bulk_state(model, conditions, layer_databases, k, T, init_mode, fixed_el, layers)
+% the bulk state of layer k computed with its own databases, in the species
+% order of the model
+name = layer_databases.defect_names{k};
+database = layer_databases.databases{find(strcmp(layer_databases.database_names, name), 1)};
+pair = 0;
+for p = 1:numel(layer_databases.own_rxns)
+    isPair = strcmp(layer_databases.own_rxns(p).defect_name, name) && strcmp(layer_databases.own_rxns(p).reaction_name, layer_databases.rxns_names{k});
+    if isPair
+        pair = p;
+    end
+end
+own_rxns = layer_databases.own_rxns(pair).rxns;
+species_conditions = D3RP_layer_database_species_conditions(conditions, database);
+own_model = kinetic_network(database, species_conditions, T, own_rxns);
+% an element that no species of this database holds is absent from the layer
+totals = layers.fixed_element_concs(:, k)';
+used = [];
+for i = 1:numel(own_model.names)
+    row = find(strcmp(database.cs_names, own_model.names{i}), 1);
+    if ~isempty(row)
+        used(end + 1) = row;
+    end
+end
+for m = 1:numel(fixed_el)
+    if ~any(database.cs_dm(used, fixed_el(m)) ~= 0)
+        totals(m) = 0;
+    end
+end
+layer_model = D3RP_layer_band_model(own_model, conditions, k);
+[c_own, EF, c_init_own] = local_bulk_state(layer_model, species_conditions, database, own_rxns, T, init_mode, fixed_el, totals, layers.net_doping(k));
+rows = zeros(numel(own_model.names), 1);
+for i = 1:numel(own_model.names)
+    rows(i) = find(strcmp(model.names, own_model.names{i}), 1);
+end
+c = zeros(model.Ns, 1);
+c(rows) = c_own;
+c_init = [];
+if ~isempty(c_init_own)
+    c_init = zeros(model.Ns, 1);
+    c_init(rows) = c_init_own;
 end
 end
 

@@ -55,12 +55,14 @@ end
 if nargin < 5 || isempty(run_options)
     run_options = struct();
 end
+% layers that name their own databases (D3RP_layer_database_resolve.m)
+[defects, rxns, layer_databases] = D3RP_layer_database_resolve(conditions, defects, rxns);
 checksProblem = ~isfield(run_options, 'check_problem') || run_options.check_problem;
 if checksProblem
     report = D3RP_problem_check(conditions, defects, rxns, 'D3RP1D');
     D3RP_problem_check_decide(report, 'D3RP1D', run_options);
 end
-setup = D3RP_build_model(conditions, defects, rxns, precips);
+setup = D3RP_build_model(conditions, defects, rxns, precips, layer_databases);
 model = setup.model;
 T = conditions.T_anneal;
 

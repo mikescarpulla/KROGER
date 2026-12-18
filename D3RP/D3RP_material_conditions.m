@@ -50,6 +50,9 @@ if isResolved
         source{k} = rmfield(source{k}, present);
     end
     out = rmfield(out, 'layer_materials_T_K');
+    if isfield(out, 'layer_material_databases')
+        out = rmfield(out, 'layer_material_databases');
+    end
 end
 n = numel(source);
 layer_names = cell(1, n);
@@ -180,5 +183,15 @@ for k = 1:n
     source{k} = orderfields(source{k}, all_fields);
 end
 out.layers = [source{:}];
+% the databases the materials name, for the layers that name none themselves
+% (D3RP_layer_database_names.m)
+database_names = D3RP_material_database_names(source, materials);
+namesAny = false;
+for k = 1:numel(database_names)
+    namesAny = namesAny || any(~cellfun(@isempty, database_names{k}));
+end
+if namesAny
+    out.layer_material_databases = database_names;
+end
 out.layer_materials_T_K = T;
 end
