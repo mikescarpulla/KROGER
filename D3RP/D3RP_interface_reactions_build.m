@@ -28,11 +28,15 @@ function faces = D3RP_interface_reactions_build(conditions, model, mesh, bcL, bc
 %     dipole_separation_nm,   a dipole sheet species: charge separation d
 %     dipole_charge_e,        (nm), the charge q of its two ends (e, default
 %     dipole_eps_r            1) and the relative permittivity across it
-%                             (default conditions.eps_r); left contact only.
-%                             The potential at the contact steps by
-%                             sum q e n d/(eps0 eps_r); d > 0 (positive end
-%                             toward the semiconductor) lowers the electron
-%                             barrier by that step
+%                             (default conditions.eps_r), at either face.
+%                             The potential steps across the face by
+%                             sum q e n d/(eps0 eps_r), higher on the side
+%                             of the positive ends; d > 0 puts the positive
+%                             ends toward +x (into the semiconductor at the
+%                             left contact, toward the metal or ambient at
+%                             the right face).  So d > 0 lowers the electron
+%                             barrier at the left contact and raises it at
+%                             the right face
 %   reactions                 interface reactions in the rxns format with a
 %                             place tag on each name:
 %     name                    label
@@ -160,9 +164,6 @@ for k = 1:numel(entries)
         sInitial(end+1) = local_number(sp, 'initial_cm2', 0);
         sEntry(end+1) = k;
         dNm = local_number(sp, 'dipole_separation_nm', 0);
-        if dNm ~= 0 && ~strcmp(location, 'left')
-            error('conditions.interfaces %s: dipole sheet species are built at the left contact only', label)
-        end
         epsDipole = local_number(sp, 'dipole_eps_r', conditions.eps_r);
         chargeDipole = local_number(sp, 'dipole_charge_e', 1);
         % step of psi/kBT per unit sheet density: q e d/(eps0 eps_r kBT)
@@ -363,7 +364,15 @@ faces.t_nu = tNu(:);
 faces.t_side = tSide(:);
 faces.t_eta0 = tEta0(:);
 faces.t_charge = tCharge(:);
-faces.has_dipole = any(faces.s_dipole ~= 0);
+% the dipoles of each face: the step of psi/kBT across the left contact
+% (semiconductor minus metal) and across the right face (outside minus
+% semiconductor) per unit sheet density
+faces.s_dipole_left = faces.s_dipole;
+faces.s_dipole_left(faces.s_node ~= 1) = 0;
+faces.s_dipole_right = faces.s_dipole;
+faces.s_dipole_right(faces.s_node == 1) = 0;
+faces.has_dipole = any(faces.s_dipole_left ~= 0);
+faces.has_dipole_right = any(faces.s_dipole_right ~= 0);
 faces.has_metal_carriers = any(faces.t_kind == 3);
 end
 

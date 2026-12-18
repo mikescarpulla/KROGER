@@ -463,6 +463,12 @@ if isfield(D3RP_sol, 'interface_states') && ~isempty(D3RP_sol.interface_states) 
     dipole = D3RP_sol.interface_states.dipole_step_V(:);
 end
 dipolar = ~interfacial && ~isempty(dipole) && any(dipole ~= 0);
+% dipole sheet species at the right face: psi there steps below the contact
+% value by their potential, and the surface densities follow it
+dipoleRight = [];
+if isfield(D3RP_sol, 'interface_states') && ~isempty(D3RP_sol.interface_states) && isfield(D3RP_sol.interface_states, 'dipole_step_right_V')
+    dipoleRight = D3RP_sol.interface_states.dipole_step_right_V(:);
+end
 vR = zeros(1, numel(D3RP_sol.prof));
 if isfield(D3RP_sol, 'vR')
     vR = D3RP_sol.vR;
@@ -475,8 +481,12 @@ for k = 2:numel(D3RP_sol.prof)
     psi = P.psi(:);
     J = numel(psi);
     faces = {bcL, 1, 0};
+    stepRight = 0;
     if ~isSymmetric
-        faces(2, :) = {bcR, J, vR(k)/kT};
+        if k <= numel(dipoleRight)
+            stepRight = dipoleRight(k)/kT;
+        end
+        faces(2, :) = {bcR, J, vR(k)/kT + stepRight};
     end
     for f = 1:size(faces, 1)
         bc = faces{f, 1};
@@ -487,6 +497,9 @@ for k = 2:numel(D3RP_sol.prof)
             surfaceValues = bc.c(:);
             if (interfacial || dipolar) && node == 1
                 surfaceValues = surfaceValues.*exp(-model.q(:)*(psi(1)/kT - bc.phi));
+            end
+            if node == J && f == 2 && stepRight ~= 0
+                surfaceValues = surfaceValues.*exp(model.q(:)*stepRight);
             end
             difference = log(c(dirichlet, node) + shift) - log(surfaceValues(dirichlet) + shift);
             worst = max(worst, max(abs(difference)));

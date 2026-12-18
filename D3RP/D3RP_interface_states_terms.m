@@ -59,12 +59,18 @@ gross = gross + accumarray(a(m), forward + backward, [nU, 1]);
 gross = gross + accumarray(b(m), forward + backward, [nU, 1]);
 carrierLoss = accumarray([s, j], R, [Ns, J]);
 
-% the metal (left contact)
+% the metal (left or right contact; the right metal's Fermi level moves
+% with the device voltage, E_ref + kBT vR)
 tM = find(interface.t_metal > 0);
 if ~isempty(tM)
     phiNodes = phi(:);
     nodeEc = interface.node_Ec(:);
-    x = (interface.metal_EF_eV - (nodeEc(node(tM)) - interface.t_depth(tM)) + kT*phiNodes(node(tM)))/kT;
+    rightMetal = interface.t_right(tM);
+    vR = 0;
+    if any(rightMetal)
+        vR = y(end);
+    end
+    x = (interface.metal_EF_eV + kT*vR*rightMetal - (nodeEc(node(tM)) - interface.t_depth(tM)) + kT*phiNodes(node(tM)))/kT;
     % occupied (lower state) share in equilibrium with the metal
     share = local_expit(x);
     rate = interface.t_metal(tM);
@@ -88,6 +94,8 @@ speciesGross = zeros(Ns, J);
 dipoleStep = 0;
 dipoleColumns = zeros(0, 1);
 dipoleValues = zeros(0, 1);
+dipoleStepRight = 0;
+dipoleRightValues = zeros(0, 1);
 if ~isempty(faces)
     sheet = faces.first_unknown + (1:faces.n_sheet)';
     lnc = log(max(c, 1e-300));
@@ -96,10 +104,18 @@ if ~isempty(faces)
     gross(sheet) = gross(sheet) + face.gross;
     carrierLoss = carrierLoss + face.species_loss;
     speciesGross = face.species_gross;
-    if faces.has_dipole
-        dipoleStep = faces.s_dipole'*n(sheet);
+    % the potential steps of the dipole sheet species across the left
+    % contact and across the right face
+    if faces.has_dipole || faces.has_dipole_right
         dipoleColumns = nv*J + sheet;
-        dipoleValues = faces.s_dipole.*dndz(sheet);
+    end
+    if faces.has_dipole
+        dipoleStep = faces.s_dipole_left'*n(sheet);
+        dipoleValues = faces.s_dipole_left.*dndz(sheet);
+    end
+    if faces.has_dipole_right
+        dipoleStepRight = faces.s_dipole_right'*n(sheet);
+        dipoleRightValues = faces.s_dipole_right.*dndz(sheet);
     end
 end
 
@@ -125,6 +141,8 @@ end
 out.dipole_step = dipoleStep;
 out.dipole_columns = dipoleColumns;
 out.dipole_values = dipoleValues;
+out.dipole_step_right = dipoleStepRight;
+out.dipole_right_values = dipoleRightValues;
 out.rows = [];
 out.cols = [];
 out.values = [];
@@ -180,6 +198,12 @@ if ~isempty(tM)
             rows = [rows; row];
             cols = [cols; metalCols{d}];
             values = [values; -metalSigns(u)*metalDerivatives{d}];
+        end
+        % the right metal's Fermi level moves with vR (the last unknown)
+        if any(rightMetal)
+            rows = [rows; row(rightMetal)];
+            cols = [cols; repmat(numel(y), nnz(rightMetal), 1)];
+            values = [values; -metalSigns(u)*dRmdphi(rightMetal)];
         end
     end
 end

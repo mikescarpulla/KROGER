@@ -43,7 +43,8 @@ for k = 1:nt
 end
 % sheet species of conditions.interfaces (D3RP_interface_reactions_build.m):
 % their densities, the atoms they hold (cm^-2, per element) and the potential
-% step of the dipole species at the left contact (V)
+% steps of the dipole species across the left contact (V, semiconductor minus
+% metal) and across the right face (V, outside minus semiconductor)
 if isfield(interface, 'faces') && ~isempty(interface.faces)
     faces = interface.faces;
     sheet = faces.first_unknown + (1:faces.n_sheet);
@@ -52,10 +53,12 @@ if isfield(interface, 'faces') && ~isempty(interface.faces)
     elements = vertcat(faces.entries.sheet_elements);
     if faces.n_sheet > 0
         out.sheet_element_totals_cm2 = elements'*out.sheet_species_density_cm2;
-        out.dipole_step_V = kT*(faces.s_dipole'*out.sheet_species_density_cm2);
+        out.dipole_step_V = kT*(faces.s_dipole_left'*out.sheet_species_density_cm2);
+        out.dipole_step_right_V = kT*(faces.s_dipole_right'*out.sheet_species_density_cm2);
     else
         out.sheet_element_totals_cm2 = zeros(0, nt);
         out.dipole_step_V = zeros(1, nt);
+        out.dipole_step_right_V = zeros(1, nt);
     end
 end
 end

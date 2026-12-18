@@ -6,7 +6,7 @@ function report = D3RP_problem_check_interfaces(conditions, defects, solver, rep
 % 'right', an unknown reservoir, an interfacial layer away from the left
 % contact or with bad values, repeated or bad sites, repeated sheet species
 % names, a sheet species with no site of its interface or an unknown
-% element, a dipole away from the left contact, an unknown place tag or
+% element, an unknown place tag or
 % species, metal carriers without a metal reservoir or away from the left
 % contact, an element of the metal without metal_mu_eV, a velocity rate with
 % other than one bulk reactant, an SRH rate with no band carrier reactant,
@@ -147,9 +147,6 @@ for e = 1:numel(entries)
         end
         dNm = local_number(species, 'dipole_separation_nm');
         if isfinite(dNm) && dNm ~= 0
-            if ~strcmp(location, 'left')
-                report.errors{end+1} = sprintf('%s sheet species %s: dipole sheet species are built at the left contact only', label, name);
-            end
             epsR = local_number(species, 'dipole_eps_r');
             if isfinite(epsR) && ~(epsR > 0)
                 report.errors{end+1} = sprintf('%s sheet species %s: dipole_eps_r must be positive', label, name);

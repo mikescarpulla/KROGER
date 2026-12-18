@@ -1,15 +1,16 @@
 function report = D3RP_problem_check_interface_defects(conditions, solver, report)
 % Pre-run checks of conditions.interface_defects (defect states on a layer
-% boundary or the left contact, D3RP_interface_states_build.m), called by
+% boundary or a face, D3RP_interface_states_build.m), called by
 % D3RP_problem_check.m.  Errors: a solver other than D3RP1D_TD, surface
 % growth, a free surface Fermi level (EFs_ref 'equilibrium'), a location that
-% is neither 'left' nor a layer boundary, an unknown kind, not exactly one of
+% is neither 'left', 'right' nor a layer boundary, an unknown kind, not exactly one of
 % sheet_density_cm2 and density_per_eV_cm2, a negative density, per-eV
 % density with no width, a missing level, a negative width, a bins value that
 % is not a positive whole number, levels outside the gap, capture inputs that
 % do not give each capture carrier one non-negative cross section or
 % coefficient (a coefficient for a localized carrier), a metal exchange rate
-% or interfacial layer away from the left contact or with bad values, an
+% away from a contact, an interfacial layer away from the left contact, either
+% with bad values, an
 % interfacial layer with no Schottky barrier, and left contact entries with
 % different interfacial layers.  A field that is not an entry field is a
 % warning.
@@ -40,6 +41,13 @@ barrier = NaN;
 if isSchottkyLeft
     barrier = barrierValues(1);
 end
+rightReference = D3RP_problem_check_reference(conditions, 'right');
+barrierRightValues = D3RP_problem_check_values(conditions, 'EFs_right_eV');
+isSchottkyRight = strcmp(rightReference, 'Ec') && ~isempty(barrierRightValues);
+barrierRight = NaN;
+if isSchottkyRight
+    barrierRight = barrierRightValues(1);
+end
 gap = NaN;
 if D3RP_problem_check_present(conditions, 'T_anneal')
     try
@@ -68,7 +76,8 @@ for k = 1:numel(entries)
     end
     location = local_value(entry, 'location');
     isLeft = ischar(location) && strcmpi(strtrim(location), 'left');
-    if ~isLeft
+    isRight = ischar(location) && strcmpi(strtrim(location), 'right');
+    if ~(isLeft || isRight)
         boundary = local_number(entry, 'location');
         isBoundary = isfinite(boundary) && boundary == round(boundary) && boundary >= 1 && boundary <= numLayers - 1;
         if ~isBoundary
@@ -76,7 +85,7 @@ for k = 1:numel(entries)
             if numLayers >= 2
                 where = sprintf('1 to %d for these layers', numLayers - 1);
             end
-            report.errors{end+1} = sprintf('%s.location must be ''left'' (the left contact) or a layer boundary k (between layers k and k+1; %s)', label, where);
+            report.errors{end+1} = sprintf('%s.location must be ''left'' (the left contact), ''right'' (the back face) or a layer boundary k (between layers k and k+1; %s)', label, where);
         end
     end
     kind = local_value(entry, 'kind');
@@ -104,8 +113,10 @@ for k = 1:numel(entries)
         if ~isfinite(neutral)
             if isLeft && isSchottkyLeft
                 neutral = barrier;
+            elseif isRight && isSchottkyRight
+                neutral = barrierRight;
             else
-                report.errors{end+1} = sprintf('%s (amphoteric) needs neutral_level_below_Ec_eV (eV below Ec); only at a Schottky left contact does it default to the barrier', label);
+                report.errors{end+1} = sprintf('%s (amphoteric) needs neutral_level_below_Ec_eV (eV below Ec); only at a Schottky contact does it default to the barrier', label);
                 continue
             end
         end
@@ -178,8 +189,8 @@ for k = 1:numel(entries)
     end
     if ~isempty(local_value(entry, 'metal_exchange_rate_s'))
         metalRate = local_number(entry, 'metal_exchange_rate_s');
-        if ~isLeft
-            report.errors{end+1} = sprintf('%s.metal_exchange_rate_s is for states at the left contact only', label);
+        if ~(isLeft || isRight)
+            report.errors{end+1} = sprintf('%s.metal_exchange_rate_s is for states at a contact (''left'' or ''right'') only', label);
         elseif ~(metalRate >= 0)
             report.errors{end+1} = sprintf('%s.metal_exchange_rate_s must be zero or positive (s^-1)', label);
         end

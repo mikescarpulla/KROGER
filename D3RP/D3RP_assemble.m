@@ -457,6 +457,16 @@ if hasInterface
     states = D3RP_interface_states_terms(interface, y, nv, J, phi, c, dcdw, del, ddel, rho_c, model, conditions, ts, needJac);
     Fs = Fs + states.carrier_loss;
 end
+% dipole sheet species at the right face (D3RP_interface_reactions_build.m):
+% psi there steps below the contact value by their step, and the surface
+% densities of the right face follow it (non-degenerate: c_s = c_R e^{q step})
+dipolarRight = hasInterface && isfield(interface, 'faces') && ~isempty(interface.faces) && isfield(interface.faces, 'has_dipole_right') && interface.faces.has_dipole_right;
+if dipolarRight
+    surfaceConcentrationsRight = bcR.c(:).*exp(q(:)*states.dipole_step_right);
+    dcSurfaceRightDstep = q(:).*surfaceConcentrationsRight;
+elseif ~mesh.symmetric
+    surfaceConcentrationsRight = bcR.c(:);
+end
 % balance residual at the surface nodes before boundary conditions are
 % applied = particle flux entering the crystal through that surface
 aux.Fin_L = Fs(:, 1);
@@ -478,7 +488,7 @@ hasRight = ~mesh.symmetric;
 if hasRight
     robR = bcR.type == 2;
     [velocityR, dlnVelocityRInner, dlnVelocityRSurface, imageR] = local_robin_velocity(bcR, phi(J), phi(J-1), h(J-1), kT);
-    robinFluxR = velocityR.*(c(:, J) - bcR.c);
+    robinFluxR = velocityR.*(c(:, J) - surfaceConcentrationsRight);
     Fs(robR, J) = Fs(robR, J) + robinFluxR(robR);
     dirR = bcR.type == 1;
 else
@@ -570,9 +580,12 @@ if floating
     vR = y(end);
 end
 if hasRight
-    Fs(dirR, J) = wv(dirR, J) - log(bcR.c(dirR) + c0);
+    Fs(dirR, J) = wv(dirR, J) - log(surfaceConcentrationsRight(dirR) + c0);
     scS(dirR, J) = 1;
     Fp(J) = phi(J) - bcR.phi + vR;
+    if dipolarRight
+        Fp(J) = Fp(J) + states.dipole_step_right;
+    end
     scP(J) = 1;
 end
 if hasDatabases
@@ -776,6 +789,14 @@ if hasRight
     rRob = [rRob; 1 + iImageR + nv*(J-1); 1 + iImageR + nv*(J-1)];
     cRob = [cRob; (1 + nv*(J-2))*ones(numel(iImageR), 1); (1 + nv*(J-1))*ones(numel(iImageR), 1)];
     vRob = [vRob; robinFluxR(iImageR).*dlnVelocityRInner(iImageR); robinFluxR(iImageR).*dlnVelocityRSurface(iImageR)];
+    if dipolarRight
+        % the surface densities follow the dipole step
+        for kSheet = 1:numel(states.dipole_columns)
+            rRob = [rRob; 1 + iRR + nv*(J-1)];
+            cRob = [cRob; repmat(states.dipole_columns(kSheet), numel(iRR), 1)];
+            vRob = [vRob; -velocityR(iRR).*dcSurfaceRightDstep(iRR)*states.dipole_right_values(kSheet)];
+        end
+    end
 end
 % Poisson rows
 pr = 1 + offs;
@@ -1028,6 +1049,20 @@ if dipolar
     I = [I; ones(numel(states.dipole_columns), 1)];
     Jc = [Jc; states.dipole_columns(:)];
     Vv = [Vv; -dipoleFactor*states.dipole_values(:)];
+end
+if dipolarRight
+    % the right contact potential and the Dirichlet densities there step
+    % with the dipole densities
+    rightSpecies = find(dirR);
+    if hasDatabases
+        rightSpecies = find(dirR(:) & ~database.species_absent(:, J));
+    end
+    dlnSurfaceRight = dcSurfaceRightDstep./(surfaceConcentrationsRight + c0);
+    for kSheet = 1:numel(states.dipole_columns)
+        I = [I; 1 + nv*(J-1); 1 + rightSpecies + nv*(J-1)];
+        Jc = [Jc; repmat(states.dipole_columns(kSheet), 1 + numel(rightSpecies), 1)];
+        Vv = [Vv; states.dipole_right_values(kSheet); -dlnSurfaceRight(rightSpecies)*states.dipole_right_values(kSheet)];
+    end
 end
 if isEFFree || interfacial || dipolar
     % the Dirichlet values depend on the surface Fermi level (phi_1)

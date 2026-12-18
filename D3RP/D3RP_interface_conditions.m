@@ -19,9 +19,10 @@ function out = D3RP_interface_conditions(conditions, materials, interfaces)
 %                   one conditions.interfaces entry at 'left' (a fixed dipole
 %                   is a dipole sheet species with no reactions, all of its
 %                   sites filled; D3RP_interface_reactions_build.m)
-%   back face       its sheet species and reactions as a
-%                   conditions.interfaces entry at 'right' (states and
-%                   dipoles there are not built)
+%   back face       the same at 'right': its states as
+%                   conditions.interface_defects at 'right', and its sheet
+%                   species, reactions and fixed dipoles as one
+%                   conditions.interfaces entry at 'right'
 %   between layers  its states as conditions.interface_defects at the
 %                   boundary; its dipoles step the electron affinity of every
 %                   layer on the far side of the interface from the reference
@@ -117,9 +118,6 @@ for p = 1:numel(placements)
             error('%s: states(%d) gives a location; the placement says where it is', label, m)
         end
     end
-    if b == count && (~isempty(states) || ~isempty(dipoles))
-        error('%s: interface states and dipoles at the back face are not built', label)
-    end
     hasSheet = false;
     for m = 1:3
         hasSheet = hasSheet || (isfield(interface, fields.reaction{m}) && ~isempty(interface.(fields.reaction{m})));
@@ -158,7 +156,12 @@ for p = 1:numel(placements)
             species.initial_cm2 = dipole.count_cm2;
             species.dipole_separation_nm = orientation*dipole.separation_nm;
             species.dipole_charge_e = local_number(dipole, 'charge_e', 1);
-            species.dipole_eps_r = local_number(dipole, 'eps_r', local_layer_eps_r(out, source, 1));
+            % by default the permittivity of the semiconductor at that contact
+            contact_layer = 1;
+            if b == count
+                contact_layer = count;
+            end
+            species.dipole_eps_r = local_number(dipole, 'eps_r', local_layer_eps_r(out, source, contact_layer));
             sheet{end + 1} = species;
         end
         hasReactions = isfield(interface, 'reactions') && ~isempty(interface.reactions);

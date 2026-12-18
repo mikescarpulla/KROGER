@@ -1,5 +1,5 @@
 function interface = D3RP_interface_states_build(conditions, model, mesh, bcL, bcR, elementNames)
-% Electronic states on the left contact and on layer interfaces (sheet
+% Electronic states on the faces and on layer interfaces (sheet
 % densities): the states of a run, or [] when conditions.interface_defects
 % is absent or empty.
 %
@@ -8,8 +8,9 @@ function interface = D3RP_interface_states_build(conditions, model, mesh, bcL, b
 % Inputs: conditions.interface_defects, a struct array or cell array of
 % entries.  Each entry:
 %   name                        label of the states (text)
-%   location                    'left' (the left contact) or k, the boundary
-%                               between layer k and layer k+1 (conditions.layers)
+%   location                    'left' (the left contact), 'right' (the back
+%                               face) or k, the boundary between layer k and
+%                               layer k+1 (conditions.layers)
 %   kind                        'amphoteric' (charge states +, 0, -; levels
 %                               E(+/0) and E(0/-) = E(+/0) + U), 'donor' (+, 0)
 %                               or 'acceptor' (0, -)
@@ -19,7 +20,8 @@ function interface = D3RP_interface_states_build(conditions, model, mesh, bcL, b
 %                               states are neutral overall (eV below Ec);
 %                               default at the left contact its barrier, so
 %                               that at equilibrium they are neutral and pin
-%                               E_F at the barrier in use
+%                               E_F at the barrier in use (at the back face,
+%                               its barrier)
 %   center_below_Ec_eV          donor or acceptor: centre of the levels (eV below Ec)
 %   U_eV                        amphoteric: E(0/-) - E(+/0) (eV, default 0)
 %   width_eV                    width of the uniform distribution of the
@@ -38,9 +40,9 @@ function interface = D3RP_interface_states_build(conditions, model, mesh, bcL, b
 %                               (cm^3/s) of a localized carrier; NaN for a
 %                               band carrier (optional when all capture
 %                               carriers are band carriers)
-%   metal_exchange_rate_s       left contact only: rate (s^-1) of electron
-%                               exchange between the states and the metal
-%                               (default 0)
+%   metal_exchange_rate_s       at a face ('left' or 'right'): rate (s^-1)
+%                               of electron exchange between the states and
+%                               the metal of that contact (default 0)
 %   interfacial_layer_nm,       left contact only: an interfacial layer
 %   interfacial_layer_eps_r     between the metal and the semiconductor
 %                               (thickness, nm, and relative permittivity;
@@ -54,8 +56,10 @@ function interface = D3RP_interface_states_build(conditions, model, mesh, bcL, b
 % charge state q and B in q-1:
 %   electron-like carrier (charge -1):  R = c (n A - n1 B)
 %   hole-like carrier (charge +1):      R = c (p B - p1 A)
-%   the metal (left contact):           R_m = nu (A s - B (1 - s)),
+%   the metal (left or right contact):  R_m = nu (A s - B (1 - s)),
 %                                       s = 1/(1 + exp((E_t - E_F,metal)/kBT))
+% (the metal at the right contact has its Fermi level moved by the applied
+% bias, E_F,metal = E_ref + kBT vR)
 % with c1 the carrier density whose Fermi level is at the level E_t = Ec - d
 % (non-degenerate value times exp(-delta)), and degeneracy factors of the
 % states of 1 (D3RP_interface_states_terms.m).  The charge of the states is a
@@ -69,7 +73,7 @@ function interface = D3RP_interface_states_build(conditions, model, mesh, bcL, b
 % interface: names, entries (struct array: name, kind, node, charges,
 % depths_eV, bin_density_cm2, unknowns), n_unknowns, u_node, u_charge,
 % u_entry, u_bin, u_density, t_upper, t_lower, t_node, t_depth, t_metal,
-% t_entry, m_transition, m_species, m_coefficient, m_sign, metal_EF_eV, Ec,
+% t_right, t_entry, m_transition, m_species, m_coefficient, m_sign, metal_EF_eV, Ec,
 % layer ([] or thickness_cm, eps_r, K), phi_metal, phi_start (indices 1-based).
 %
 % With conditions.interfaces (D3RP_interface_reactions_build.m; bcR and
@@ -83,6 +87,10 @@ if isempty(entries) && isempty(faceEntries)
 end
 kT = conditions.kB*conditions.T_anneal;
 barrier = model.bands.Ec - bcL.EFs;
+barrierRight = barrier;
+if nargin >= 5 && ~isempty(bcR)
+    barrierRight = model.bands.Ec - bcR.EFs;
+end
 names = model.names;
 vth = model.vth(:);
 uNode = [];
@@ -96,6 +104,7 @@ tNode = [];
 tDepth = [];
 tMetal = [];
 tEntry = [];
+tRight = [];
 mTransition = [];
 mSpecies = [];
 mCoefficient = [];
@@ -106,11 +115,16 @@ info = struct('name', {}, 'kind', {}, 'node', {}, 'charges', {}, 'depths_eV', {}
 for k = 1:numel(entries)
     entry = entries{k};
     labels{k} = local_label(entry, k);
-    [kind, charges, depths, density] = local_levels(entry, model, barrier);
-    node = local_node(entry, conditions, mesh);
     isLeft = local_is_left(entry);
+    isRight = local_is_right(entry);
+    if isRight
+        [kind, charges, depths, density] = local_levels(entry, model, barrierRight);
+    else
+        [kind, charges, depths, density] = local_levels(entry, model, barrier);
+    end
+    node = local_node(entry, conditions, mesh);
     metal = 0;
-    if isLeft
+    if isLeft || isRight
         metal = local_number(entry, 'metal_exchange_rate_s', 0);
     end
     carriers = local_field(entry, 'capture_carriers', {});
@@ -149,6 +163,7 @@ for k = 1:numel(entries)
             tDepth(end+1) = depths(b, transition);
             tMetal(end+1) = metal;
             tEntry(end+1) = k;
+            tRight(end+1) = isRight;
             t = numel(tUpper);
             for i = 1:nCarriers
                 if coefficients(i) > 0
@@ -244,6 +259,7 @@ interface.t_lower = tLower(:);
 interface.t_node = tNode(:);
 interface.t_depth = tDepth(:);
 interface.t_metal = tMetal(:);
+interface.t_right = logical(tRight(:));
 interface.t_entry = tEntry(:);
 interface.m_transition = mTransition(:);
 interface.m_species = mSpecies(:);
@@ -304,6 +320,11 @@ location = local_field(entry, 'location', []);
 isLeft = ischar(location) && strcmpi(strtrim(location), 'left');
 end
 
+function isRight = local_is_right(entry)
+location = local_field(entry, 'location', []);
+isRight = ischar(location) && strcmpi(strtrim(location), 'right');
+end
+
 function label = local_label(entry, k)
 label = local_field(entry, 'name', sprintf('interface defects %d', k));
 end
@@ -361,10 +382,14 @@ density = repmat(total/bins, bins, 1);
 end
 
 function node = local_node(entry, conditions, mesh)
-% Mesh node of an entry: 1 at the left contact, the node at the boundary
-% between layers k and k+1 otherwise.
+% Mesh node of an entry: 1 at the left contact, the last node at the back
+% face, the node at the boundary between layers k and k+1 otherwise.
 if local_is_left(entry)
     node = 1;
+    return
+end
+if local_is_right(entry)
+    node = mesh.J;
     return
 end
 boundary = round(local_number(entry, 'location', NaN));
