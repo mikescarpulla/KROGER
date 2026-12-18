@@ -35,10 +35,11 @@ k = carrierOfSpecies(s);
 % density of the carrier with its Fermi level at the level: ln c1 =
 % ln N + sgn (Ec - d - E_k)/kBT - delta (independent of phi)
 carrierIndex = sub2ind([Ns, J], s, j);
-lnN = model.lnN(:);
 carrierSign = model.car_sgn(:);
-carrierLevel = model.car_E(:);
-lnc1 = lnN(s) + carrierSign(k).*(interface.Ec - interface.t_depth(m) - carrierLevel(k))/kT - del(carrierIndex);
+nodeLnN = interface.node_lnN(carrierIndex);
+nodeEc = interface.node_Ec(:);
+nodeLevel = interface.node_car_E(sub2ind(size(interface.node_car_E), k, j));
+lnc1 = nodeLnN(:) + carrierSign(k).*(nodeEc(j) - interface.t_depth(m) - nodeLevel(:))/kT - del(carrierIndex);
 c1 = exp(lnc1);
 carrier = c(carrierIndex);
 isElectron = sgn < 0;
@@ -62,7 +63,8 @@ carrierLoss = accumarray([s, j], R, [Ns, J]);
 tM = find(interface.t_metal > 0);
 if ~isempty(tM)
     phiNodes = phi(:);
-    x = (interface.metal_EF_eV - (interface.Ec - interface.t_depth(tM)) + kT*phiNodes(node(tM)))/kT;
+    nodeEc = interface.node_Ec(:);
+    x = (interface.metal_EF_eV - (nodeEc(node(tM)) - interface.t_depth(tM)) + kT*phiNodes(node(tM)))/kT;
     % occupied (lower state) share in equilibrium with the metal
     share = local_expit(x);
     rate = interface.t_metal(tM);

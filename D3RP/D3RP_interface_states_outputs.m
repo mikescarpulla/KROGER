@@ -39,7 +39,7 @@ for k = 1:nt
         members = interface.u_entry == entry;
         out.charge_C_cm2(entry, k) = conditions.q*sum(interface.u_charge(members).*n(members));
     end
-    out.barrier_eV(k) = interface.Ec - interface.metal_EF_eV - kT*Yc{k}(1);
+    out.barrier_eV(k) = interface.node_Ec(1) - interface.metal_EF_eV - kT*Yc{k}(1);
 end
 % sheet species of conditions.interfaces (D3RP_interface_reactions_build.m):
 % their densities, the atoms they hold (cm^-2, per element) and the potential

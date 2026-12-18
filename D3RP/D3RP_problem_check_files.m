@@ -4,7 +4,7 @@ function report = D3RP_problem_check_files(problem, folder, report, in_memory)
 % whose length differs from carrier_names (the databases cannot be loaded
 % then).  folder holds the relative database files.  Adds to report
 % (D3RP_problem_check.m) if given.  in_memory (optional): the fields
-% ('defects_file', 'rxns_file', 'material_files') whose files are replaced
+% ('defects_file', 'rxns_file', 'material_files', 'interface_files') whose files are replaced
 % by variables in memory (D3RP_problem_run.m), not checked.
 % pyKROGER: pykroger.d3rp.problem_check.check_files (same messages).
 if nargin < 3 || isempty(report)
@@ -99,5 +99,33 @@ if hasMaterialFiles && ~any(strcmp(in_memory, 'material_files'))
             report.errors{end+1} = sprintf('the material file %s of %s does not exist (looked for %s and in the KROGER materials folder)', file, keys{k}, local);
         end
     end
+end
+hasInterfaceFiles = isfield(problem, 'interface_files') && isstruct(problem.interface_files);
+if hasInterfaceFiles && ~any(strcmp(in_memory, 'interface_files'))
+    keys = fieldnames(problem.interface_files);
+    for k = 1:numel(keys)
+        file = char(problem.interface_files.(keys{k}));
+        local = file;
+        isAbsolute = ~isempty(regexp(file, '^([A-Za-z]:[\\/]|[\\/])', 'once'));
+        if ~isAbsolute
+            local = fullfile(folder, file);
+        end
+        isFound = exist(local, 'file') == 2;
+        if ~isFound
+            try
+                D3RP_interface_path(file);
+                isFound = true;
+            catch
+                isFound = false;
+            end
+        end
+        if ~isFound
+            report.errors{end+1} = sprintf('the interface file %s of %s does not exist (looked for %s and in the KROGER interfaces folder)', file, keys{k}, local);
+        end
+    end
+end
+hasPlaced = isfield(problem, 'layer_interfaces') && ~isempty(problem.layer_interfaces);
+if hasPlaced && ~hasInterfaceFiles && ~any(strcmp(in_memory, 'interface_files'))
+    report.errors{end+1} = 'the problem places interfaces (layer_interfaces) and names no interface_files';
 end
 end

@@ -234,9 +234,23 @@ end
 % (x: the driving force dW, v_R the Richardson velocity), which is zero at
 % equal quasi-Fermi levels; written as Bp, Bm so that the Jacobian terms
 % below are those of the Scharfetter-Gummel flux
-thermionic_on = ~isempty(band_shift) && isfield(conditions, 'heterojunction_thermionic_flag') && strcmp(conditions.heterojunction_thermionic_flag, 'On');
-if thermionic_on && ~isempty(model.band_profile.interface_faces)
+% (or only across the boundaries of conditions.heterojunction_thermionic_boundaries,
+% set by D3RP_interface_conditions.m for interfaces with thermionic transport)
+thermionic_all = isfield(conditions, 'heterojunction_thermionic_flag') && strcmp(conditions.heterojunction_thermionic_flag, 'On');
+thermionic_boundaries = [];
+if isfield(conditions, 'heterojunction_thermionic_boundaries')
+    thermionic_boundaries = conditions.heterojunction_thermionic_boundaries;
+end
+thermionic_on = ~isempty(band_shift) && (thermionic_all || isfield(conditions, 'heterojunction_thermionic_boundaries'));
+faces = [];
+if thermionic_on
     faces = model.band_profile.interface_faces;
+    if ~thermionic_all
+        chosen = ismember(model.band_profile.interface_face_boundaries, thermionic_boundaries(:)');
+        faces = faces(chosen);
+    end
+end
+if thermionic_on && ~isempty(faces)
     band_carriers = model.icar(model.car_is_band);
     lnN_nodes = D3RP_node_lnN(model, band_carriers);
     for m = 1:numel(band_carriers)

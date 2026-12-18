@@ -5,12 +5,12 @@ function [n, dn] = D3RP_interface_states_equilibrium(interface, phi, E_ref, kT)
 % Python: pykroger.d3rp.interface_states (equilibrium_densities).
 n = zeros(interface.n_unknowns, 1);
 dn = zeros(interface.n_unknowns, 1);
-Ec = interface.Ec;
 for k = 1:numel(interface.entries)
     info = interface.entries(k);
     if strcmp(info.kind, 'interface')
         continue
     end
+    Ec = interface.node_Ec(info.node);
     S = numel(info.charges);
     for b = 1:size(info.depths_eV, 1)
         index = info.unknowns((b-1)*S + (1:S));

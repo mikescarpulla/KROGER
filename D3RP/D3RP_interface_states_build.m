@@ -253,6 +253,14 @@ interface.m_sign = mSign(:);
 interface.metal_EF_eV = metalEF;
 interface.faces = faces;
 interface.Ec = model.bands.Ec;
+% the bands at every node: with position-dependent bands
+% (D3RP_band_profile.m) each state's depth is measured from the conduction
+% band at its own node, and its carriers have the levels and densities of
+% states of that node
+node_Ec = D3RP_node_bands(model);
+interface.node_Ec = node_Ec.*ones(1, mesh.J);
+interface.node_lnN = D3RP_node_lnN(model, 1:model.Ns).*ones(1, mesh.J);
+interface.node_car_E = D3RP_node_carrier_energies(model).*ones(1, mesh.J);
 interface.layer = layer;
 interface.phi_metal = NaN;
 interface.phi_start = bcL.phi;

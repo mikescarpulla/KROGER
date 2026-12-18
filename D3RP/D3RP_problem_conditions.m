@@ -1,4 +1,4 @@
-function [conditions, defects, rxns] = D3RP_problem_conditions(problem, folder, materials, defects, rxns)
+function [conditions, defects, rxns] = D3RP_problem_conditions(problem, folder, materials, defects, rxns, interfaces)
 % The conditions of a D3RP problem definition (without the time-dependent
 % conditions of its stages, D3RP_problem_stage_conditions.m) and its
 % databases.  conditions = physical constants (KROGER_physical_constants.m)
@@ -11,7 +11,12 @@ function [conditions, defects, rxns] = D3RP_problem_conditions(problem, folder, 
 % defect database (as defects_db_load.m reads it) and the reaction database
 % (as rxns_load.m or kroger_json_read.m reads it).  With layers that name
 % materials, the conditions are those of D3RP_material_conditions.m at the
-% problem's T_anneal.  With layers that name their own databases
+% problem's T_anneal; with interfaces placed (problem.layer_interfaces,
+% D3RP_interface_conditions.m) those of D3RP_interface_conditions.m, after
+% the check of the materials on either side of every interface.
+% interfaces (optional): the interfaces in memory (D3RP_interface_table.m;
+% else the files of problem.interface_files, D3RP_problem_interfaces.m).
+% With layers that name their own databases
 % (D3RP_problem_databases.m), defects and rxns are one set of every
 % database the layers use (D3RP_layer_database_set.m; the runs load them).
 if nargin < 2 || isempty(folder)
@@ -25,6 +30,9 @@ if nargin < 4
 end
 if nargin < 5
     rxns = [];
+end
+if nargin < 6
+    interfaces = [];
 end
 conditions = KROGER_physical_constants();
 section_names = {'material', 'kinetics', 'boundary_conditions', 'initial_conditions', 'mesh', 'other'};
@@ -43,6 +51,10 @@ hasLayers = isfield(problem, 'layers') && ~isempty(problem.layers);
 if hasLayers
     conditions.layers = problem.layers;
 end
+hasPlaced = isfield(problem, 'layer_interfaces') && ~isempty(problem.layer_interfaces);
+if hasPlaced
+    conditions.layer_interfaces = problem.layer_interfaces;
+end
 D3RP_Set_Solver_Defaults
 if isfield(problem, 'solver_settings') && isstruct(problem.solver_settings)
     names = fieldnames(problem.solver_settings);
@@ -51,7 +63,12 @@ if isfield(problem, 'solver_settings') && isstruct(problem.solver_settings)
     end
 end
 table = D3RP_problem_materials(problem, folder, materials);
-conditions = D3RP_material_conditions(conditions, table);
+interface_table = D3RP_problem_interfaces(problem, folder, interfaces);
+messages = D3RP_interface_check_materials(conditions, interface_table);
+if ~isempty(messages)
+    error('the interfaces do not fit the layers:\n  %s', strjoin(messages, '\n  '))
+end
+conditions = D3RP_interface_conditions(conditions, table, interface_table);
 if D3RP_is_layer_database_set(defects)
     rxns = defects;
     return

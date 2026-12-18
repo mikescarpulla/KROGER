@@ -18,7 +18,7 @@ entries = D3RP_interface_reactions_entries(conditions);
 if isempty(entries)
     return
 end
-entryFields = {'name', 'location', 'reservoir', 'sites', 'sheet_species', 'reactions', 'metal_mu_eV', 'interfacial_layer_nm', 'interfacial_layer_eps_r'};
+entryFields = {'name', 'location', 'reservoir', 'sites', 'sheet_species', 'reactions', 'metal_mu_eV', 'interfacial_layer_nm', 'interfacial_layer_eps_r', 'from_interface'};
 sheetFields = {'name', 'charge', 'site', 'elements', 'standard_energy_eV', 'initial_cm2', 'dipole_separation_nm', 'dipole_charge_e', 'dipole_eps_r'};
 reactionFields = {'name', 'reactant_names', 'product_names', 'reactant_stoichiometry', 'product_stoichiometry', 'rate_type', 'k0', 'E_activation', 'kb_mode'};
 reservoirs = {'metal', 'ambient', 'none'};

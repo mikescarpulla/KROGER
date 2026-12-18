@@ -16,6 +16,7 @@ if nargin < 5
     layer_databases = [];
 end
 D3RP_material_check_resolved(conditions)
+D3RP_interface_check_resolved(conditions)
 T = conditions.T_anneal;
 isAnisotropic = isfield(conditions, 'diffusion_anisotropy_flag') && strcmp(conditions.diffusion_anisotropy_flag, 'On');
 noDepth = ~isfield(conditions, 'depth_direction') || isempty(conditions.depth_direction);

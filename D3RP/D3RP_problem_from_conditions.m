@@ -1,4 +1,4 @@
-function problem = D3RP_problem_from_conditions(conditions, stages, defects_file, rxns_file, name, description, material_files)
+function problem = D3RP_problem_from_conditions(conditions, stages, defects_file, rxns_file, name, description, material_files, interface_files)
 % A D3RP problem definition (struct) from a conditions struct, the stages of
 % the time-dependent conditions and the database files, for
 % D3RP_problem_save.m.  The conditions fields are sorted into the sections
@@ -20,6 +20,10 @@ function problem = D3RP_problem_from_conditions(conditions, stages, defects_file
 %                 material, the name of its file, stored as
 %                 problem.material_files; the conditions are those before
 %                 D3RP_material_conditions.m
+%   interface_files (optional, D3RP_interface_conditions.m): struct with one
+%                 field per interface, the name of its file, stored as
+%                 problem.interface_files; conditions.layer_interfaces
+%                 (where they go) is stored as problem.layer_interfaces
 % The problem holds each value once; D3RP_problem_conditions.m builds the
 % conditions of a run from it.
 if nargin < 5
@@ -31,7 +35,11 @@ end
 if nargin < 7
     material_files = [];
 end
-if isfield(conditions, 'layer_materials_T_K')
+if nargin < 8
+    interface_files = [];
+end
+isResolved = isfield(conditions, 'layer_materials_T_K') || isfield(conditions, 'layer_interfaces_resolved');
+if isResolved
     error('D3RP_problem_from_conditions: give the conditions before D3RP_material_conditions (their layers name the materials; the material values stay in the materials)')
 end
 sections = D3RP_problem_sections();
@@ -43,6 +51,9 @@ problem.defects_file = defects_file;
 problem.rxns_file = rxns_file;
 if ~isempty(material_files)
     problem.material_files = material_files;
+end
+if ~isempty(interface_files)
+    problem.interface_files = interface_files;
 end
 section_names = {'material', 'kinetics', 'boundary_conditions', 'initial_conditions', 'mesh'};
 for s = 1:numel(section_names)
@@ -60,6 +71,10 @@ for k = 1:numel(names)
     end
     if strcmp(field, 'layers')
         problem.layers = value;
+        continue
+    end
+    if strcmp(field, 'layer_interfaces')
+        problem.layer_interfaces = value;
         continue
     end
     if strcmp(field, 'solver')

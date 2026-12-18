@@ -67,6 +67,11 @@ function [results, stage_conditions, defects, rxns] = D3RP_problem_run(problem, 
 %                    are built at that run's temperature, and every saved
 %                    file also holds the materials used (materials, a cell
 %                    array)
+%   interfaces       the interfaces in memory (D3RP_interface_table.m) in
+%                    place of problem.interface_files; the conditions of
+%                    every run are those of D3RP_interface_conditions.m, and
+%                    every saved file also holds the interfaces used
+%                    (interfaces, a cell array)
 if ischar(problem) || isstring(problem)
     [problem, folder] = D3RP_problem_load(char(problem));
 end
@@ -87,10 +92,10 @@ hasSolver = isfield(problem, 'solver') && ~isempty(problem.solver);
 if hasSolver && ~any(strcmp(problem.solver, D3RP_problem_solvers()))
     error('D3RP_problem_run: problem.solver must be 1D.TD, 1D.TR or D3RP1D_TD (the stages are runs of KROGER.D3RP1D_TD)')
 end
-memory_fields = {'defects', 'rxns', 'materials'};
-file_fields = {'defects_file', 'rxns_file', 'material_files'};
+memory_fields = {'defects', 'rxns', 'materials', 'interfaces'};
+file_fields = {'defects_file', 'rxns_file', 'material_files', 'interface_files'};
 in_memory = {};
-memory = struct('defects', [], 'rxns', [], 'materials', []);
+memory = struct('defects', [], 'rxns', [], 'materials', [], 'interfaces', []);
 for f = 1:numel(memory_fields)
     if isfield(run_options, memory_fields{f}) && ~isempty(run_options.(memory_fields{f}))
         in_memory{end+1} = file_fields{f};
@@ -99,7 +104,8 @@ for f = 1:numel(memory_fields)
 end
 D3RP_problem_check_decide(D3RP_problem_check_files(problem, folder, [], in_memory), 'D3RP_problem_run', run_options);
 materials = D3RP_problem_materials(problem, folder, memory.materials);
-[conditions, defects, rxns] = D3RP_problem_conditions(problem, folder, materials, memory.defects, memory.rxns);
+interfaces = D3RP_problem_interfaces(problem, folder, memory.interfaces);
+[conditions, defects, rxns] = D3RP_problem_conditions(problem, folder, materials, memory.defects, memory.rxns, interfaces);
 D3RP_problem_check_decide(D3RP_problem_check_materials(conditions, materials), 'D3RP_problem_run', run_options);
 % the union databases of layers that name their own (D3RP_layer_database_resolve.m),
 % for the checks of the stages and the start changes; the runs get the set
@@ -121,6 +127,8 @@ context.checked_defects = checked_defects;
 context.problem = problem;
 context.materials = materials;
 context.materials_used = D3RP_materials_used(conditions, materials);
+context.interfaces = interfaces;
+context.interfaces_used = D3RP_interfaces_used(conditions, interfaces);
 context.save_prefix = save_prefix;
 context.stage_options = stage_options;
 state.start = [];
@@ -178,7 +186,7 @@ if ~isempty(T_K)
     run_conditions.T_anneal = T_K;
     fprintf('\n--- %s: from t = %g s ---\n', name, stage_start + t_from);
 end
-run_conditions = D3RP_material_conditions(run_conditions, context.materials);
+run_conditions = D3RP_interface_conditions(run_conditions, context.materials, context.interfaces);
 isLoaded = false;
 loaded = [];
 if state.loading
@@ -222,7 +230,7 @@ state.stage_conditions{end+1} = run_conditions;
 hasSave = ~isempty(context.save_prefix);
 if hasSave
     D3RP_sol = result;
-    local_save(local_file(context, k, suffix), D3RP_sol, run_conditions, context.defects, context.rxns, context.problem, context.materials_used);
+    local_save(local_file(context, k, suffix), D3RP_sol, run_conditions, context.defects, context.rxns, context.problem, context.materials_used, context.interfaces_used);
 end
 state.start = result;
 state.T_previous = run_conditions.T_anneal;
@@ -334,11 +342,14 @@ result = candidate;
 end
 
 
-function local_save(file, D3RP_sol, conditions, defects, rxns, problem, materials)
-if isempty(materials)
-    save(file, 'D3RP_sol', 'conditions', 'defects', 'rxns', 'problem', '-v7');
-else
-    save(file, 'D3RP_sol', 'conditions', 'defects', 'rxns', 'problem', 'materials', '-v7');
+function local_save(file, D3RP_sol, conditions, defects, rxns, problem, materials, interfaces)
+names = {'D3RP_sol', 'conditions', 'defects', 'rxns', 'problem'};
+if ~isempty(materials)
+    names{end + 1} = 'materials';
 end
+if ~isempty(interfaces)
+    names{end + 1} = 'interfaces';
+end
+save(file, names{:}, '-v7');
 fprintf('Saved %s\n', file);
 end

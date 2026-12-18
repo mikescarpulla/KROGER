@@ -18,7 +18,7 @@ entries = D3RP_interface_states_entries(conditions);
 if isempty(entries)
     return
 end
-fieldNames = {'name', 'location', 'kind', 'sheet_density_cm2', 'density_per_eV_cm2', 'neutral_level_below_Ec_eV', 'center_below_Ec_eV', 'U_eV', 'width_eV', 'bins', 'capture_carriers', 'capture_cross_section_cm2', 'capture_coefficient_cm3_s', 'metal_exchange_rate_s', 'interfacial_layer_nm', 'interfacial_layer_eps_r'};
+fieldNames = {'name', 'location', 'kind', 'sheet_density_cm2', 'density_per_eV_cm2', 'neutral_level_below_Ec_eV', 'center_below_Ec_eV', 'U_eV', 'width_eV', 'bins', 'capture_carriers', 'capture_cross_section_cm2', 'capture_coefficient_cm3_s', 'metal_exchange_rate_s', 'interfacial_layer_nm', 'interfacial_layer_eps_r', 'from_interface'};
 kindNames = {'amphoteric', 'donor', 'acceptor'};
 if ~strcmp(solver, 'D3RP1D_TD')
     report.errors{end+1} = 'conditions.interface_defects needs D3RP1D_TD (a problem file or a run with a bias)';

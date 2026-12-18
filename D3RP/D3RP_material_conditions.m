@@ -53,6 +53,8 @@ if isResolved
     if isfield(out, 'layer_material_databases')
         out = rmfield(out, 'layer_material_databases');
     end
+    % and what D3RP_interface_conditions.m added after it
+    out = D3RP_interface_strip(out);
 end
 n = numel(source);
 layer_names = cell(1, n);
