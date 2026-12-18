@@ -4,11 +4,11 @@ function material = D3RP_material_load(path)
 % A script may change any value of the struct in memory (a sweep of the
 % band gap, NcRef, ...) and run with it; the run never reads the file
 % again.  D3RP_material_save.m writes a changed material to a new file.
-% The file holds the material's name, a description, its sources, the
-% material properties with their conditions names (D3RP_material_fields.m)
-% and optionally the file names of its defect and reaction databases
-% (defect_database, reaction_database).  A bare name is looked up in the
-% KROGER materials folder (D3RP_material_path.m).
+% The file holds the material's name, a description, its sources and the
+% material properties with their conditions names (D3RP_material_fields.m).
+% It names no defect or reaction database: the layers do
+% (D3RP_layer_database_names.m).  A bare name is looked up in the KROGER
+% materials folder (D3RP_material_path.m).
 path = D3RP_material_path(path);
 material = kroger_json_read(path);
 isMaterial = isfield(material, 'format') && strncmp(material.format, 'KROGER material', 15);
@@ -19,6 +19,10 @@ if ~isfield(material, 'name') || isempty(material.name)
     error('%s: a material file needs a name', path)
 end
 fields = D3RP_material_fields();
+given = intersect(fields.database, fieldnames(material), 'stable');
+if ~isempty(given)
+    error('%s: a material names no database (%s): name the databases on the layer (conditions.layers(k).defect_database, reaction_database), so that one material can be run with different databases', path, strjoin(given, ' and '))
+end
 known = [fields.material, fields.description];
 names = fieldnames(material);
 unknown = names(~ismember(names, known));

@@ -74,7 +74,7 @@ if D3RP_is_layer_database_set(defects)
     return
 end
 hasFileRxns = isempty(rxns);
-[defects, rxns] = D3RP_problem_databases(problem, folder, defects, rxns, table);
+[defects, rxns] = D3RP_problem_databases(problem, folder, defects, rxns);
 if D3RP_is_layer_database_set(defects)
     return
 end

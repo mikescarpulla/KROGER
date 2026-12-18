@@ -1,11 +1,10 @@
-function [defects, rxns] = D3RP_problem_databases(problem, folder, defects, rxns, materials)
+function [defects, rxns] = D3RP_problem_databases(problem, folder, defects, rxns)
 % The databases of a D3RP problem definition: those given in memory (not
 % [] ), else read from the files it names (defects_file, rxns_file; the
 % reaction database raw, as kroger_json_read.m or load reads it).  With
 % layers that name their own databases (layers(k).defect_database and
 % .reaction_database, files in the problem's folder,
-% D3RP_layer_database_resolve.m; a layer's own name, else that of its
-% material among materials, as in D3RP_material_table.m): one set of every database the layers use
+% D3RP_layer_database_resolve.m): one set of every database the layers use
 % (D3RP_layer_database_set.m), returned as defects and as rxns, with the
 % problem's databases under the name ''.  A set given as defects is
 % returned as it is.
@@ -18,9 +17,6 @@ if nargin < 3
 end
 if nargin < 4
     rxns = [];
-end
-if nargin < 5
-    materials = [];
 end
 if D3RP_is_layer_database_set(defects)
     rxns = defects;
@@ -37,9 +33,6 @@ if ~hasLayers
     return
 end
 layer_conditions.layers = problem.layers;
-if ~isempty(materials)
-    layer_conditions.layer_material_databases = D3RP_material_database_names(problem.layers, materials);
-end
 if ~D3RP_layers_name_databases(layer_conditions)
     return
 end

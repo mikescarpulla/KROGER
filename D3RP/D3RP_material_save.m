@@ -15,6 +15,10 @@ if ~isfield(material, 'name') || isempty(material.name)
     error('D3RP_material_save: the material needs a name (material.name)')
 end
 fields = D3RP_material_fields();
+given = intersect(fields.database, fieldnames(material), 'stable');
+if ~isempty(given)
+    error('%s: a material names no database (%s): name the databases on the layer (conditions.layers(k).defect_database, reaction_database), so that one material can be run with different databases', 'D3RP_material_save', strjoin(given, ' and '))
+end
 names = fieldnames(material);
 unknown = names(~ismember(names, [fields.material, fields.description]));
 if ~isempty(unknown)

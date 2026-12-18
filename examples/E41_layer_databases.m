@@ -23,7 +23,8 @@
 %       front layer
 %   (f) a problem whose layers name database files, the results record, and
 %       the run repeated from the loaded record
-%   (g) a material file that names the defect database of its layers
+%   (g) two databases for one material: the layers name them, a material
+%       file that names one is refused
 % pyKROGER: tests/test_d3rp_layer_databases.py
 
 clear
@@ -178,19 +179,40 @@ evalc('again = D3RP_problem_run_results(loaded.problem, folder, '''', repeat_opt
 report_check('the run repeated from the loaded record is the same (V)', max(abs(again.runs{1}.result.prof(end).psi(:) - profile.psi(:))), 0);
 rmdir(folder, 's');
 
-fprintf('\n(g) a material that names the defect database of its layers\n');
+fprintf('\n(g) two databases for one material: the layers name them\n');
 material = D3RP_material_from_conditions(conditions, 'AB', 'hypothetical AB');
-without = material;
-without.name = 'AB without donor';
-without.defect_database = 'no_donor.json';
+folder = tempname;
+mkdir(folder);
+named_database = material;
+named_database.defect_database = 'no_donor.json';
+message = '';
+try
+    D3RP_material_save(fullfile(folder, 'AB with database.json'), named_database);
+catch failure
+    message = failure.message;
+end
+report_check('saving a material that names a database is refused', double(isempty(strfind(message, 'name the databases on the layer'))), 0);
+D3RP_material_save(fullfile(folder, 'AB.json'), material);
+raw = kroger_json_read(fullfile(folder, 'AB.json'));
+raw.reaction_database = 'rxns.json';
+kroger_json_write(fullfile(folder, 'old AB.json'), raw);
+message = '';
+try
+    D3RP_material_load(fullfile(folder, 'old AB.json'));
+catch failure
+    message = failure.message;
+end
+report_check('loading a material file that names a database is refused', double(isempty(strfind(message, 'a material names no database'))), 0);
+rmdir(folder, 's');
 fields = D3RP_material_fields();
 named = rmfield(conditions, intersect(fieldnames(conditions), fields.material));
 named.layers(1).material = 'AB';
-named.layers(2).material = 'AB without donor';
-run_conditions = D3RP_material_conditions(named, {material, without});
+named.layers(2).material = 'AB';
+named.layers(1).defect_database = '';
+named.layers(2).defect_database = 'no_donor.json';
+run_conditions = D3RP_material_conditions(named, {material});
 [defect_names, rxns_names] = D3RP_layer_database_names(run_conditions);
-report_check('the back layer uses the database its material names', double(~isequal(defect_names, {'', 'no_donor.json'})), 0);
-report_check('the layers keep only their own fields', double(isfield(run_conditions.layers, 'defect_database')), 0);
+report_check('the back layer uses the database it names', double(~isequal(defect_names, {'', 'no_donor.json'})), 0);
 message = '';
 try
     evalc('D3RP_layer_database_resolve(run_conditions, defects, rxns);');
@@ -210,7 +232,7 @@ rxns_save(fullfile(folder, 'rxns.json'), rxns, 'E41');
 named = rmfield(named, intersect(fieldnames(named), {'t_out', 'bias_times_s', 'bias_voltages_V', 'steady_state', 'bias_series_resistance_ohm'}));
 problem = D3RP_problem_from_conditions(named, stage, 'defects.json', 'rxns.json', 'E41');
 record_options = struct('accept_warnings', true);
-record_options.materials = {material, without};
+record_options.materials = {material};
 evalc('record = D3RP_problem_run_results(problem, folder, '''', record_options);');
 report_check('in a problem the set comes from the files', double(~isequal(record.defect_database.defect_names, {'', 'no_donor.json'})), 0);
 report_check('and the run is the same (V)', max(abs(record.runs{1}.result.prof(end).psi(:) - result.prof(end).psi(:))), 0);

@@ -74,7 +74,7 @@ if ~isfield(run_options, 'rxns')
 end
 % the databases (with layers that name their own, one set of every database
 % the layers use, D3RP_problem_databases.m)
-[run_options.defects, run_options.rxns] = D3RP_problem_databases(problem, folder, run_options.defects, run_options.rxns, materials);
+[run_options.defects, run_options.rxns] = D3RP_problem_databases(problem, folder, run_options.defects, run_options.rxns);
 run_options.materials = materials;
 run_options.interfaces = interfaces;
 results.format = 'KROGER D3RP results 1';
