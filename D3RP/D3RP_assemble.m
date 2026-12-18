@@ -287,6 +287,11 @@ if hasDatabases
     absentFace = database.species_absent(:, 1:J-1) | database.species_absent(:, 2:J);
     Dh(absentFace) = 0;
 end
+if hasInterface && isfield(interface, 'faces') && ~isempty(interface.faces) && isfield(interface.faces, 'blocked_species') && ~isempty(interface.faces.blocked_species)
+    % blocked species cross an interface between layers only by its
+    % reactions (D3RP_interface_reactions_build.m)
+    Dh(sub2ind(size(Dh), interface.faces.blocked_species, interface.faces.blocked_faces)) = 0;
+end
 cL = c(:, 1:J-1);
 cR = c(:, 2:J);
 Flux = Dh.*(Bp.*cL - Bm.*cR);
@@ -651,6 +656,11 @@ end
 
 aux.c = c;
 aux.Flux = Flux;
+if hasInterface && any(states.crossing(:) ~= 0)
+    % what the reactions of an interface between layers carry across its
+    % boundary, so that the fluxes and currents are continuous there
+    aux.Flux = Flux + states.crossing;
+end
 aux.rate = rate;
 aux.Rp = Rp;
 aux.rho = rho;

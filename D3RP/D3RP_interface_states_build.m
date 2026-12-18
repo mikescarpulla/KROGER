@@ -230,7 +230,8 @@ if ~isempty(faceEntries)
     end
     for k = 1:numel(faceEntries)
         entry = faceEntries{k};
-        isLeftFace = strcmpi(strtrim(local_field(entry, 'location', '')), 'left');
+        place = local_field(entry, 'location', '');
+        isLeftFace = ischar(place) && strcmpi(strtrim(place), 'left');
         if isLeftFace && local_has_layer(entry)
             delta = local_number(entry, 'interfacial_layer_nm', NaN)*1e-7;
             epsLayer = local_number(entry, 'interfacial_layer_eps_r', NaN);

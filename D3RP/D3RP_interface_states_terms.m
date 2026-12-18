@@ -91,6 +91,7 @@ if isfield(interface, 'faces')
 end
 face = [];
 speciesGross = zeros(Ns, J);
+crossing = zeros(Ns, J - 1);
 dipoleStep = 0;
 dipoleColumns = zeros(0, 1);
 dipoleValues = zeros(0, 1);
@@ -99,11 +100,12 @@ dipoleRightValues = zeros(0, 1);
 if ~isempty(faces)
     sheet = faces.first_unknown + (1:faces.n_sheet)';
     lnc = log(max(c, 1e-300));
-    face = D3RP_interface_reactions_terms(faces, n(sheet), dndz(sheet), phi, c, lnc, rho_c, del, ddel, kT, Ns, J, nv, needJac);
+    face = D3RP_interface_reactions_terms(faces, n(sheet), dndz(sheet), phi, c, lnc, rho_c, del, ddel, kT, Ns, J, nv, needJac, D3RP_node_shift(model, kT));
     production(sheet) = production(sheet) + face.production;
     gross(sheet) = gross(sheet) + face.gross;
     carrierLoss = carrierLoss + face.species_loss;
     speciesGross = face.species_gross;
+    crossing = face.crossing;
     % the potential steps of the dipole sheet species across the left
     % contact and across the right face
     if faces.has_dipole || faces.has_dipole_right
@@ -133,6 +135,7 @@ out.scale = 1./(a0*dndz/dt + gross + 1e-300);
 out.carrier_loss = carrierLoss;
 out.charge = D3RP_interface_states_charge(interface, n, J);
 out.species_gross = speciesGross;
+out.crossing = crossing;
 if isempty(face)
     out.face_rate = zeros(0, 1);
 else

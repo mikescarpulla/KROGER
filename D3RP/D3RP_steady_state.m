@@ -74,6 +74,8 @@ if hasInterface && ~statesInResidual
     faces = drives.interface.faces;
     if ~isempty(faces) && ~isempty(faces.r_entry)
         reasons{end+1} = 'interface reactions';
+    elseif ~isempty(faces) && isfield(faces, 'blocked_species') && ~isempty(faces.blocked_species)
+        reasons{end+1} = 'species blocked at a layer boundary';
     else
         reasons{end+1} = 'interface states with a capture carrier that does not diffuse';
     end
@@ -230,7 +232,7 @@ end
 faces = interface.faces;
 sheetFirst = interface.n_unknowns + 1;
 if ~isempty(faces)
-    if ~isempty(faces.r_entry)
+    if ~isempty(faces.r_entry) || (isfield(faces, 'blocked_species') && ~isempty(faces.blocked_species))
         possible = false;
         return
     end

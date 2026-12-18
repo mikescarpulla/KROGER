@@ -31,8 +31,10 @@ function out = D3RP_interface_conditions(conditions, materials, interfaces)
 %                   default) the band carriers cross the boundary by
 %                   thermionic emission
 %                   (conditions.heterojunction_thermionic_boundaries,
-%                   D3RP_assemble.m).  Sheet species and reactions between
-%                   layers are not built.
+%                   D3RP_assemble.m); its sheet species, reactions and
+%                   blocked species as one conditions.interfaces entry at
+%                   the boundary (placed the other way round, X@front and
+%                   X@back swap; D3RP_interface_reactions_build.m)
 %   either contact  its transport: 'thermionic' (default; a Schottky
 %                   contact only) turns
 %                   conditions.schottky_thermionic_emission_contact on at
@@ -122,8 +124,9 @@ for p = 1:numel(placements)
     for m = 1:3
         hasSheet = hasSheet || (isfield(interface, fields.reaction{m}) && ~isempty(interface.(fields.reaction{m})));
     end
-    if ~isContact && hasSheet
-        error('%s: sheet species and reactions between two layers are not built (they are built at the contacts)', label)
+    hasSheet = hasSheet || (isfield(interface, 'blocked_species') && ~isempty(interface.blocked_species));
+    if isContact && isfield(interface, 'blocked_species') && ~isempty(interface.blocked_species)
+        error('%s: blocked_species is for an interface between two layers', label)
     end
     if b == 0
         location = 'left';
@@ -185,6 +188,21 @@ for p = 1:numel(placements)
             faces_added{end + 1} = entry;
         end
     else
+        if hasSheet
+            entry = struct();
+            entry.name = name;
+            entry.location = location;
+            entry.from_interface = name;
+            for m = 1:numel(fields.reaction)
+                if isfield(interface, fields.reaction{m}) && ~isempty(interface.(fields.reaction{m}))
+                    entry.(fields.reaction{m}) = interface.(fields.reaction{m});
+                end
+            end
+            if orientation < 0 && isfield(entry, 'reactions')
+                entry.reactions = local_swap_sides(entry.reactions);
+            end
+            faces_added{end + 1} = entry;
+        end
         % the permittivity across a dipole: by default that of the back side
         if orientation > 0
             back_eps_r = local_layer_eps_r(out, source, b + 1);
@@ -329,6 +347,48 @@ if strcmp(model, 'thermionic')
 end
 if ~isempty(added)
     conditions.contact_transport_fields_added = added;
+end
+end
+
+
+function reactions = local_swap_sides(reactions)
+% The reactions of an interface placed the other way round: X@front and
+% X@back swap.
+sides = {'reactant_names', 'product_names'};
+for r = 1:numel(reactions)
+    if iscell(reactions)
+        reaction = reactions{r};
+    else
+        reaction = reactions(r);
+    end
+    for f = 1:numel(sides)
+        if ~isfield(reaction, sides{f}) || isempty(reaction.(sides{f}))
+            continue
+        end
+        names = reaction.(sides{f});
+        if ischar(names)
+            names = {names};
+        end
+        for m = 1:numel(names)
+            text = names{m};
+            at = strfind(text, '@');
+            if isempty(at)
+                continue
+            end
+            tag = lower(strtrim(text(at(end) + 1:end)));
+            if strcmp(tag, 'front')
+                names{m} = [text(1:at(end)), 'back'];
+            elseif strcmp(tag, 'back')
+                names{m} = [text(1:at(end)), 'front'];
+            end
+        end
+        reaction.(sides{f}) = names;
+    end
+    if iscell(reactions)
+        reactions{r} = reaction;
+    else
+        reactions(r) = reaction;
+    end
 end
 end
 

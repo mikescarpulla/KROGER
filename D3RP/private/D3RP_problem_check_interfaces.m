@@ -2,8 +2,12 @@ function report = D3RP_problem_check_interfaces(conditions, defects, solver, rep
 % Pre-run checks of conditions.interfaces (the faces' sheet species and
 % interface reactions, D3RP_interface_reactions_build.m), called by
 % D3RP_problem_check.m.  Errors: a solver other than D3RP1D_TD, surface
-% growth, a free surface Fermi level, a location other than 'left' or
-% 'right', an unknown reservoir, an interfacial layer away from the left
+% growth, a free surface Fermi level, a location other than 'left', 'right'
+% or a layer boundary k, an unknown reservoir or a reservoir between two
+% layers, blocked_species at a face or not a species of the run or moving by
+% mediated diffusion, a dipole sheet species between two layers, a place
+% tag for the wrong kind of interface (@face at a face, @front and @back
+% between two layers), an interfacial layer away from the left
 % contact or with bad values, repeated or bad sites, repeated sheet species
 % names, a sheet species with no site of its interface or an unknown
 % element, an unknown place tag or
@@ -18,11 +22,11 @@ entries = D3RP_interface_reactions_entries(conditions);
 if isempty(entries)
     return
 end
-entryFields = {'name', 'location', 'reservoir', 'sites', 'sheet_species', 'reactions', 'metal_mu_eV', 'interfacial_layer_nm', 'interfacial_layer_eps_r', 'from_interface'};
+entryFields = {'name', 'location', 'reservoir', 'sites', 'sheet_species', 'reactions', 'metal_mu_eV', 'interfacial_layer_nm', 'interfacial_layer_eps_r', 'from_interface', 'blocked_species'};
 sheetFields = {'name', 'charge', 'site', 'elements', 'standard_energy_eV', 'initial_cm2', 'dipole_separation_nm', 'dipole_charge_e', 'dipole_eps_r'};
 reactionFields = {'name', 'reactant_names', 'product_names', 'reactant_stoichiometry', 'product_stoichiometry', 'rate_type', 'k0', 'E_activation', 'kb_mode'};
 reservoirs = {'metal', 'ambient', 'none'};
-places = {'face', 'sheet', 'metal', 'ambient'};
+places = {'face', 'front', 'back', 'sheet', 'metal', 'ambient'};
 rateTypes = {'velocity', 'arrhenius', 'SRH'};
 kbModes = {'DetailedBalance', 'irreversible'};
 electronNames = {'e^{-}', 'e-'};
@@ -75,18 +79,60 @@ if hasDefects
         end
     end
 end
+numLayers = 0;
+if isfield(conditions, 'layers')
+    numLayers = numel(conditions.layers);
+end
+mediated = {};
+if hasDefects && isfield(conditions, 'mediated_diffusion_flag') && strcmp(conditions.mediated_diffusion_flag, 'On') && isfield(defects, 'cs_diffusion_mediator_name')
+    mediatorNames = cellstr(defects.cs_diffusion_mediator_name);
+    csAll = cellstr(defects.cs_names);
+    for k = 1:min(numel(mediatorNames), numel(csAll))
+        if ~isempty(strtrim(mediatorNames{k}))
+            mediated{end+1} = csAll{k};
+        end
+    end
+end
 allSheet = {};
 for e = 1:numel(entries)
     entry = entries{e};
     label = sprintf('interfaces(%d)', e);
     report = local_field_warnings(report, entry, entryFields, sprintf('%s.%%s is not a field of an interfaces entry (ignored); the fields are %s', label, strjoin(entryFields, ', ')));
     location = lower(strtrim(local_text(entry, 'location', '')));
+    between = false;
+    locationKnown = true;
     if ~any(strcmp(location, {'left', 'right'}))
-        report.errors{end+1} = sprintf('%s: location must be ''left'' or ''right'' (internal interfaces are not built yet)', label);
+        boundary = local_number(entry, 'location');
+        if isfinite(boundary) && boundary == round(boundary) && boundary >= 1 && boundary <= numLayers - 1
+            between = true;
+            location = sprintf('%d', round(boundary));
+        else
+            locationKnown = false;
+            if numLayers >= 2
+                where = sprintf('1 to %d for these layers', numLayers - 1);
+            else
+                where = 'these conditions have one layer, so no boundary';
+            end
+            report.errors{end+1} = sprintf('%s: location must be ''left'' (the left contact), ''right'' (the back face) or a layer boundary k (between layers k and k+1; %s)', label, where);
+        end
     end
     reservoir = lower(strtrim(local_text(entry, 'reservoir', 'none')));
     if ~any(strcmp(reservoir, reservoirs))
         report.errors{end+1} = sprintf('%s: reservoir must be one of %s', label, strjoin(reservoirs, ', '));
+    elseif between && ~strcmp(reservoir, 'none')
+        report.errors{end+1} = sprintf('%s: an interface between two layers has no reservoir (none)', label);
+    end
+    blocked = local_names(local_value(entry, 'blocked_species'));
+    if ~isempty(blocked) && ~between && locationKnown
+        report.errors{end+1} = sprintf('%s: blocked_species is for an interface between two layers', label);
+    end
+    for m = 1:numel(blocked)
+        if hasDefects && ~any(strcmp(speciesNames, blocked{m}))
+            report.errors{end+1} = sprintf('%s: blocked_species %s is not a species of the run', label, blocked{m});
+        end
+        if any(strcmp(mediated, blocked{m}))
+            report.errors{end+1} = sprintf('%s: blocked_species %s moves by mediated diffusion, which cannot be blocked at a boundary', label, blocked{m});
+        end
     end
     layerNm = local_number(entry, 'interfacial_layer_nm');
     if isfinite(layerNm)
@@ -146,6 +192,9 @@ for e = 1:numel(entries)
             end
         end
         dNm = local_number(species, 'dipole_separation_nm');
+        if between && isfinite(dNm) && dNm ~= 0
+            report.errors{end+1} = sprintf('%s sheet species %s is a dipole; a dipole between two layers is given in the interface file (dipoles), which steps the electron affinity', label, name);
+        end
         if isfinite(dNm) && dNm ~= 0
             epsR = local_number(species, 'dipole_eps_r');
             if isfinite(epsR) && ~(epsR > 0)
@@ -204,7 +253,7 @@ for e = 1:numel(entries)
                 count = nu(t);
                 at = strfind(text, '@');
                 if isempty(at)
-                    report.errors{end+1} = sprintf('%s: the name %s has no place tag (@face, @sheet, @metal, @ambient)', rlabel, text);
+                    report.errors{end+1} = sprintf('%s: the name %s has no place tag (@face, @front, @back, @sheet, @metal, @ambient)', rlabel, text);
                     balanceOk = false;
                     continue
                 end
@@ -215,7 +264,14 @@ for e = 1:numel(entries)
                     balanceOk = false;
                     continue
                 end
-                if strcmp(place, 'face')
+                if any(strcmp(place, {'face', 'front', 'back'}))
+                    if ~locationKnown
+                        % the location error says it already
+                    elseif between && strcmp(place, 'face')
+                        report.errors{end+1} = sprintf('%s: %s@face is for a face; between two layers name %s@front (the front layer) or %s@back (the back layer)', rlabel, name, name, name);
+                    elseif ~between && ~strcmp(place, 'face')
+                        report.errors{end+1} = sprintf('%s: %s@%s is for an interface between two layers; at a face name %s@face', rlabel, name, place, name);
+                    end
                     if sgn < 0
                         bulkReactants = bulkReactants + count;
                         if any(strcmp(carriers, name))

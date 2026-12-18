@@ -24,28 +24,15 @@ unsupported = {};
 if isfield(model, 'precips_index')
     unsupported{end + 1} = 'precipitates';
 end
-% interface states follow the bands of their node (D3RP_interface_states_build.m);
-% interface reactions (and the image potential) do not yet, but sheet
-% species without reactions (such as fixed dipoles) need no bands
+% interface states follow the bands of their node (D3RP_interface_states_build.m),
+% and interface reactions the bands and layer databases of each term's node
+% (D3RP_interface_reactions_terms.m); neither follows the image potential yet
 bands_only = ~isempty(D3RP_layer_band_inputs(conditions)) && ~D3RP_image_potential_on(conditions) && ~(isfield(model, 'layer_species') && ~isempty(model.layer_species));
 if isfield(conditions, 'interface_defects') && ~isempty(conditions.interface_defects) && ~bands_only
     unsupported{end + 1} = 'interface states (interface_defects)';
 end
-if isfield(conditions, 'interfaces') && ~isempty(conditions.interfaces)
-    face_entries = conditions.interfaces;
-    if isstruct(face_entries)
-        face_entries = num2cell(face_entries);
-    end
-    with_reactions = false;
-    for k = 1:numel(face_entries)
-        entry = face_entries{k};
-        if isstruct(entry) && isfield(entry, 'reactions') && ~isempty(entry.reactions)
-            with_reactions = true;
-        end
-    end
-    if with_reactions || ~bands_only
-        unsupported{end + 1} = 'interface reactions (interfaces)';
-    end
+if isfield(conditions, 'interfaces') && ~isempty(conditions.interfaces) && D3RP_image_potential_on(conditions)
+    unsupported{end + 1} = 'interface reactions (interfaces)';
 end
 if isfield(conditions, 'surface_growth_flag') && strcmp(conditions.surface_growth_flag, 'On')
     unsupported{end + 1} = 'surface growth';

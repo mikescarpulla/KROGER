@@ -216,11 +216,13 @@ report_check('thermionic transport needs a Schottky contact', double(~isRefused)
 fprintf('\n(e) the refusals\n');
 wrong = junction;
 wrong.materials = {'AB', 'XY'};
-sheet = junction;
-sheet.sites = struct('name', 's', 'density_cm2', 1e14);
+blocked = struct();
+blocked.name = 'Ni/AB';
+blocked.materials = {'Ni', 'AB'};
+blocked.blocked_species = {'M_{i}^{+1}'};
 backwards = plain;
 backwards.layer_interfaces = struct('interface', JUNCTION, 'location', {{'n', 'p'}});
-cases = {{placed, {wrong}, 'placed between layers of AB and AB-wide'}, {placed, {}, 'not among the interfaces given'}, {placed, {sheet}, 'not built'}, {backwards, {junction}, 'not neighbours'}};
+cases = {{placed, {wrong}, 'placed between layers of AB and AB-wide'}, {placed, {}, 'not among the interfaces given'}, {named, {blocked}, 'blocked_species is for an interface between two layers'}, {backwards, {junction}, 'not neighbours'}};
 refused = 0;
 for k = 1:numel(cases)
     test = cases{k};
