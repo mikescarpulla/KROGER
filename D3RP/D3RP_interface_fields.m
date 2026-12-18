@@ -15,7 +15,15 @@ function fields = D3RP_interface_fields()
 %                     default 1), eps_r (permittivity across it, default
 %                     that of the back side)
 %   reaction          the fields that go to a conditions.interfaces entry
-%   transport_models  'thermionic' (default) or 'drift_diffusion'
+%   transport_models  between two layers 'thermionic' (default) or
+%                     'drift_diffusion'
+%   contact_transport_models  at a contact 'thermionic' (default; a Schottky
+%                     contact only), 'equilibrium' or 'surface_velocity'
+%   transport         the fields of transport: model, surface_velocity_cm_s
+%                     (contacts: one velocity per carrier, cm/s),
+%                     richardson_A_cm2K2, richardson_hole_A_cm2K2 and
+%                     image_force_eps_r (thermionic contacts)
+%   contact_global    {field of transport, the conditions field it sets}
 % There is no band offset field: the offset comes from the electron
 % affinities of the materials and the dipoles (D3RP_interface_conditions.m).
 fields.format = 'KROGER interface 1';
@@ -25,4 +33,7 @@ fields.interface = [fields.description, fields.content];
 fields.dipole = {'name', 'count_cm2', 'separation_nm', 'charge_e', 'eps_r'};
 fields.reaction = {'sites', 'sheet_species', 'reactions', 'reservoir', 'metal_mu_eV'};
 fields.transport_models = {'thermionic', 'drift_diffusion'};
+fields.contact_transport_models = {'thermionic', 'equilibrium', 'surface_velocity'};
+fields.transport = {'model', 'surface_velocity_cm_s', 'richardson_A_cm2K2', 'richardson_hole_A_cm2K2', 'image_force_eps_r'};
+fields.contact_global = {'richardson_A_cm2K2', 'schottky_richardson_A_cm2K2'; 'richardson_hole_A_cm2K2', 'schottky_richardson_hole_A_cm2K2'; 'image_force_eps_r', 'schottky_ifl_eps_r'};
 end

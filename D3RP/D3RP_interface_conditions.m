@@ -32,10 +32,28 @@ function out = D3RP_interface_conditions(conditions, materials, interfaces)
 %                   (conditions.heterojunction_thermionic_boundaries,
 %                   D3RP_assemble.m).  Sheet species and reactions between
 %                   layers are not built.
+%   either contact  its transport: 'thermionic' (default; a Schottky
+%                   contact only) turns
+%                   conditions.schottky_thermionic_emission_contact on at
+%                   that contact (a [left, right] pair) and sets the shared
+%                   schottky_richardson_A_cm2K2,
+%                   schottky_richardson_hole_A_cm2K2 and schottky_ifl_eps_r
+%                   from richardson_A_cm2K2, richardson_hole_A_cm2K2 and
+%                   image_force_eps_r; surface_velocity_cm_s goes to
+%                   carrier_surface_velocity_<side>_cm_s ('surface_velocity',
+%                   and the localized carriers of 'thermionic');
+%                   'equilibrium' leaves the contact velocities out
+%                   (equilibrium at the contact node).  The conditions must
+%                   not give that contact's transport too.  A contact
+%                   without transport keeps the transport of the conditions;
+%                   the barrier height stays there (EFs_left_eV,
+%                   EFs_right_eV).
 % There is no band offset field: the offset between two layers is the
 % difference of their electron affinities plus the dipole steps.  The
-% entries it adds carry from_interface (the interface name), so a later
-% call removes them before it builds the conditions again;
+% entries it adds carry from_interface (the interface name), and the contact
+% transport fields it adds are listed in
+% conditions.contact_transport_fields_added, so a later call removes them
+% before it builds the conditions again (D3RP_interface_strip.m);
 % out.layer_interfaces_resolved is true (D3RP_interface_check_resolved.m).
 % Without conditions.layer_interfaces the result is that of
 % D3RP_material_conditions.m.
@@ -57,6 +75,7 @@ count = numel(source);
 defects_added = {};
 faces_added = {};
 thermionic = [];
+contact_transport = cell(0, 3);
 % electron energy step (front - back) at each boundary (eV), index boundary + 1
 steps = zeros(1, count + 1);
 placements = D3RP_interface_placements(out);
@@ -75,8 +94,23 @@ for p = 1:numel(placements)
         model = interface.transport.model;
     end
     isContact = b == 0 || b == count;
+    if ~isContact && hasTransport
+        contactFields = fields.transport(2:end);
+        given = contactFields(isfield(interface.transport, contactFields));
+        if ~any(strcmp(fields.transport_models, model)) || ~isempty(given)
+            message = sprintf('%s is between two layers: its transport is ''thermionic'' or ''drift_diffusion'' with no other field', label);
+            if ~isempty(given)
+                message = sprintf('%s (%s are contact fields)', message, strjoin(given, ', '));
+            end
+            error('%s', message)
+        end
+    end
     if isContact && hasTransport
-        error('%s is a contact and gives transport: the transport of a contact stays in the conditions for now (its barrier and leakage options)', label)
+        if b == 0
+            contact_transport(end + 1, :) = {'left', interface.transport, label};
+        else
+            contact_transport(end + 1, :) = {'right', interface.transport, label};
+        end
     end
     for m = 1:numel(states)
         if isfield(states{m}, 'location') && ~isempty(states{m}.location)
@@ -175,6 +209,9 @@ end
 if ~isempty(thermionic)
     out.heterojunction_thermionic_boundaries = sort(thermionic);
 end
+for m = 1:size(contact_transport, 1)
+    out = local_contact_transport(out, contact_transport{m, 1}, contact_transport{m, 2}, contact_transport{m, 3}, fields);
+end
 if any(steps ~= 0)
     % electron energy of each layer relative to layer 1 from the dipole steps
     % in front of it, then relative to the reference layer; a layer whose
@@ -195,6 +232,101 @@ if any(steps ~= 0)
     out.layers = layers;
 end
 out.layer_interfaces_resolved = true;
+end
+
+
+function conditions = local_contact_transport(conditions, side, transport, label, fields)
+% Writes the transport of an interface file at a contact into the
+% conditions and records what it added (D3RP_interface_strip.m undoes it).
+% Each value has one place: a side whose transport the conditions already
+% give is an error.
+model = 'thermionic';
+if isfield(transport, 'model') && ~isempty(transport.model)
+    model = transport.model;
+end
+models = fields.contact_transport_models;
+if ~any(strcmp(models, model))
+    error('%s is a contact: its transport.model must be %s or %s', label, strjoin(models(1:end - 1), ', '), models{end})
+end
+added = {};
+if isfield(conditions, 'contact_transport_fields_added')
+    added = conditions.contact_transport_fields_added;
+    if ischar(added)
+        added = {added};
+    end
+    added = reshape(added, 1, []);
+end
+switchField = 'schottky_thermionic_emission_contact';
+velocityField = ['carrier_surface_velocity_', side, '_cm_s'];
+sidesOn = D3RP_thermionic_contact_sides(conditions);
+isSideOn = D3RP_thermionic_contact_on(conditions, side);
+if isfield(conditions, velocityField) || isSideOn
+    if isfield(conditions, velocityField)
+        given = velocityField;
+    else
+        given = sprintf('%s (on at the %s contact)', switchField, side);
+    end
+    error('%s gives the transport of the %s contact, which the conditions also give (conditions.%s): give it in one place', label, side, given)
+end
+velocity = [];
+if isfield(transport, 'surface_velocity_cm_s') && ~isempty(transport.surface_velocity_cm_s)
+    velocity = double(transport.surface_velocity_cm_s);
+end
+if strcmp(model, 'thermionic')
+    if ~D3RP_is_schottky_contact(conditions, side)
+        error('%s: transport ''thermionic'' needs a Schottky contact (EFs_ref ''Ec'' or ''Ev'' at the %s side)', label, side)
+    end
+else
+    for m = 1:size(fields.contact_global, 1)
+        own = fields.contact_global{m, 1};
+        if isfield(transport, own) && ~isempty(transport.(own))
+            error('%s: transport.%s belongs to the ''thermionic'' transport, not to ''%s''', label, own, model)
+        end
+    end
+end
+if strcmp(model, 'surface_velocity') && isempty(velocity)
+    error('%s: transport ''surface_velocity'' needs surface_velocity_cm_s (one velocity per carrier, or one for all)', label)
+end
+if strcmp(model, 'equilibrium') && ~isempty(velocity)
+    error('%s: transport ''equilibrium'' takes no surface_velocity_cm_s', label)
+end
+if ~isempty(velocity)
+    conditions.(velocityField) = reshape(velocity, 1, []);
+    added{end + 1} = velocityField;
+end
+if strcmp(model, 'thermionic')
+    if isfield(conditions, switchField) && ~isfield(conditions, 'contact_transport_switch_before') && ~any(strcmp(added, switchField))
+        conditions.contact_transport_switch_before = conditions.(switchField);
+    elseif ~isfield(conditions, switchField)
+        added{end + 1} = switchField;
+    end
+    if strcmp(side, 'left')
+        conditions.(switchField) = [true, sidesOn(2)];
+    else
+        conditions.(switchField) = [sidesOn(1), true];
+    end
+    for m = 1:size(fields.contact_global, 1)
+        own = fields.contact_global{m, 1};
+        field = fields.contact_global{m, 2};
+        if ~isfield(transport, own) || isempty(transport.(own))
+            continue
+        end
+        value = double(transport.(own)(1));
+        if isfield(conditions, field)
+            existing = double(conditions.(field)(:));
+            isSame = numel(existing) == 1 && existing == value;
+            if ~isSame
+                error('%s: transport.%s = %g differs from conditions.%s = %g (one value for both contacts): give it in one place', label, own, value, field, existing(1))
+            end
+            continue
+        end
+        conditions.(field) = value;
+        added{end + 1} = field;
+    end
+end
+if ~isempty(added)
+    conditions.contact_transport_fields_added = added;
+end
 end
 
 

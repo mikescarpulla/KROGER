@@ -48,12 +48,29 @@ for m = 1:numel(dipoles)
     end
 end
 if isfield(interface, 'transport') && ~isempty(interface.transport)
-    model = 'thermionic';
-    if isfield(interface.transport, 'model') && ~isempty(interface.transport.model)
-        model = interface.transport.model;
+    transport = interface.transport;
+    bad = setdiff(fieldnames(transport), fields.transport, 'stable');
+    if numel(bad) == 1
+        error('%s: transport.%s is not a field of the transport (the fields are %s)', where, bad{1}, strjoin(fields.transport, ', '))
+    elseif ~isempty(bad)
+        error('%s: transport.%s are not fields of the transport (the fields are %s)', where, strjoin(reshape(bad, 1, []), ', transport.'), strjoin(fields.transport, ', '))
     end
-    if ~any(strcmp(fields.transport_models, model))
-        error('%s: transport.model must be %s', where, strjoin(fields.transport_models, ' or '))
+    model = 'thermionic';
+    if isfield(transport, 'model') && ~isempty(transport.model)
+        model = transport.model;
+    end
+    models = [fields.transport_models, fields.contact_transport_models(2:end)];
+    if ~any(strcmp(models, model))
+        error('%s: transport.model must be %s or %s', where, strjoin(models(1:end - 1), ', '), models{end})
+    end
+    numbers = {'richardson_A_cm2K2', 'richardson_hole_A_cm2K2', 'image_force_eps_r'};
+    for m = 1:numel(numbers)
+        if isfield(transport, numbers{m}) && ~isempty(transport.(numbers{m}))
+            value = double(transport.(numbers{m}));
+            if numel(value) ~= 1 || ~isfinite(value) || value <= 0
+                error('%s: transport.%s must be one positive number', where, numbers{m})
+            end
+        end
     end
 end
 end

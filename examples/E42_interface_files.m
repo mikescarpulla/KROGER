@@ -20,6 +20,10 @@
 %   (f) a problem with interface files, then the interface in memory, then
 %       one value changed in memory, and the results record
 %   (g) interface states follow the bands of their node
+%   (h) the transport of a contact from the interface file: thermionic
+%       emission, equilibrium or a surface velocity give the same
+%       conditions as the same transport given in the conditions; one place
+%       for each value; a run pinned against pyKROGER
 % pyKROGER: tests/test_d3rp_interface_files.py
 
 clear
@@ -205,9 +209,9 @@ isRefused = false;
 try
     D3RP_interface_conditions(named, {material, wide}, {contact});
 catch failure
-    isRefused = ~isempty(strfind(failure.message, 'transport of a contact'));
+    isRefused = ~isempty(strfind(failure.message, 'needs a Schottky contact'));
 end
-report_check('the transport of a contact stays in the conditions', double(~isRefused), 0);
+report_check('thermionic transport needs a Schottky contact', double(~isRefused), 0);
 
 fprintf('\n(e) the refusals\n');
 wrong = junction;
@@ -321,3 +325,99 @@ report_check('the same potential as one material (V)', max(abs(result.prof(end).
 a = result.interface_states.density_cm2(:);
 b = reference.interface_states.density_cm2(:);
 report_check('the same state densities (relative)', max(abs(a - b)./(abs(b) + 1)), 1e-7);
+
+fprintf('\n(h) the transport of a contact from the interface file\n');
+schottky = plain;
+schottky.EFs_ref = {'Ev', 'bulk'};
+schottky.EFs_left_eV = 1.0;
+schottky.layer_interfaces = struct('interface', 'Ni/AB', 'location', 'left');
+bare_contact = struct();
+bare_contact.name = 'Ni/AB';
+bare_contact.materials = {'Ni', 'AB'};
+markers = {'contact_transport_fields_added', 'contact_transport_switch_before', 'layer_interfaces_resolved'};
+models = {'thermionic', 'surface_velocity', 'equilibrium'};
+mismatch = 0;
+for m = 1:numel(models)
+    with_transport = bare_contact;
+    by_hand = schottky;
+    if strcmp(models{m}, 'thermionic')
+        with_transport.transport = struct('model', 'thermionic', 'richardson_A_cm2K2', 40, 'image_force_eps_r', 10);
+        by_hand.schottky_thermionic_emission_contact = [true, false];
+        by_hand.schottky_richardson_A_cm2K2 = 40;
+        by_hand.schottky_ifl_eps_r = 10;
+    elseif strcmp(models{m}, 'surface_velocity')
+        with_transport.transport = struct('model', 'surface_velocity', 'surface_velocity_cm_s', [1e5, 0]);
+        by_hand.carrier_surface_velocity_left_cm_s = [1e5, 0];
+    else
+        with_transport.transport = struct('model', 'equilibrium');
+    end
+    run = D3RP_interface_conditions(schottky, {material, wide}, {with_transport});
+    expected = D3RP_interface_conditions(by_hand, {material, wide}, {bare_contact});
+    again = D3RP_interface_conditions(run, {material, wide}, {with_transport});
+    from_file = orderfields(rmfield(run, intersect(fieldnames(run), markers)));
+    given = orderfields(rmfield(expected, intersect(fieldnames(expected), markers)));
+    rebuilt = orderfields(rmfield(again, intersect(fieldnames(again), markers)));
+    mismatch = mismatch + double(~isequaln(from_file, given)) + double(~isequaln(rebuilt, from_file));
+end
+report_check('thermionic, surface velocity, equilibrium: the same conditions as given by hand, and built again', mismatch, 0);
+twice = schottky;
+twice.schottky_thermionic_emission_contact = true;
+twice_velocity = schottky;
+twice_velocity.carrier_surface_velocity_left_cm_s = [1e5, 1e5];
+differ = schottky;
+differ.schottky_ifl_eps_r = 8;
+between = struct('model', 'thermionic', 'image_force_eps_r', 10);
+cases = {{twice, struct('model', 'thermionic'), 'give it in one place'}, {twice_velocity, struct('model', 'equilibrium'), 'give it in one place'}, {differ, struct('model', 'thermionic', 'image_force_eps_r', 10), 'differs from conditions.schottky_ifl_eps_r'}, {schottky, struct('model', 'surface_velocity'), 'needs surface_velocity_cm_s'}, {schottky, struct('model', 'equilibrium', 'image_force_eps_r', 10), 'belongs to the ''thermionic'' transport'}, {schottky, struct('model', 'thermionic', 'barrier_eV', 1), 'not a field of the transport'}, {schottky, struct('model', 'tunneling'), 'transport.model must be'}};
+refused = 0;
+for k = 1:numel(cases)
+    test = cases{k};
+    with_transport = bare_contact;
+    with_transport.transport = test{2};
+    try
+        D3RP_interface_conditions(test{1}, {material, wide}, {with_transport});
+    catch failure
+        refused = refused + double(~isempty(strfind(failure.message, test{3})));
+    end
+end
+with_transport = junction;
+with_transport.transport = between;
+try
+    D3RP_interface_conditions(placed, {material, wide}, {with_transport});
+catch failure
+    refused = refused + double(~isempty(strfind(failure.message, 'with no other field')));
+end
+report_check('eight refusals, each with its message', abs(refused - numel(cases) - 1), 0);
+same = differ;
+with_transport = bare_contact;
+with_transport.transport = struct('model', 'thermionic', 'image_force_eps_r', 8);
+same = D3RP_interface_conditions(same, {material, wide}, {with_transport});
+report_check('a value the conditions also give, the same, is kept there', double(same.schottky_ifl_eps_r ~= 8) + double(any(strcmp(same.contact_transport_fields_added, 'schottky_ifl_eps_r'))), 0);
+off = schottky;
+off.schottky_thermionic_emission_contact = false;
+with_transport.transport = struct('model', 'thermionic', 'image_force_eps_r', 10);
+run = D3RP_interface_conditions(off, {material, wide}, {with_transport});
+restored = D3RP_interface_strip(run);
+mismatch = double(~isequal(run.schottky_thermionic_emission_contact, [true, false])) + double(run.contact_transport_switch_before ~= false);
+mismatch = mismatch + double(restored.schottky_thermionic_emission_contact ~= false) + double(isfield(restored, 'schottky_ifl_eps_r')) + double(isfield(restored, 'contact_transport_switch_before')) + double(isfield(restored, 'contact_transport_fields_added'));
+report_check('the switch is on at the left contact only, and its earlier value comes back', mismatch, 0);
+[errors, warnings] = D3RP_thermionic_contact_problems(run);
+right_only = run;
+right_only.schottky_thermionic_emission_contact = [false, true];
+[~, right_warnings] = D3RP_thermionic_contact_problems(right_only);
+bad = run;
+bad.schottky_thermionic_emission_contact = [true, false, true];
+bad_errors = D3RP_thermionic_contact_problems(bad);
+mismatch = numel(errors) + numel(warnings) + double(D3RP_thermionic_contact_on(right_only, 'left')) + double(~D3RP_thermionic_contact_on(right_only));
+mismatch = mismatch + double(numel(right_warnings) ~= 1 || isempty(strfind(right_warnings{1}, 'on at the right contact, which is not a Schottky contact')));
+mismatch = mismatch + double(numel(bad_errors) ~= 1 || isempty(strfind(bad_errors{1}, '[left, right] pair')));
+report_check('the switch pair: checked per contact', mismatch, 0);
+pinned = schottky;
+pinned.EFs_left_eV = 0.5;
+pinned.bias_voltages_V = -0.2;
+with_transport.transport = struct('model', 'thermionic', 'richardson_A_cm2K2', 36, 'image_force_eps_r', 10);
+run = D3RP_interface_conditions(pinned, {material, wide}, {with_transport});
+evalc('result = KROGER.D3RP1D_TD(run, defects, rxns, [], [], options);');
+profile = result.prof(end);
+fprintf('  psi at the front %.12e V, electrons and holes at the second node %.12e, %.12e cm-3 (pyKROGER: the same to round-off)\n', profile.psi(1), profile.C(2, 1), profile.C(2, 2));
+report_check('psi at the front against pyKROGER (V)', abs(profile.psi(1) - -1.2630279142750194), 1e-8);
+report_check('electrons and holes at the second node against pyKROGER (relative)', max(abs([profile.C(2, 1)/8.186498234863393e-08, profile.C(2, 2)/61575292343.80462] - 1)), 1e-7);

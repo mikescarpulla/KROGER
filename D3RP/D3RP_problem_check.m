@@ -430,7 +430,7 @@ if strcmp(solver, 'D3RP1D_TD') && isfield(conditions, 'bias_series_resistance_oh
         report.warnings{end+1} = sprintf('%s is on with no series resistance (bias_series_resistance_ohm = 0): nothing in the circuit limits the tunneling current, which can reach very large values at a high contact field; give the circuit''s resistance', field);
     end
 end
-isThermionic = isfield(conditions, 'schottky_thermionic_emission_contact') && logical(conditions.schottky_thermionic_emission_contact);
+isThermionic = D3RP_thermionic_contact_on(conditions, 'left');
 if ~isThermionic
     report.notes{end+1} = sprintf('%s adds only the tunneling below the barrier top; the current over the barrier comes from the electron velocity at the contact, given by hand here (schottky_thermionic_emission_contact = true derives it from thermionic emission)', field);
 end
