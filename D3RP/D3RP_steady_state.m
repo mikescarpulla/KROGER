@@ -29,8 +29,15 @@ function [Y, vR, Z, info] = D3RP_steady_state(model, conditions, defects, mesh, 
 %     steady_state_time_s, with Newton tried from the end of each piece (it
 %     stops at the first that converges: a time integration near a steady
 %     state wastes steps on round-off).
-% Interface states, precipitates, surface growth and a free surface Fermi
-% level use step 3 directly, in one piece with no Newton check.  The tunneling feedback's energy floor (held
+% Interface states (conditions.interface_defects) and sheet species that no
+% interface reaction touches (e.g. the fixed dipoles of an interface file)
+% are unknowns of the steady residual: the total of each bin of states (the
+% sum of its charge states) replaces the row of its first charge state, and
+% a sheet species no reaction touches is held at its start density, as the
+% conservation laws of the bulk species do (local_interface_laws).
+% Interface reactions, an immobile capture carrier of the states,
+% precipitates, surface growth and a free surface Fermi level use step 3
+% directly, in one piece with no Newton check.  The tunneling feedback's energy floor (held
 % fixed during a time step) is updated from each converged state until it no
 % longer changes.
 % Inputs as D3RP_transient.m (drives: bias, light, vR0, optional interface
@@ -46,14 +53,30 @@ cStart = exp(Y0(2:end, :));
 Ystart(2:end, :) = log(cStart + c0);
 y0 = Ystart(:);
 floating = ~mesh.symmetric;
+hasInterface = isfield(drives, 'interface') && ~isempty(drives.interface);
+[stateLaws, statesInResidual] = local_interface_laws(drives, model);
+stateTotals = zeros(1, 0);
+if hasInterface && statesInResidual
+    z0 = drives.Z0(:);
+    y0 = [y0; z0];
+    n0 = max(exp(z0) - c0, 0);
+    stateTotals = zeros(1, numel(stateLaws));
+    for k = 1:numel(stateLaws)
+        stateTotals(k) = sum(n0(stateLaws{k}));
+    end
+end
 if floating
     y0 = [y0; drives.vR0];
 end
-hasInterface = isfield(drives, 'interface') && ~isempty(drives.interface);
 info = struct('method', '', 'lambda_steps', 0, 'newton_iterations', 0, 'failed_steps', 0, 'relative_residual', NaN, 'converged', false, 'pseudo_transient_steps', 0);
 reasons = {};
-if hasInterface
-    reasons{end+1} = 'interface states';
+if hasInterface && ~statesInResidual
+    faces = drives.interface.faces;
+    if ~isempty(faces) && ~isempty(faces.r_entry)
+        reasons{end+1} = 'interface reactions';
+    else
+        reasons{end+1} = 'interface states with a capture carrier that does not diffuse';
+    end
 end
 if isfield(model, 'precips_index') && ~isempty(model.precips_index)
     reasons{end+1} = 'precipitates';
@@ -71,7 +94,7 @@ totalsGlobal = sum(totals.*repmat(mesh.V(:)', size(totals, 1), 1), 2);
 for k = find(laws.is_global)
     [~, laws.node(k)] = max(cStart(laws.pivot(k), :));
 end
-problem = local_problem(model, conditions, mesh, bcL, bcR, laws, totals, totalsGlobal, drives);
+problem = local_problem(model, conditions, mesh, bcL, bcR, laws, totals, totalsGlobal, drives, stateLaws, stateTotals, hasInterface && statesInResidual);
 if ~isempty(laws.names)
     fprintf('Steady state: %d conserved combinations held at their start values: %s\n', numel(laws.names), strjoin(laws.names, '; '));
 end
@@ -132,7 +155,7 @@ if isempty(y)
     % 3. pseudo-transient
     fprintf('Steady state: pseudo-transient time integration (%s)\n', strjoin(reasons, ', '));
     noPolish = {'precipitates', 'surface growth', 'a free surface Fermi level'};
-    newtonCheck = ~hasInterface && ~any(ismember(noPolish, reasons));
+    newtonCheck = (~hasInterface || statesInResidual) && ~any(ismember(noPolish, reasons));
     if newtonCheck
         ends = local_pseudo_transient_ends(conditions);
     else
@@ -185,6 +208,56 @@ fprintf('Steady state (%s): %d Newton iterations%s; V = %+.4f V; largest scaled 
 end
 
 
+function [laws, possible] = local_interface_laws(drives, model)
+% Conserved totals of the interface unknowns in the steady state: one per
+% bin of states (the unknowns of its charge states) and one per sheet
+% species that no interface reaction touches.  laws is a cell of member
+% index vectors (the first member is the unknown whose row the law
+% replaces); possible is false when the steady residual cannot hold the
+% interface (interface reactions, or a capture carrier with no diffusion,
+% whose node law the states would break).
+laws = {};
+possible = true;
+if ~isfield(drives, 'interface') || isempty(drives.interface)
+    return
+end
+interface = drives.interface;
+mobile = model.D_depth(:) > 0;
+if ~isempty(interface.m_species) && ~all(mobile(interface.m_species))
+    possible = false;
+    return
+end
+faces = interface.faces;
+sheetFirst = interface.n_unknowns + 1;
+if ~isempty(faces)
+    if ~isempty(faces.r_entry)
+        possible = false;
+        return
+    end
+    sheetFirst = faces.first_unknown + 1;
+end
+keys = zeros(0, 2);
+for u = 1:(sheetFirst - 1)
+    key = [interface.u_entry(u), interface.u_bin(u)];
+    found = 0;
+    for k = 1:size(keys, 1)
+        if all(keys(k, :) == key)
+            found = k;
+        end
+    end
+    if found == 0
+        keys(end+1, :) = key;
+        laws{end+1} = u;
+    else
+        laws{found}(end+1) = u;
+    end
+end
+for u = sheetFirst:interface.n_unknowns
+    laws{end+1} = u;
+end
+end
+
+
 function value = local_setting(conditions, name)
 defaults = struct('steady_state_newton_maxit', 60, 'steady_state_tol', 1e-10, 'steady_state_lambda0', 0.02, 'steady_state_lambda_min', 1e-6, 'steady_state_easy_iterations', 8, 'steady_state_ramp_s', 1, 'steady_state_time_s', 1e12, 'steady_state_floor_iterations', 20, 'steady_state_method', 'auto');
 value = defaults.(name);
@@ -194,9 +267,19 @@ end
 end
 
 
-function problem = local_problem(model, conditions, mesh, bcL, bcR, laws, totals, totalsGlobal, drives)
+function problem = local_problem(model, conditions, mesh, bcL, bcR, laws, totals, totalsGlobal, drives, stateLaws, stateTotals, statesInResidual)
 % the steady residual's data: drive, conservation rows, tunneling settings
+% and, when the interface states are unknowns of the steady residual, their
+% laws (local_interface_laws)
 problem = struct();
+problem.interface = [];
+problem.state_laws = {};
+problem.state_totals = zeros(1, 0);
+if statesInResidual
+    problem.interface = drives.interface;
+    problem.state_laws = stateLaws;
+    problem.state_totals = stateTotals;
+end
 problem.model = model;
 problem.conditions = conditions;
 problem.mesh = mesh;
@@ -250,6 +333,9 @@ nv = problem.nv;
 isU = true(nv, J);
 isU(1, :) = false;
 isU = isU(:);
+if ~isempty(problem.interface)
+    isU = [isU; true(problem.interface.n_unknowns, 1)];
+end
 if floating
     isU = [isU; false];
 end
@@ -327,6 +413,10 @@ if problem.has_light
     ts.generation = lambda*problem.generation;
     ts.generation_species = problem.generation_species;
 end
+if ~isempty(problem.interface)
+    ts.interface = problem.interface;
+    ts.H_interface = zeros(problem.interface.n_unknowns, 1);
+end
 end
 
 
@@ -340,7 +430,7 @@ else
     F = D3RP_assemble(y, problem.model, problem.conditions, mesh, problem.bcL, problem.bcR, ts, false);
     Jm = [];
 end
-if isempty(problem.law_rows)
+if isempty(problem.law_rows) && isempty(problem.state_laws)
     return
 end
 nv = problem.nv;
@@ -381,10 +471,35 @@ for k = find(problem.laws.is_global)
         end
     end
 end
+% interface states: the total of each bin, a sheet species no reaction touches held
+stateRows = zeros(1, 0);
+if ~isempty(problem.state_laws)
+    first = nv*J;
+    expZ = exp(y(first + (1:problem.interface.n_unknowns)));
+    n = max(expZ - problem.c0, 0);
+    stateRows = zeros(1, numel(problem.state_laws));
+    for k = 1:numel(problem.state_laws)
+        members = problem.state_laws{k};
+        row = first + members(1);
+        stateRows(k) = row;
+        total = problem.state_totals(k);
+        scale = 1;
+        if total ~= 0
+            scale = abs(total);
+        end
+        F(row) = (sum(n(members)) - total)/scale;
+        if needJac
+            entryRows = [entryRows; repmat(row, numel(members), 1)];
+            entryCols = [entryCols; first + members(:)];
+            entryValues = [entryValues; expZ(members)/scale];
+        end
+    end
+end
 if needJac
     N = size(Jm, 1);
     keep = ones(N, 1);
     keep(problem.law_rows) = 0;
+    keep(stateRows) = 0;
     Jm = spdiags(keep, 0, N, N)*Jm + sparse(entryRows, entryCols, entryValues, N, N);
 end
 end
