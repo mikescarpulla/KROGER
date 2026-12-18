@@ -1,12 +1,28 @@
-function [conditions, defects, rxns] = D3RP_problem_conditions(problem, folder)
+function [conditions, defects, rxns] = D3RP_problem_conditions(problem, folder, materials, defects, rxns)
 % The conditions of a D3RP problem definition (without the time-dependent
 % conditions of its stages, D3RP_problem_stage_conditions.m) and its
 % databases.  conditions = physical constants (KROGER_physical_constants.m)
 % + the fields of every section + the layers + the solver settings over
 % D3RP_Set_Solver_Defaults.m.  folder: where relative database files are
 % (D3RP_problem_load.m; default the current folder).
-if nargin < 2
+% materials, defects, rxns (optional, [] for none): variables in memory used
+% in place of the files the problem names: the materials (D3RP_material_table.m;
+% else the files of problem.material_files, D3RP_problem_materials.m), the
+% defect database (as defects_db_load.m reads it) and the reaction database
+% (as rxns_load.m or kroger_json_read.m reads it).  With layers that name
+% materials, the conditions are those of D3RP_material_conditions.m at the
+% problem's T_anneal.
+if nargin < 2 || isempty(folder)
     folder = pwd;
+end
+if nargin < 3
+    materials = [];
+end
+if nargin < 4
+    defects = [];
+end
+if nargin < 5
+    rxns = [];
 end
 conditions = KROGER_physical_constants();
 section_names = {'material', 'kinetics', 'boundary_conditions', 'initial_conditions', 'mesh', 'other'};
@@ -32,8 +48,15 @@ if isfield(problem, 'solver_settings') && isstruct(problem.solver_settings)
         conditions.solver.(names{k}) = problem.solver_settings.(names{k});
     end
 end
-defects = defects_db_load(local_path(problem.defects_file, folder));
-rxns = rxns_load(local_path(problem.rxns_file, folder), defects, conditions);
+conditions = D3RP_material_conditions(conditions, D3RP_problem_materials(problem, folder, materials));
+if isempty(defects)
+    defects = defects_db_load(local_path(problem.defects_file, folder));
+end
+if isempty(rxns)
+    rxns = rxns_load(local_path(problem.rxns_file, folder), defects, conditions);
+else
+    rxns = rxns_load(rxns, defects, conditions);
+end
 end
 
 

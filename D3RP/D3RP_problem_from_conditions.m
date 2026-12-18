@@ -1,4 +1,4 @@
-function problem = D3RP_problem_from_conditions(conditions, stages, defects_file, rxns_file, name, description)
+function problem = D3RP_problem_from_conditions(conditions, stages, defects_file, rxns_file, name, description, material_files)
 % A D3RP problem definition (struct) from a conditions struct, the stages of
 % the time-dependent conditions and the database files, for
 % D3RP_problem_save.m.  The conditions fields are sorted into the sections
@@ -15,6 +15,11 @@ function problem = D3RP_problem_from_conditions(conditions, stages, defects_file
 %                 KROGER.D3RP1D_TD
 %   defects_file, rxns_file   database files (.mat or .json), relative to the
 %                 folder of the problem file or absolute
+%   material_files (optional, layers that name materials,
+%                 D3RP_material_conditions.m): struct with one field per
+%                 material, the name of its file, stored as
+%                 problem.material_files; the conditions are those before
+%                 D3RP_material_conditions.m
 % The problem holds each value once; D3RP_problem_conditions.m builds the
 % conditions of a run from it.
 if nargin < 5
@@ -23,6 +28,12 @@ end
 if nargin < 6
     description = '';
 end
+if nargin < 7
+    material_files = [];
+end
+if isfield(conditions, 'layer_materials_T_K')
+    error('D3RP_problem_from_conditions: give the conditions before D3RP_material_conditions (their layers name the materials; the material values stay in the materials)')
+end
 sections = D3RP_problem_sections();
 problem.format = 'KROGER D3RP problem 1';
 problem.name = name;
@@ -30,6 +41,9 @@ problem.description = description;
 problem.solver = 'D3RP1D_TD';
 problem.defects_file = defects_file;
 problem.rxns_file = rxns_file;
+if ~isempty(material_files)
+    problem.material_files = material_files;
+end
 section_names = {'material', 'kinetics', 'boundary_conditions', 'initial_conditions', 'mesh'};
 for s = 1:numel(section_names)
     problem.(section_names{s}) = struct();

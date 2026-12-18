@@ -9,6 +9,7 @@ function setup = D3RP_build_model(conditions, defects, rxns, precips)
 % c_bulk_T_init, z0 (initial cells), has_precips and, for a layered wafer
 % (conditions.layers), layer_bulk (c and EF of every layer's bulk state,
 % D3RP_initial_bulk.m; [] otherwise).
+D3RP_material_check_resolved(conditions)
 T = conditions.T_anneal;
 isAnisotropic = isfield(conditions, 'diffusion_anisotropy_flag') && strcmp(conditions.diffusion_anisotropy_flag, 'On');
 noDepth = ~isfield(conditions, 'depth_direction') || isempty(conditions.depth_direction);

@@ -56,6 +56,17 @@ function [results, stage_conditions, defects, rxns] = D3RP_problem_run(problem, 
 %                    last output time; once one stage is run, the files of
 %                    the later stages are run again and overwritten (default
 %                    false)
+%   materials, defects, rxns   variables in memory used in place of the
+%                    files the problem names (D3RP_problem_conditions.m): the
+%                    materials (D3RP_material_table.m), the defect database
+%                    (as defects_db_load.m reads it) and the reaction
+%                    database; a script can change their values between runs
+%                    without writing files.  With layers that name materials
+%                    (D3RP_material_conditions.m) the conditions of every run
+%                    (every piece of a temperature table or of self-heating)
+%                    are built at that run's temperature, and every saved
+%                    file also holds the materials used (materials, a cell
+%                    array)
 if ischar(problem) || isstring(problem)
     [problem, folder] = D3RP_problem_load(char(problem));
 end
@@ -76,14 +87,25 @@ hasSolver = isfield(problem, 'solver') && ~isempty(problem.solver);
 if hasSolver && ~any(strcmp(problem.solver, D3RP_problem_solvers()))
     error('D3RP_problem_run: problem.solver must be 1D.TD, 1D.TR or D3RP1D_TD (the stages are runs of KROGER.D3RP1D_TD)')
 end
-D3RP_problem_check_decide(D3RP_problem_check_files(problem, folder), 'D3RP_problem_run', run_options);
-[conditions, defects, rxns] = D3RP_problem_conditions(problem, folder);
+memory_fields = {'defects', 'rxns', 'materials'};
+file_fields = {'defects_file', 'rxns_file', 'material_files'};
+in_memory = {};
+memory = struct('defects', [], 'rxns', [], 'materials', []);
+for f = 1:numel(memory_fields)
+    if isfield(run_options, memory_fields{f}) && ~isempty(run_options.(memory_fields{f}))
+        in_memory{end+1} = file_fields{f};
+        memory.(memory_fields{f}) = run_options.(memory_fields{f});
+    end
+end
+D3RP_problem_check_decide(D3RP_problem_check_files(problem, folder, [], in_memory), 'D3RP_problem_run', run_options);
+materials = D3RP_problem_materials(problem, folder, memory.materials);
+[conditions, defects, rxns] = D3RP_problem_conditions(problem, folder, materials, memory.defects, memory.rxns);
+D3RP_problem_check_decide(D3RP_problem_check_materials(conditions, materials), 'D3RP_problem_run', run_options);
 D3RP_problem_check_decide(D3RP_problem_check_stages(problem, conditions, defects, rxns), 'D3RP_problem_run', run_options);
 stage_options = run_options;
 stage_options.check_problem = false;
-if isfield(stage_options, 'resume')
-    stage_options = rmfield(stage_options, 'resume');
-end
+remove = intersect(fieldnames(stage_options), [{'resume'}, memory_fields]);
+stage_options = rmfield(stage_options, remove);
 stages = problem.stages;
 if isstruct(stages)
     stages = num2cell(stages);
@@ -93,6 +115,8 @@ context.conditions = conditions;
 context.defects = defects;
 context.rxns = rxns;
 context.problem = problem;
+context.materials = materials;
+context.materials_used = D3RP_materials_used(conditions, materials);
 context.save_prefix = save_prefix;
 context.stage_options = stage_options;
 state.start = [];
@@ -150,6 +174,7 @@ if ~isempty(T_K)
     run_conditions.T_anneal = T_K;
     fprintf('\n--- %s: from t = %g s ---\n', name, stage_start + t_from);
 end
+run_conditions = D3RP_material_conditions(run_conditions, context.materials);
 isLoaded = false;
 loaded = [];
 if state.loading
@@ -193,7 +218,7 @@ state.stage_conditions{end+1} = run_conditions;
 hasSave = ~isempty(context.save_prefix);
 if hasSave
     D3RP_sol = result;
-    local_save(local_file(context, k, suffix), D3RP_sol, run_conditions, context.defects, context.rxns, context.problem);
+    local_save(local_file(context, k, suffix), D3RP_sol, run_conditions, context.defects, context.rxns, context.problem, context.materials_used);
 end
 state.start = result;
 state.T_previous = run_conditions.T_anneal;
@@ -305,7 +330,11 @@ result = candidate;
 end
 
 
-function local_save(file, D3RP_sol, conditions, defects, rxns, problem)
-save(file, 'D3RP_sol', 'conditions', 'defects', 'rxns', 'problem', '-v7');
+function local_save(file, D3RP_sol, conditions, defects, rxns, problem, materials)
+if isempty(materials)
+    save(file, 'D3RP_sol', 'conditions', 'defects', 'rxns', 'problem', '-v7');
+else
+    save(file, 'D3RP_sol', 'conditions', 'defects', 'rxns', 'problem', 'materials', '-v7');
+end
 fprintf('Saved %s\n', file);
 end
