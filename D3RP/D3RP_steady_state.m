@@ -29,13 +29,17 @@ function [Y, vR, Z, info] = D3RP_steady_state(model, conditions, defects, mesh, 
 %     steady_state_time_s, with Newton tried from the end of each piece (it
 %     stops at the first that converges: a time integration near a steady
 %     state wastes steps on round-off).
-% Interface states (conditions.interface_defects) and sheet species that no
-% interface reaction touches (e.g. the fixed dipoles of an interface file)
-% are unknowns of the steady residual: the total of each bin of states (the
-% sum of its charge states) replaces the row of its first charge state, and
-% a sheet species no reaction touches is held at its start density, as the
-% conservation laws of the bulk species do (local_interface_laws).
-% Interface reactions, an immobile capture carrier of the states,
+% Interface states (conditions.interface_defects) and the sheet species of
+% interfaces (conditions.interfaces) are unknowns of the steady residual:
+% the total of each bin of states (the sum of its charge states) and each
+% total of sheet species that the interface reactions conserve (e.g. the
+% occupants of a site that the reactions only move between charge states,
+% or a sheet species no reaction touches, such as the fixed dipoles of an
+% interface file) is held at its start value in place of the row of its
+% largest member, as the conservation laws of the bulk species are
+% (local_interface_laws).  Interface reactions that move a bulk species held
+% by a conservation law, a total with weights other than 1, species blocked
+% at a layer boundary, an immobile capture carrier of the states,
 % precipitates, surface growth and a free surface Fermi level use step 3
 % directly, in one piece with no Newton check.  The tunneling feedback's energy floor (held
 % fixed during a time step) is updated from each converged state until it no
@@ -54,7 +58,8 @@ Ystart(2:end, :) = log(cStart + c0);
 y0 = Ystart(:);
 floating = ~mesh.symmetric;
 hasInterface = isfield(drives, 'interface') && ~isempty(drives.interface);
-[stateLaws, statesInResidual] = local_interface_laws(drives, model);
+laws = D3RP_conservation_laws(model, mesh, bcL, bcR);
+[stateLaws, statesInResidual] = local_interface_laws(drives, model, laws.weights);
 stateTotals = zeros(1, 0);
 if hasInterface && statesInResidual
     z0 = drives.Z0(:);
@@ -89,7 +94,6 @@ end
 if isfield(bcL, 'EF_free') && bcL.EF_free
     reasons{end+1} = 'a free surface Fermi level';
 end
-laws = D3RP_conservation_laws(model, mesh, bcL, bcR);
 info.laws = laws.names;
 totals = laws.weights*cStart;
 totalsGlobal = sum(totals.*repmat(mesh.V(:)', size(totals, 1), 1), 2);
@@ -210,14 +214,17 @@ fprintf('Steady state (%s): %d Newton iterations%s; V = %+.4f V; largest scaled 
 end
 
 
-function [laws, possible] = local_interface_laws(drives, model)
+function [laws, possible] = local_interface_laws(drives, model, lawWeights)
 % Conserved totals of the interface unknowns in the steady state: one per
-% bin of states (the unknowns of its charge states) and one per sheet
-% species that no interface reaction touches.  laws is a cell of member
-% index vectors (the first member is the unknown whose row the law
-% replaces); possible is false when the steady residual cannot hold the
-% interface (interface reactions, or a capture carrier with no diffusion,
-% whose node law the states would break).
+% bin of states (the unknowns of its charge states) and one per total of
+% sheet species that the interface reactions conserve (local_sheet_laws).
+% lawWeights are the weights of the conservation laws of the bulk species
+% (D3RP_conservation_laws.m).  laws is a cell of member index vectors (the
+% law replaces the row of its largest member); possible is false when the
+% steady residual cannot hold the interface (a capture carrier with no
+% diffusion, whose node law the states would break, species blocked at a
+% layer boundary, or interface reactions whose totals local_sheet_laws
+% cannot hold).
 laws = {};
 possible = true;
 if ~isfield(drives, 'interface') || isempty(drives.interface)
@@ -231,12 +238,21 @@ if ~isempty(interface.m_species) && ~all(mobile(interface.m_species))
 end
 faces = interface.faces;
 sheetFirst = interface.n_unknowns + 1;
+sheet = {};
+hasReactions = false;
 if ~isempty(faces)
-    if ~isempty(faces.r_entry) || (isfield(faces, 'blocked_species') && ~isempty(faces.blocked_species))
+    if isfield(faces, 'blocked_species') && ~isempty(faces.blocked_species)
         possible = false;
         return
     end
     sheetFirst = faces.first_unknown + 1;
+    if ~isempty(faces.r_entry)
+        hasReactions = true;
+        [sheet, possible] = local_sheet_laws(faces, lawWeights);
+        if ~possible
+            return
+        end
+    end
 end
 keys = zeros(0, 2);
 for u = 1:(sheetFirst - 1)
@@ -254,8 +270,61 @@ for u = 1:(sheetFirst - 1)
         laws{found}(end+1) = u;
     end
 end
-for u = sheetFirst:interface.n_unknowns
-    laws{end+1} = u;
+if hasReactions
+    for k = 1:numel(sheet)
+        laws{end+1} = sheetFirst - 1 + sheet{k};
+    end
+else
+    for u = sheetFirst:interface.n_unknowns
+        laws{end+1} = u;
+    end
+end
+end
+
+
+function [laws, possible] = local_sheet_laws(faces, lawWeights)
+% Totals of sheet species that every interface reaction conserves (the left
+% null space of their stoichiometry, in reduced row echelon form): e.g. the
+% occupants of a site that the reactions only move between charge states.
+% laws is a cell of member index vectors into the sheet species; possible is
+% false when the steady residual cannot hold them: a reaction moves a bulk
+% species that a conservation law of the bulk holds (that law would then
+% span bulk and sheet), or a total has weights other than 1.
+laws = {};
+possible = true;
+kind = faces.t_kind(:);
+index = faces.t_index(:);
+bulk = index(kind == 0);
+if ~isempty(bulk) && ~isempty(lawWeights) && any(any(lawWeights(:, bulk) ~= 0))
+    possible = false;
+    return
+end
+nSheet = faces.n_sheet;
+S = zeros(nSheet, numel(faces.r_entry));
+for t = find(kind == 1)'
+    S(index(t), faces.t_reaction(t)) = S(index(t), faces.t_reaction(t)) + faces.t_side(t)*faces.t_nu(t);
+end
+[R, pivots] = D3RP_row_echelon_form(S');
+free = setdiff(1:nSheet, pivots);
+if isempty(free)
+    return
+end
+basis = zeros(numel(free), nSheet);
+for k = 1:numel(free)
+    basis(k, free(k)) = 1;
+    for r = 1:numel(pivots)
+        basis(k, pivots(r)) = -R(r, free(k));
+    end
+end
+[L, lawPivots] = D3RP_row_echelon_form(basis);
+for k = 1:numel(lawPivots)
+    members = find(L(k, :) ~= 0);
+    if any(abs(L(k, members) - 1) > 1e-12)
+        laws = {};
+        possible = false;
+        return
+    end
+    laws{end+1} = members;
 end
 end
 
@@ -418,6 +487,7 @@ end
 if ~isempty(problem.interface)
     ts.interface = problem.interface;
     ts.H_interface = zeros(problem.interface.n_unknowns, 1);
+    ts.steady_scale_time_s = local_setting(problem.conditions, 'steady_state_time_s');
 end
 end
 
@@ -482,7 +552,11 @@ if ~isempty(problem.state_laws)
     stateRows = zeros(1, numel(problem.state_laws));
     for k = 1:numel(problem.state_laws)
         members = problem.state_laws{k};
-        row = first + members(1);
+        % the law replaces the row of its largest member: a member far below
+        % the resolution c_shift leaves its row's balance to the law, so the
+        % rows kept are those of members that are resolved
+        [~, largest] = max(n(members));
+        row = first + members(largest);
         stateRows(k) = row;
         total = problem.state_totals(k);
         scale = 1;

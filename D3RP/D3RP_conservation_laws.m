@@ -28,7 +28,7 @@ order = [exchanged, closed, immobile];
 if size(S, 2) == 0
     basis = eye(Ns);
 else
-    [R, pivots] = local_rref(S(order, :)');
+    [R, pivots] = D3RP_row_echelon_form(S(order, :)');
     free = setdiff(1:Ns, pivots);
     basis = zeros(numel(free), Ns);
     for k = 1:numel(free)
@@ -42,7 +42,7 @@ weights = zeros(0, Ns);
 pivot = zeros(1, 0);
 isGlobal = false(1, 0);
 if size(basis, 1) > 0
-    [L, lawPivots] = local_rref(basis);
+    [L, lawPivots] = D3RP_row_echelon_form(basis);
     L = L(1:numel(lawPivots), :);
     keep = lawPivots > numel(exchanged);
     L = L(keep, :);
@@ -92,40 +92,4 @@ for k = 1:nLaws
 end
 laws = struct('weights', weights, 'pivot', pivot, 'is_global', isGlobal, 'node', ones(1, nLaws), 'active', active);
 laws.names = names;
-end
-
-
-function [R, pivots] = local_rref(A)
-% reduced row echelon form, partial pivoting on each column in turn; entries
-% below 1e-10 times the largest entry are zero (pyKROGER steady_state.rref)
-R = double(A);
-[rows, cols] = size(R);
-scale = 0;
-if ~isempty(R)
-    scale = max(abs(R(:)));
-end
-threshold = 1e-10*max(scale, 1);
-pivots = zeros(1, 0);
-r = 1;
-for c = 1:cols
-    if r > rows
-        break
-    end
-    [value, k] = max(abs(R(r:end, c)));
-    k = k + r - 1;
-    if value <= threshold
-        R(r:end, c) = 0;
-        continue
-    end
-    R([r k], :) = R([k r], :);
-    R(r, :) = R(r, :)/R(r, c);
-    for i = 1:rows
-        if i ~= r
-            R(i, :) = R(i, :) - R(i, c)*R(r, :);
-        end
-    end
-    R(abs(R) <= threshold) = 0;
-    pivots(end+1) = c;
-    r = r + 1;
-end
 end

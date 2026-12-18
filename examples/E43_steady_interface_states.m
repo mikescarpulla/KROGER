@@ -12,6 +12,12 @@
 %       holes and electrons of the metal, at -1 V
 %   (c) acceptor states at the p/n boundary that exchange electrons and
 %       holes, at +1.6 V
+% and with donor sheet species that capture electrons (conditions.interfaces,
+% an interface reaction), at -1 V, whose steady state Newton solves with
+% the total of the site held (before December 2026 it went to a time
+% integration to 1e12 s that never ended at the front contact):
+%   (d) at the front contact
+%   (e) at the back contact
 % Each steady state is checked against a time-dependent run held at the
 % same bias to 1e4 s, and against pyKROGER.
 % pyKROGER: tests/test_d3rp_steady_interface_states.py
@@ -105,4 +111,47 @@ for k = 1:numel(entries)
         report_check('the current is that of the run held to 1e4 s (rel.)', abs(result.currents.J_total(end) - timed.currents.J_total(end))/abs(timed.currents.J_total(end)), 1e-7);
         report_check('the current is that of pyKROGER (rel.)', abs(result.currents.J_total(end) - python_J)/python_J, 1e-7);
     end
+end
+
+% (d), (e): donor sheet species D^{+1} (1e12 cm^-2 at the start) that
+% capture electrons of the semiconductor into D^{0}
+sheet = struct();
+sheet.name = 'donor sheet';
+sheet.reservoir = 'metal';
+sheet.sites = struct('name', 'D_site', 'density_cm2', 1e12);
+sheet.sheet_species = struct('name', {'D^{+1}', 'D^{0}'}, 'charge', {1, 0}, 'site', {'D_site', 'D_site'}, 'standard_energy_eV', {0, 1.5}, 'initial_cm2', {1e12, 0});
+sheet.reactions = struct('name', 'e capture', 'reactant_names', {{'D^{+1}@sheet', 'e^{-}@face'}}, 'product_names', {{'D^{0}@sheet'}}, 'rate_type', 'SRH', 'k0', 1e-15);
+sheet_labels = {'(d) donor sheet species at the front contact, -1 V', '(e) donor sheet species at the back contact, -1 V'};
+sheet_locations = {'left', 'right'};
+% pyKROGER (tests/test_d3rp_steady_interface_states.py): psi at the front
+% and back faces and the densities of D^{+1} and D^{0} (cm^-2)
+python_psi_faces = [-1.7439750675215606, 1.0];
+python_sheet = {[999999999999.9991, 0], [796890.2262995518, 999999203109.773]};
+for k = 1:2
+    fprintf('\n%s\n', sheet_labels{k});
+    entry = sheet;
+    entry.location = sheet_locations{k};
+    steady = conditions;
+    steady.steady_state = true;
+    steady.bias_times_s = 0;
+    steady.bias_voltages_V = -1;
+    steady.t_out = [1e-9, 1e-6];
+    steady.interfaces = {entry};
+    tic
+    log = evalc('result = KROGER.D3RP1D_TD(steady, defects, rxns, [], [], options);');
+    seconds = toc;
+    report_check('the steady state takes less than 60 s (s)', double(seconds >= 60), 0);
+    report_check('Newton solves it directly (no time integration)', double(isempty(strfind(log, 'Steady state (Newton)'))), 0);
+    held = conditions;
+    held.steady_state = false;
+    held.bias_times_s = [0, 1e-6];
+    held.bias_voltages_V = [0, -1];
+    held.t_out = [1e-6, 1e4];
+    held.interfaces = {entry};
+    evalc('timed = KROGER.D3RP1D_TD(held, defects, rxns, [], [], options);');
+    report_check('the potential is that of the run held to 1e4 s (V)', max(abs(result.prof(end).psi(:) - timed.prof(end).psi(:))), 1e-9);
+    densities = result.interface_states.sheet_species_density_cm2(:, end);
+    report_check('the sheet densities are those of the run held to 1e4 s (rel. to the site)', max(abs(densities - timed.interface_states.sheet_species_density_cm2(:, end)))/1e12, 1e-7);
+    report_check('psi at the faces is that of pyKROGER (V)', max(abs([result.prof(end).psi(1), result.prof(end).psi(end)] - python_psi_faces)), 1e-9);
+    report_check('the sheet densities are those of pyKROGER (rel. to the site)', max(abs(densities(:)' - python_sheet{k}))/1e12, 1e-7);
 end

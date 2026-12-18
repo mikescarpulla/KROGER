@@ -131,7 +131,16 @@ dt = ts.dt;
 out = struct();
 out.n = n;
 out.F = (a0*n + H)/dt - production;
-out.scale = 1./(a0*dndz/dt + gross + 1e-300);
+% the steady residual (D3RP_steady_state.m) has no time term to scale a
+% sheet species by: its row is scaled as if over steady_state_time_s, so a
+% rate far below its density over that time (e.g. capture of the vanishing
+% electrons at a reverse-biased contact) does not set the scale, and the
+% same term damps its Newton step (below)
+steady_floor = zeros(numel(n), 1);
+if isfield(ts, 'steady_scale_time_s') && ~isempty(faces)
+    steady_floor(sheet) = dndz(sheet)/ts.steady_scale_time_s;
+end
+out.scale = 1./(a0*dndz/dt + gross + steady_floor + 1e-300);
 out.carrier_loss = carrierLoss;
 out.charge = D3RP_interface_states_charge(interface, n, J);
 out.species_gross = speciesGross;
@@ -153,10 +162,12 @@ if ~needJac
     return
 end
 
-% time derivative
+% time derivative (in the steady residual, the sheet species' term over
+% steady_state_time_s in the Jacobian alone: it damps the Newton step of a
+% sheet species that no rate resolves and leaves the residual as it is)
 rows = colZ;
 cols = colZ;
-values = a0*dndz/dt;
+values = a0*dndz/dt + steady_floor;
 % carrier captures: dR/d(carrier w), dR/d(z of take), dR/d(z of give)
 colCarrier = 1 + s + nv*(j - 1);
 dRdw = coefficient.*take.*dcdw(carrierIndex) + backward.*ddel(carrierIndex).*rho_c(carrierIndex);
