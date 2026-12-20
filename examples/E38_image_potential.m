@@ -21,7 +21,13 @@
 %       Hurkx and Poole-Frenkel on: the run passes its checks; the mobile
 %       M_i^+ fill their image well at the metal and the element inventory
 %       is kept to a few 1e-6
-% pyKROGER: tests/test_d3rp_image_potential.py
+%   (e) the image-force lowering of the thermionic contact
+%       (D3RP_image_force_factor.m) stays finite when the field pushes the
+%       electron into the metal: above ~1e8 V/cm the former formula gave a
+%       0/0 derivative, which stalled a run with mobile donors piled at a
+%       blocking contact
+% pyKROGER: tests/test_d3rp_image_potential.py,
+% tests/test_d3rp_thermionic_contact.py
 
 clear
 clc
@@ -143,3 +149,23 @@ for k = 1:numel(passing)
 end
 row = result.checks(strcmp(checkNames, 'element conservation'));
 report_check('element conservation', row.value, 1e-5);
+
+fprintf('\n(e) image-force lowering when the field pushes the electron into the metal\n');
+bc = struct();
+bc.image_force_charge = [-1; 0];
+bc.image_force_coefficient_eV = 0.0012;
+kT = 0.025852;
+h = 1e-7;
+scale = bc.image_force_coefficient_eV/kT;
+innerPhi = [-1e5, -1e3, -10];
+for k = 1:numel(innerPhi)
+    [factor, dlnInner, dlnSurface] = D3RP_image_force_factor(bc, 0, innerPhi(k), h, kT);
+    field = kT*innerPhi(k)/h;
+    report_check(sprintf('finite at %.1e V/cm', field), double(~all(isfinite([factor; dlnInner; dlnSurface]))), 0);
+    report_check(sprintf('ln(factor) = scale/(2 sqrt|F|) at %.1e V/cm (rel.)', field), abs(log(factor(1))/(scale/(2*sqrt(-field))) - 1), 1e-6);
+    report_check(sprintf('its derivative at %.1e V/cm (rel.)', field), abs(dlnInner(1)/(scale/(4*(-field)^1.5)*kT/h) - 1), 1e-6);
+end
+% pyKROGER (tests/test_d3rp_thermionic_contact.py) gives at -2.6e8 V/cm
+[factor, dlnInner] = D3RP_image_force_factor(bc, 0, -1e3, h, kT);
+report_check('the factor is that of pyKROGER', abs(factor(1) - 1.0000014434785776), 1e-15);
+report_check('its derivative is that of pyKROGER (rel.)', abs(dlnInner(1)/7.217387678510747e-10 - 1), 1e-13);
