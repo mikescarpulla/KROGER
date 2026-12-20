@@ -25,8 +25,13 @@ function out = D3RP_trap_tunneling_terms(setup, x_nm, barrier, cTrap, cFilled, v
 %   rate          R (reactions x m)
 %   face_flux     carriers from the metal across the frame faces 1..m-1 (between
 %                 nodes k and k+1: the nodes beyond it; 1/(cm2 s), column)
-%   J_A_cm2       the net exchange current, q e sum R V (A/cm2, q the
-%                 carrier's charge: -1 electrons, +1 holes)
+%   J_A_cm2       the net exchange current of the traps beyond the contact
+%                 node, q e sum R V over the nodes 2..m (A/cm2, q the
+%                 carrier's charge: -1 electrons, +1 holes): the part of the
+%                 current that the tunneling carries across the first face.
+%                 The traps at the contact node exchange with the metal
+%                 too, but that loop (metal, traps and the carriers the
+%                 contact holds there) crosses no face
 %   level_eV      s (E_T - E_F(metal)) (reactions x m)
 %   transmission  P (reactions x m)
 %   num_nodes     m
@@ -114,7 +119,7 @@ tail = fliplr(cumsum(fliplr(nodeFlux)));
 out = struct();
 out.rate = rate;
 out.face_flux = tail(2:m)';
-out.J_A_cm2 = setup.barrier.charge*conditions.q*sum(nodeFlux);
+out.J_A_cm2 = setup.barrier.charge*conditions.q*sum(nodeFlux(2:end));
 out.level_eV = level;
 out.transmission = transmission;
 out.num_nodes = m;

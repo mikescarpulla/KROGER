@@ -71,7 +71,10 @@ function sol = D3RP_transient(model, conditions, defects, mesh, bcL, bcR, Y0, dr
 %    captures at a hole barrier); their face current is part of the total
 %    current, and the currents hold J_trap_tunneling (the exchange current
 %    along +x; for the left electrons -e times the electrons from the metal
-%    into the traps), J_trap_tunneling_left (its share at the first face) and,
+%    into the traps beyond the contact node: the part of the current that
+%    crosses the first face; the traps at the contact node exchange with
+%    the metal in a loop that crosses no face),
+%    J_trap_tunneling_left (its share at the first face) and,
 %    with a right barrier, J_trap_tunneling_right, and J_faces
 %    J_trap_tunneling.  Field
 %    enhancement (conditions.trap_field_enhancement_reactions,

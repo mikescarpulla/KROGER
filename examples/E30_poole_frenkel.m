@@ -10,7 +10,10 @@
 %   (c) with the lowering less M_i^{0} is left in the depletion layer near
 %       the contact, and the end values for pyKROGER
 %       (tests/test_d3rp_poole_frenkel.py)
-% pyKROGER: tests/test_d3rp_poole_frenkel.py
+%   (d) the Hurkx factor (D3RP_hurkx_gamma.m) rises smoothly through 1 V/cm
+%       (the field enters as F_eff = F^2/sqrt(F^2 + (1 V/cm)^2), as it does
+%       in dE here), its field derivative, and its values for pyKROGER
+% pyKROGER: tests/test_d3rp_poole_frenkel.py, tests/test_d3rp_trap_tunneling.py
 
 clear
 clc
@@ -53,7 +56,9 @@ phi = linspace(0, -60, numel(x));
 left = max((1:numel(x)) - 1, 1);
 right = min((1:numel(x)) + 1, numel(x));
 field = abs(-kT*(phi(right) - phi(left))./(x(right) - x(left)));
-formula = exp(min(setup.poole_frenkel_beta*sqrt(field), setup.depth_eV(1))/kT);
+% the field enters as F_eff = F^2/sqrt(F^2 + (1 V/cm)^2) (D3RP_smooth_field.m)
+effective = field.^2./sqrt(field.^2 + 1);
+formula = exp(min(setup.poole_frenkel_beta*sqrt(effective), setup.depth_eV(1))/kT);
 report_check('capture unchanged', max(abs(forward - 1)), 0);
 report_check('emission factor exp(dE/kT) (relative, below 1e-13)', double(~(max(abs(backward - formula)./formula) < 1e-13)), 0);
 
@@ -72,3 +77,20 @@ checkNames = {result.checks.name};
 for name = {'Poisson residual', 'charge conservation', 'element conservation', 'current continuity'}
     report_check(sprintf('check %s passes', name{1}), double(~(strcmp(status{strcmp(checkNames, name{1})}, 'pass'))), 0);
 end
+fprintf('\n(d) the Hurkx factor near zero field and its quadrature\n');
+% the field enters as F_eff = F^2/sqrt(F^2 + (1 V/cm)^2): Gamma rises smoothly
+% through 1 V/cm (a hard cut there made the rates jump by ~3e-4)
+fields = linspace(0.9, 1.1, 21);
+[gammaNear, dgammaNear] = D3RP_hurkx_gamma(0.8, fields, 0.3, 0.025852);
+steps = diff(gammaNear);
+report_check('Gamma rises smoothly through 1 V/cm (largest/smallest step - 1)', max(steps)/min(steps) - 1, 0.1);
+step = 1e-6;
+up = D3RP_hurkx_gamma(0.8, fields + step, 0.3, 0.025852);
+down = D3RP_hurkx_gamma(0.8, fields - step, 0.3, 0.025852);
+report_check('dGamma/dF = central differences (relative)', max(abs(dgammaNear - (up - down)/(2*step))./abs(dgammaNear)), 1e-6);
+% pyKROGER (tests/test_d3rp_trap_tunneling.py) gives these
+[gamma, dgamma] = D3RP_hurkx_gamma(0.8, [0.5, 1.0001, 1e3, 1e6], 0.3, 0.025852);
+pythonGamma = [0.00011501089289175978, 0.00024783227615079626, 0.03194198397048847, 6728.147435452415];
+pythonDgamma = [0.0002760493327907027, 0.000247844095006275, 2.1788097474540106e-05, 0.08609294350759553];
+report_check('Gamma is that of pyKROGER (relative)', max(abs(gamma - pythonGamma)./pythonGamma), 1e-13);
+report_check('dGamma/dF is that of pyKROGER (relative)', max(abs(dgamma - pythonDgamma)./pythonDgamma), 1e-13);

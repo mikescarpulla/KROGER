@@ -6,7 +6,7 @@ function [forward, dforwardDleft, dforwardDright, left, right, backward, dbackwa
 % at the left and right neighbour of each node (reactions x J), and the
 % neighbour indices left, right (1 x J).  Hurkx: both factors 1 + Gamma(F)
 % (D3RP_hurkx_gamma_with_depth.m).  Poole-Frenkel: the emission also times
-% exp(dE/kT), dE = beta sqrt(|F|) (at most the depth of the level), and
+% exp(dE/kT), dE = beta sqrt(F_eff) (D3RP_smooth_field.m; at most the depth of the level), and
 % Gamma at the lowered depth.  depthNodes (optional, reactions x J, eV;
 % D3RP_field_enhancement_depths.m) gives the depth at every node, else
 % setup.depth_eV holds at every node.
@@ -48,10 +48,12 @@ for k = 1:count
     lowering = zeros(1, J);
     dlowering = zeros(1, J);
     if pooleFrenkel(k)
-        root = sqrt(magnitude);
+        % dE = beta sqrt(F_eff) (D3RP_smooth_field.m), at most the depth
+        [effective, deffective] = D3RP_smooth_field(magnitude);
+        root = sqrt(effective);
         lowering = setup.poole_frenkel_beta*root;
-        below = lowering < depth & magnitude > 1;
-        dlowering(below) = setup.poole_frenkel_beta./(2*root(below));
+        below = lowering < depth & root > 0;
+        dlowering(below) = setup.poole_frenkel_beta*deffective(below)./(2*root(below));
         lowering = min(lowering, max(depth, 0));
     end
     if hurkx(k)

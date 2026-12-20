@@ -124,6 +124,12 @@ t = tunneling;
 t.bias_times_s = [0, 1e-6];
 t.bias_voltages_V = [0, -0.5];
 t.t_out = [1e-6, 1e2, 1e5];
+% the transient that the steady state is compared with converges every
+% Newton fully: with the default solver.newton_floor (1e-5) a step whose
+% update stalls below it is accepted, and in this run such steps let M_i
+% drift by 5e-5 at a node near the back contact (whether a step stalls
+% depends on round-off, so it differs between MATLAB and Python)
+t.solver.newton_floor = 1e-9;
 resultSteady = KROGER.D3RP1D_TD(s, defects, rxns, [], [], options);
 resultTransient = KROGER.D3RP1D_TD(t, defects, rxns, [], [], options);
 difference = max(max(abs(resultSteady.prof(1).C - resultTransient.prof(end).C)./(abs(resultTransient.prof(end).C) + 1e8)));
