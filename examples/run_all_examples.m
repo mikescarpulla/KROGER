@@ -5,7 +5,7 @@ function run_all_examples(which)
 % ones, 11 and 12; E17 only with the dbt optics package on the path), e.g.
 % run_all_examples(1:25).
 if nargin < 1
-    which = [1:10 13:45];
+    which = [1:10 13:46];
     if exist('dbt_rates', 'file') ~= 2
         % E17 needs the dbt optics package
         which = setdiff(which, 17);

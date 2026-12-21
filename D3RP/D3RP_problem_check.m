@@ -40,7 +40,10 @@ function report = D3RP_problem_check(conditions, defects, rxns, solver, start, r
 % number, is an error.  Held tunneling floor
 % (conditions.solver.tunneling_floor_hold): a value other than true or false
 % is an error; the switch on without schottky_tunneling_feedback is a note
-% (it does nothing).
+% (it does nothing).  Smooth tunneling exit (schottky_tunneling_exit_spread,
+% D3RP_schottky_tunneling_exit_shares.m): anything but one number of 0 or
+% more is an error; a positive value without schottky_tunneling_feedback is a
+% note (it does nothing).
 % Tunneling feedback (schottky_tunneling_feedback,
 % D3RP_schottky_tunneling_source.m): a value other than true or false, or the
 % switch on without schottky_tunneling_mass, schottky_ifl_eps_r and
@@ -89,6 +92,7 @@ report.warnings = [report.warnings, imageWarnings];
 report.notes = [report.notes, imageNotes];
 report = local_check_current_step_control(conditions, report);
 report = local_check_tunneling_feedback(conditions, solver, report);
+report = local_check_tunneling_exit_spread(conditions, report);
 barrierProblems = D3RP_barrier_problems(conditions);
 for k = 1:numel(barrierProblems)
     if ~any(strcmp(report.errors, barrierProblems{k}))
@@ -381,6 +385,26 @@ if isfield(solver, 'current_atol_A_cm2')
     if ~isPositive
         report.errors{end+1} = 'conditions.solver.current_atol_A_cm2 (the current below which the terminal current does not control the time step) must be one positive number (A/cm2)';
     end
+end
+end
+
+
+function report = local_check_tunneling_exit_spread(conditions, report)
+% conditions.schottky_tunneling_exit_spread (D3RP_schottky_tunneling_exit_shares.m):
+% tau of the smooth tunneling exit, 0 or absent for the deepest exit alone
+field = 'schottky_tunneling_exit_spread';
+if ~isfield(conditions, field)
+    return
+end
+value = conditions.(field);
+isNumber = isnumeric(value) && ~islogical(value) && numel(value) == 1 && isfinite(value) && value >= 0;
+if ~isNumber
+    report.errors{end+1} = sprintf('conditions.%s (the smooth tunneling exit, in units of the WKB exponent) must be one number, 0 or more (0 for the deepest exit alone)', field);
+    return
+end
+hasFeedback = isfield(conditions, 'schottky_tunneling_feedback') && logical(conditions.schottky_tunneling_feedback);
+if value > 0 && ~hasFeedback
+    report.notes{end+1} = sprintf('conditions.%s is set without schottky_tunneling_feedback: it does nothing', field);
 end
 end
 

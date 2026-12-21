@@ -32,6 +32,9 @@ function source = D3RP_schottky_tunneling_source(x_nm, barrier, EFn, T, conditio
 % constants (optional; D3RP_barrier_carrier_constants.m): the mass, eps_r
 % and Richardson constant of a barrier's carrier, in place of the electron
 % values of conditions.
+% conditions.schottky_tunneling_exit_spread (tau > 0; off when absent, empty
+% or 0): the smooth exit of D3RP_schottky_tunneling_exit_shares.m, every
+% share of every bin put at its own exit point.
 depth_nm = 200;
 num_energies = 200;
 sub_points = 8;
@@ -119,6 +122,11 @@ end
 has_exit = exit_cell > 0;
 supply = zeros(1, num_energies);
 supply(has_exit) = local_log_one_plus_exp(-energies(has_exit)/kT) - local_log_one_plus_exp((EFn_exit(has_exit) - energies(has_exit))/kT);
+tau = D3RP_schottky_tunneling_exit_spread(conditions);
+if tau > 0
+    shares = D3RP_schottky_tunneling_exit_shares(x_nm, EFn, positions, lengths, u_effective, energies, kappa_scale, kT, tau, num_cells);
+    supply = shares.supply_of_bins;
+end
 current = prefactor*transmission.*supply.*bin_width;
 rate = current(:)/charge;
 
@@ -135,6 +143,13 @@ face_share(sub2ind(size(face_share), exit_cells, bins)) = weights;
 source = struct();
 source.generation = share*rate;
 source.face_flux = face_share*rate;
+if tau > 0
+    % smooth exit: electrons per cm2 per s per unit supply, and at each exit
+    scale = prefactor*transmission.*bin_width/charge;
+    amount = scale(shares.bin)'.*shares.share.*shares.supply;
+    source.generation = accumarray(shares.cell, amount.*(1 - shares.weight), [num_nodes, 1]) + accumarray(shares.cell + 1, amount.*shares.weight, [num_nodes, 1]);
+    source.face_flux = local_face_sum(accumarray(shares.cell, amount, [num_cells, 1]), accumarray(shares.cell, amount.*shares.weight, [num_cells, 1]));
+end
 source.J_net_A_cm2 = sum(current);
 % the metal-to-semiconductor part alone (no backflow)
 source.J_forward_A_cm2 = sum(prefactor*transmission(bins).*local_log_one_plus_exp(-energies(bins)/kT).*bin_width(bins));
@@ -156,6 +171,11 @@ inverse_root = zeros(num_sub, num_energies);
 inverse_root(forbidden) = lengths(mod(find(forbidden) - 1, num_sub) + 1)./root(forbidden);
 dX_db = kappa_scale*((left_spread*(inverse_root.*left_weight))' + (right_spread*(inverse_root.*right_weight))' - sum(inverse_root, 1)'.*dE_db);
 dP_db = -transmission(:).*dX_db;
+if tau > 0
+    dscale_db = prefactor*(dP_db.*bin_width(:) + transmission(:).*dwidth_db)/charge;
+    [source.dgeneration_db, source.dgeneration_df, source.dface_flux_db, source.dface_flux_df] = local_spread_derivatives(shares, scale, amount, dscale_db, dtop_db, inverse_root, kappa_scale, cells, left_weight, right_weight, u_effective, positions, energies, energy_fractions, x_nm, kT, num_nodes, num_cells, sub_points);
+    return
+end
 dS_db = zeros(num_energies, num_nodes);
 dS_df = zeros(num_energies, num_nodes);
 dweight_db = zeros(num_energies, num_nodes);
@@ -193,6 +213,109 @@ source.dgeneration_db = share*drate_db - cell_matrix*moved + next_matrix*moved;
 source.dgeneration_df = share*drate_df;
 source.dface_flux_db = face_share*drate_db + face_matrix*moved;
 source.dface_flux_df = face_share*drate_df;
+end
+
+
+function [dgeneration_db, dgeneration_df, dface_flux_db, dface_flux_df] = local_spread_derivatives(shares, scale, amount, dscale_db, dtop_db, inverse_root, kappa_scale, cells, left_weight, right_weight, u_effective, positions, energies, energy_fractions, x_nm, kT, num_nodes, num_cells, sub_points)
+% Derivatives of the smooth-exit source: every derivative of an exit's
+% amount is put into the generation, the face flux beyond the exit's cell
+% and the face flux at its cell by the pattern of the exit (pattern) and,
+% for the moved exit point, by moved_pattern.
+tau = shares.tau;
+num_energies = numel(energies);
+num_sub = numel(u_effective);
+rows_all = 3*num_nodes;
+k = shares.bin;
+t = shares.sub;
+n = numel(k);
+e = (1:n)';
+share = shares.share;
+cell_index = shares.cell;
+weight = shares.weight;
+supply = shares.supply;
+c_t = cells(t);
+pattern = sparse([cell_index; cell_index + 1; num_nodes + cell_index; 2*num_nodes + cell_index], [e; e; e; e], [1 - weight; weight; ones(n, 1); weight], rows_all, n);
+moved_pattern = sparse([cell_index; cell_index + 1; 2*num_nodes + cell_index], [e; e; e], [-ones(n, 1); ones(n, 1); ones(n, 1)], rows_all, n);
+% per bin: kappa dx/sqrt(U - E) at every sub-point, its node sums and its
+% sums beyond each sub-point (all of them, and within its own cell)
+kir = kappa_scale*inverse_root;
+kir_left = kir.*left_weight;
+kir_right = kir.*right_weight;
+left_cells = reshape(sum(reshape(kir_left, sub_points, num_cells, num_energies), 1), num_cells, num_energies);
+right_cells = reshape(sum(reshape(kir_right, sub_points, num_cells, num_energies), 1), num_cells, num_energies);
+node_sum = zeros(num_nodes, num_energies);
+node_sum(1:num_cells, :) = left_cells;
+node_sum(2:num_nodes, :) = node_sum(2:num_nodes, :) + right_cells;
+node_sum = node_sum';
+kir_total = sum(kir, 1)';
+kir_beyond = flipud(cumsum(flipud(kir), 1)) - kir;
+left_beyond = local_beyond_in_cell(kir_left, sub_points, num_cells, num_energies);
+right_beyond = local_beyond_in_cell(kir_right, sub_points, num_cells, num_energies);
+left_in_cell = [left_cells; zeros(1, num_energies)];
+index = t + (k - 1)*num_sub;
+total = shares.total_theta(k)';
+share_beta = exp(-(shares.beyond(index) + shares.theta(index))/tau)./(tau*(-expm1(-total/tau)));
+gamma = 1./(tau*expm1(total/tau));
+fraction = energy_fractions(k)';
+bin_energies = energies(k)';
+back = local_sigmoid((shares.EFn_eV - bin_energies)/kT);
+forward = local_sigmoid(-bin_energies/kT);
+scale_k = scale(k)';
+m = scale_k.*supply;
+% through the bin's transmission and width
+result_b = pattern*sparse(e, k, share.*supply, n, num_energies)*dscale_db;
+% through the shares: d share = -(share/tau) d R_t + share beta d theta_t - gamma share d Theta
+s = -m.*share/tau;
+ahead = c_t + 2;
+inside = ahead <= num_nodes;
+masked = pattern*sparse(e(inside), k(inside) + num_energies*(ahead(inside) - 1), s(inside), n, num_energies*num_nodes);
+masked = cumsum(reshape(full(masked), rows_all, num_energies, num_nodes), 3);
+result_b = result_b + reshape(sum(masked.*reshape(node_sum, 1, num_energies, num_nodes), 2), rows_all, num_nodes);
+partial = sparse([e; e; e; e], [c_t; c_t + 1; c_t; c_t + 1], [s.*left_beyond(index); s.*(right_beyond(index) + left_in_cell(c_t + 1 + (k - 1)*(num_cells + 1))); m.*share_beta.*kir_left(index); m.*share_beta.*kir_right(index)], n, num_nodes);
+result_b = result_b + pattern*partial;
+result_b = result_b + pattern*sparse(e, k, -m.*gamma.*share, n, num_energies)*node_sum;
+at_top = fraction.*(m.*share/tau.*kir_beyond(index) - m.*share_beta.*kir(index) + m.*gamma.*share.*kir_total(k));
+% through the supply: the energy (with the barrier top) and E_Fn at the exit
+at_top = at_top + scale_k.*share.*(back - forward).*fraction/kT;
+result_f = pattern*sparse([e; e], [cell_index; cell_index + 1], [-scale_k.*share.*back.*(1 - weight)/kT; -scale_k.*share.*back.*weight/kT], n, num_nodes);
+% through the exit point of the turning points (the others are fixed)
+turn = find(shares.turning);
+if ~isempty(turn)
+    i = t(turn);
+    turn_energies = bin_energies(turn);
+    q = u_effective(i) - turn_energies;
+    lower = turn_energies - u_effective(i + 1);
+    drop = u_effective(i) - u_effective(i + 1);
+    geometry = (positions(i + 1) - positions(i))./(x_nm(cell_index(turn) + 1) - x_nm(cell_index(turn)))./drop.^2;
+    weight_change = sparse([turn; turn; turn; turn], [cells(i); cells(i) + 1; cells(i + 1); cells(i + 1) + 1], [geometry.*lower.*left_weight(i); geometry.*lower.*right_weight(i); geometry.*q.*left_weight(i + 1); geometry.*q.*right_weight(i + 1)], n, num_nodes);
+    top_change = zeros(n, 1);
+    top_change(turn) = -geometry.*drop.*fraction(turn);
+    weight_change = weight_change + sparse(top_change)*sparse(dtop_db);
+    supply_factor = zeros(n, 1);
+    supply_factor(turn) = -scale_k(turn).*share(turn).*back(turn).*shares.EFn_step(turn)/kT;
+    moved_factor = zeros(n, 1);
+    moved_factor(turn) = amount(turn);
+    result_b = result_b + pattern*spdiags(supply_factor, 0, n, n)*weight_change + moved_pattern*spdiags(moved_factor, 0, n, n)*weight_change;
+end
+result_b = full(result_b) + full(pattern*at_top)*dtop_db;
+result_f = full(result_f);
+dgeneration_db = result_b(1:num_nodes, :);
+dgeneration_df = result_f(1:num_nodes, :);
+dface_flux_db = local_face_sum(result_b(num_nodes + (1:num_cells), :), result_b(2*num_nodes + (1:num_cells), :));
+dface_flux_df = local_face_sum(result_f(num_nodes + (1:num_cells), :), result_f(2*num_nodes + (1:num_cells), :));
+end
+
+
+function values_beyond = local_beyond_in_cell(values, sub_points, num_cells, num_energies)
+% the sum of the values beyond each sub-point within its own cell
+by_cell = reshape(values, sub_points, num_cells, num_energies);
+values_beyond = reshape(flip(cumsum(flip(by_cell, 1), 1), 1) - by_cell, sub_points*num_cells, num_energies);
+end
+
+
+function flux = local_face_sum(by_cell, at_cell)
+% flux across face j: what leaves in the cells beyond j, plus at_cell(j)
+flux = flipud(cumsum(flipud(by_cell), 1)) - by_cell + at_cell;
 end
 
 

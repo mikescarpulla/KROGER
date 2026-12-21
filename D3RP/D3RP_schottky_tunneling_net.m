@@ -37,6 +37,10 @@ function tunneling = D3RP_schottky_tunneling_net(x_um, barrier_eV, EFn_eV, T, co
 % options.constants (optional; D3RP_barrier_carrier_constants.m): the mass, eps_r
 % and Richardson constant of a barrier's carrier, in place of the electron
 % values of conditions.
+% conditions.schottky_tunneling_exit_spread (tau > 0; off when absent, empty
+% or 0): the smooth exit of D3RP_schottky_tunneling_exit_shares.m; supply is
+% then the sum over the bin's shares of share x supply at the share's exit,
+% and exit_x_um, exit_cell and EFn_exit_eV stay those of the deepest exit.
 if nargin < 6
     options = struct();
 end
@@ -118,6 +122,11 @@ end
 supply = zeros(1, num_energies);
 has_exit = exit_cell > 0;
 supply(has_exit) = local_log_one_plus_exp(-energies(has_exit)/kT) - local_log_one_plus_exp((EFn_exit(has_exit) - energies(has_exit))/kT);
+tau = D3RP_schottky_tunneling_exit_spread(conditions);
+if tau > 0
+    shares = D3RP_schottky_tunneling_exit_shares(x_nm, EFn, positions, lengths, u_effective, energies, kappa_scale, kT, tau, num_cells);
+    supply = shares.supply_of_bins;
+end
 current = prefactor*transmission.*supply.*bin_width;
 tunneling = struct();
 tunneling.energies_eV = energies;
