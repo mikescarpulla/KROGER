@@ -17,7 +17,9 @@ function status = KROGER_defect_program_converter(program_file, program, formula
 % the element changes and host sites of defects the program records only by
 % name, the cell volume and sites per cell, the elemental reference energies
 % or the chemical potentials the energies were computed at, diffusion D0 and
-% Em (none of these programs computes migration barriers), the two
+% Em (none of these programs computes migration barriers; the Migration (NEB)
+% tab reads Em from atomate2, pymatgen and pymatgen-analysis-diffusion NEB
+% results, see KROGER_NEB_barriers), the two
 % constituents of each complex and its binding energies against them, and
 % the remaining host values.  doped files have their own window,
 % KROGER_doped_converter.

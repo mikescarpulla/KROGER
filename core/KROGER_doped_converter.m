@@ -11,7 +11,9 @@ function status = KROGER_doped_converter(doped_file, python_command)
 % elemental references at EF = VBM, charge states, spin and orientational
 % degeneracies, site densities, band gap, permittivity, Nc and Nv from the
 % bulk DOS) and asks for what it does not: diffusion D0 and Em (doped
-% computes no migration barriers), the two constituents of each complex and
+% computes no migration barriers; its Migration (NEB) tab reads Em from
+% atomate2, pymatgen and pymatgen-analysis-diffusion NEB results, see
+% KROGER_NEB_barriers), the two constituents of each complex and
 % its binding energies against them (doped identifies no complex
 % constituents), and the remaining host values.  rxns_generate then forms
 % each complex from its constituents.

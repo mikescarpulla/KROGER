@@ -15,7 +15,9 @@ function status = KROGER_DASP_converter(dasp_path, python_command)
 % and Nv.  It asks for what DASP does not give: the composition of any
 % defect whose name it cannot read (DASP stores none), chemical potentials
 % the TSC files leave out (a dopant), diffusion D0 and Em (DASP computes no
-% migration barriers), the two constituents of each complex and its binding
+% migration barriers; the Migration (NEB) tab reads Em from atomate2, pymatgen
+% and pymatgen-analysis-diffusion NEB results, see KROGER_NEB_barriers), the
+% two constituents of each complex and its binding
 % energies against them (DASP identifies no complex constituents), and the
 % remaining host values.  rxns_generate then forms each complex from its
 % constituents.
